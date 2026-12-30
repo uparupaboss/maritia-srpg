@@ -2663,3 +2663,93 @@ body.debug-on #toast { padding-left:14px; }
   #skillList .skillRow button { min-height:42px; }
   .card button#skillResetBtn, #skillCloseBtn { min-height:44px; }
 }
+
+/* ============================================================
+   スキル3択: 重なり・はみ出しの解消
+   - 下部余白(--reserve)はオーバーレイ側で確保済み。カード側で
+     二重に引くとカード領域が潰れ、最小高さのカードが下部
+     ボタンへはみ出して重なっていた。
+   - 列は minmax(0,1fr) にして、説明文の最小幅で列が広がって
+     画面幅を超えないようにする。文はカード内で折り返す。
+   - カード高さは残り高さに追随させ（最小高さで溢れさせない）、
+     表裏とも カテゴリ→アイコン→名前→効果 の階層を揃える。
+   ============================================================ */
+#skillChoiceOverlay .card {
+  height:100%; max-height:100%;
+  padding:14px 14px 12px;
+}
+/* DEBUGチップ（画面最上部中央）とタイトルが重ならないよう帯を空ける */
+body.debug-on #skillChoiceOverlay .card { padding-top:38px; }
+#skillChoiceOverlay .ovHead h1 { font-size:23px; }
+#skillChoiceHead { margin:2px 0 0; }
+#skillChoiceHead img.face { width:50px; height:50px; border-width:4px; }
+#skillChoiceHead .choiceSp {
+  flex:none; white-space:nowrap; padding:5px 13px; border-radius:999px;
+  border:1px solid rgba(217,180,95,.5); background:rgba(13,30,54,.85);
+  font-size:13px; font-weight:800; color:var(--sub);
+}
+#skillChoiceHead .choiceSp b { font-size:19px; margin-left:3px; }
+#skillChoiceCards {
+  flex:1 1 auto; min-height:0; max-height:470px;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr);
+  padding:10px 1px 6px;
+}
+.choiceCard, .choiceInner { min-height:0; height:100%; }
+.choiceCard { min-width:0; }
+.choiceFace { padding:13px 9px 12px; }
+.choiceCat, .choiceName, .choiceShort, .choiceTap,
+.choiceDesc, .choiceMeta, .choiceAcquire {
+  width:100%; min-width:0;
+  overflow-wrap:anywhere; word-break:break-word;
+}
+.choiceCat { flex:none; }
+.choiceIcon {
+  flex:none; width:62px; height:62px; font-size:31px; margin:13px 0 10px;
+}
+.choiceName { flex:none; font-size:19px; }
+.choiceShort { font-size:14px; line-height:1.5; }
+.choiceBack .choiceIcon { width:42px; height:42px; font-size:22px; margin:9px 0 7px; }
+.choiceBack .choiceName { font-size:17px; }
+.choiceDesc {
+  margin-top:7px; font-size:13.5px; line-height:1.55;
+  min-height:0; overflow-y:auto; scrollbar-width:none;
+}
+.choiceDesc::-webkit-scrollbar { display:none; }
+.choiceMeta {
+  flex:none; margin-top:9px; padding-top:8px;
+  font-size:12.5px; line-height:1.45;
+}
+.choiceAcquire {
+  flex:none; white-space:nowrap; font-size:15px; padding:10px 4px;
+}
+#skillChoiceMsg { min-height:0; }
+#skillChoiceMsg:not(:empty) { padding:4px 2px 6px; }
+#skillChoiceOverlay .formFoot button { min-height:52px; }
+@media (max-width:560px) {
+  #skillChoiceOverlay .card { padding-left:12px; padding-right:12px; }
+  #skillChoiceOverlay .ovHead h1 { font-size:21px; }
+  .choiceFace { padding:11px 7px 10px; }
+  .choiceCat { font-size:11px; letter-spacing:.02em; white-space:nowrap; }
+  .choiceIcon { width:54px; height:54px; font-size:27px; margin:10px 0 8px; }
+  .choiceName { font-size:15.5px; }
+  .choiceShort { font-size:13px; }
+  .choiceBack .choiceCat { display:block; }
+  .choiceBack .choiceIcon { width:36px; height:36px; font-size:19px; margin:7px 0 6px; }
+  .choiceBack .choiceName { font-size:15.5px; }
+  .choiceDesc { font-size:12.5px; line-height:1.5; margin-top:6px; }
+  .choiceMeta { font-size:11.5px; margin-top:7px; padding-top:7px; }
+  .choiceAcquire { font-size:13.5px; padding:9px 2px; }
+}
+/* 低い画面（横画面など）: 頭部とカード内を詰めて下部ボタンを守る */
+@media (max-height:640px) {
+  #skillChoiceOverlay .card { padding-top:10px; }
+  body.debug-on #skillChoiceOverlay .card { padding-top:36px; }
+  #skillChoiceOverlay .ovHead h1 { font-size:19px; }
+  #skillChoiceHead img.face { width:40px; height:40px; }
+  #skillChoiceCards { padding-top:7px; }
+  .choiceIcon { width:44px; height:44px; font-size:22px; margin:7px 0 6px; }
+  .choiceBack .choiceIcon { width:30px; height:30px; font-size:16px; margin:5px 0 4px; }
+  .choiceDesc { font-size:12px; line-height:1.45; }
+  #skillChoiceOverlay .formFoot button { min-height:46px; }
+}

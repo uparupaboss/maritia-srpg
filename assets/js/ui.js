@@ -1653,7 +1653,7 @@ function renderSkillChoice() {
       ".webp' alt='" + r.name + "'>" +
     "<span><b>" + r.name + "</b>　Lv" + campaign.rosterLv[i] + "<br>" +
       (rosterClass(i) ? rosterClass(i).name : t.label) + "</span>" +
-    "<span class='choiceSp'>習得枠<br><b>" + sp + "</b></span>";
+    "<span class='choiceSp'>習得枠 <b>" + sp + "</b></span>";
   document.getElementById("skillChoiceCards").innerHTML =
     skillChoiceIds.map(function (id) {
       var def = SKILL_BY_ID[id];
@@ -1679,10 +1679,10 @@ function renderSkillChoice() {
             "<span class='choiceMeta'>" +
               "<span>装備枠 <b>" + rosterEquipped(i).length + "/" +
                 equipSlots(i) + "</b></span>" +
-              "<span>" + (slotFree ? "習得すると<b>自動で装備</b>" :
-                "枠が埋まっているため<b>未装備</b>で習得") + "</span>" +
+              "<span>" + (slotFree ? "<b>自動で装備</b>" :
+                "枠満杯：<br><b>未装備</b>で習得") + "</span>" +
             "</span>" +
-            "<span class='choiceAcquire'>もう一度タップで習得</span>" +
+            "<span class='choiceAcquire'>再タップで習得</span>" +
           "</span>" +
         "</span></button>";
     }).join("");
