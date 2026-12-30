@@ -1573,19 +1573,24 @@ function renderFormation() {
   document.getElementById("deployFlags").innerHTML = flags;
   showFormationToast();
 
-  /* 顔一覧: 出撃中=青リング、待機=暗く、選択中=金リング。タップでジャンプ */
+  /* 顔一覧: 出撃中=青リング、待機=暗く、選択中=金リング。タップでジャンプ。
+     SP残高はカード側とスキル画面で示すので顔には出さない。
+     クラスチェンジ可能（Lv条件到達・未チェンジ）は光のきらめきで示す */
   document.getElementById("formationFaces").innerHTML = available.map(function (i) {
     var r = ALLY_ROSTER[i], on = dep.indexOf(i) >= 0;
-    var sp = rosterSpRemaining(i);
+    var ccReady = campaign.rosterLv[i] >= CLASS_CHANGE_LV && !rosterClass(i);
     return "<button class='facePick" + (on ? " deployed" : " bench") +
       (i === formationSelIndex ? " selected" : "") +
+      (ccReady ? " ccReady" : "") +
       "' data-act='select' data-i='" + i + "' aria-pressed='" +
       (i === formationSelIndex) + "' aria-label='" + r.name +
-      (on ? "（出撃中）" : "（待機）") + "'>" +
+      (on ? "（出撃中）" : "（待機）") +
+      (ccReady ? "（クラスチェンジ可能）" : "") + "'>" +
       "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      (ccReady ? "<span class='faceShine' aria-hidden='true'></span>" +
+        "<span class='faceSpark' aria-hidden='true'></span>" : "") +
       (on ? "<img class='faceFlag' src='assets/flag-ally.webp' alt='' aria-hidden='true'>" : "") +
       "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
-      (sp > 0 ? "<span class='faceSp' aria-label='SP残り" + sp + "'>" + sp + "</span>" : "") +
       "</button>";
   }).join("");
 

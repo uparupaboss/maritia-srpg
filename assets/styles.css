@@ -1807,11 +1807,57 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   line-height:1.5; color:#ffe9a8; background:rgba(8,20,38,.92);
   border:1px solid rgba(217,180,95,.6); white-space:nowrap;
 }
-#formationFaces .faceSp {
-  position:absolute; right:-2px; top:-3px; min-width:19px; height:19px;
-  padding:0 4px; border-radius:999px; display:grid; place-items:center;
-  font-size:11.5px; font-weight:900; color:#fff; background:#c63a1e;
-  border:2px solid #ffe9a8;
+/* クラスチェンジ可能: 顔に光が当たってきらめく（金色スイープ＋小さな星）。
+   SPバッジは顔一覧には出さない（カード側・スキル画面で表示） */
+#formationFaces button.facePick.ccReady img.faceImg {
+  border-color:#f2c94c;
+  filter:none;
+  box-shadow:0 0 0 1.5px rgba(255,243,192,.9), 0 0 12px rgba(242,201,76,.65);
+}
+#formationFaces button.facePick.ccReady.selected img.faceImg {
+  box-shadow:0 0 0 2.5px #fff8dc, 0 0 18px rgba(242,201,76,.95);
+}
+#formationFaces .faceShine {
+  position:absolute; left:0; top:50%; width:100%; aspect-ratio:1;
+  transform:translateY(-50%);
+  border-radius:50%; overflow:hidden; pointer-events:none; z-index:1;
+}
+#formationFaces .faceShine::before {
+  content:""; position:absolute; top:-20%; bottom:-20%; left:0; width:55%;
+  background:linear-gradient(100deg,
+    transparent 0%, rgba(255,236,170,.28) 35%,
+    rgba(255,252,230,.75) 50%, rgba(255,236,170,.28) 65%, transparent 100%);
+  transform:translateX(-160%) skewX(-18deg);
+  animation:faceShineSweep 3.2s ease-in-out infinite;
+}
+@keyframes faceShineSweep {
+  0%, 18% { transform:translateX(-160%) skewX(-18deg); }
+  52%, 100% { transform:translateX(300%) skewX(-18deg); }
+}
+#formationFaces .faceSpark {
+  position:absolute; inset:0; pointer-events:none; z-index:2;
+}
+#formationFaces .faceSpark::before,
+#formationFaces .faceSpark::after {
+  content:""; position:absolute;
+  background:radial-gradient(circle, #fffbe8 0 18%, #f2c94c 55%, transparent 72%);
+  clip-path:polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation:faceSparkTwinkle 1.9s ease-in-out infinite;
+}
+#formationFaces .faceSpark::before { width:15px; height:15px; right:-1px; top:1px; }
+#formationFaces .faceSpark::after {
+  width:10px; height:10px; left:0; bottom:9px; animation-delay:.95s;
+}
+@keyframes faceSparkTwinkle {
+  0%, 100% { opacity:.15; transform:scale(.55) rotate(0deg); }
+  50% { opacity:1; transform:scale(1.1) rotate(45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #formationFaces .faceShine::before {
+    animation:none; transform:translateX(55%) skewX(-18deg); opacity:.5;
+  }
+  #formationFaces .faceSpark::before,
+  #formationFaces .faceSpark::after { animation:none; opacity:.85; transform:none; }
 }
 /* カード列 */
 #formationCarousel {
