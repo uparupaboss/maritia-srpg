@@ -223,21 +223,48 @@
     <button id="manualCloseBtn2">閉じる</button>
   </div>
 </div>
-<div class="overlay" id="endOverlay" hidden>
-  <div class="card">
-    <img class="emblem" id="endEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
-    <div class="big" id="endTitle"></div>
-    <p class="center" id="endText"></p>
-    <button id="retryBtn">戻る</button>
+<!-- 勝敗・章終了: 額縁カード＋紋章リボン＋リザルトチップ＋3段階演出
+     （中身と演出は assets/js/ui.js の showBattleResult / presentResultOverlay） -->
+<div class="overlay resultOverlay" id="endOverlay" hidden>
+  <div class="card resultCard">
+    <div class="resultFrame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="resultFlash" aria-hidden="true"></div>
+    <div class="resultMedal">
+      <img class="emblem" id="endEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
+      <span class="resultShine" aria-hidden="true"></span>
+      <span class="resultSparks" aria-hidden="true"></span>
+      <div class="resultRibbon"><span id="endKicker">VICTORY</span></div>
+    </div>
+    <div class="big resultTitle" id="endTitle"></div>
+    <p class="center resultText" id="endText"></p>
+    <div class="resultChips" id="endChips" aria-label="戦闘結果"></div>
+    <div class="resultReward" id="endReward"></div>
+    <div class="resultActions">
+      <button class="sub" id="endFormationBtn">編成へ</button>
+      <button id="retryBtn">次へ</button>
+    </div>
+    <div class="resultSkipHint" aria-hidden="true">タップで演出スキップ</div>
   </div>
 </div>
-<div class="overlay" id="campaignEnd" hidden>
-  <div class="card">
-    <img class="emblem" id="campaignEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
-    <div class="big" id="campaignEndTitle"></div>
-    <p class="center" id="campaignEndText"></p>
+<div class="overlay resultOverlay" id="campaignEnd" hidden>
+  <div class="card resultCard">
+    <div class="resultFrame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="resultFlash" aria-hidden="true"></div>
+    <div class="resultMedal">
+      <img class="emblem" id="campaignEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
+      <span class="resultShine" aria-hidden="true"></span>
+      <span class="resultSparks" aria-hidden="true"></span>
+      <div class="resultRibbon"><span id="campaignKicker">CHAPTER CLEAR</span></div>
+    </div>
+    <div class="big resultTitle" id="campaignEndTitle"></div>
+    <p class="center resultText" id="campaignEndText"></p>
+    <div class="resultChips" id="campaignChips" aria-label="章の結果"></div>
+    <div class="resultReward" id="campaignReward"></div>
     <div id="campaignEval"></div>
-    <button id="campaignRetryBtn">最初から</button>
+    <div class="resultActions">
+      <button id="campaignRetryBtn">最初から</button>
+    </div>
+    <div class="resultSkipHint" aria-hidden="true">タップで演出スキップ</div>
   </div>
 </div>
 

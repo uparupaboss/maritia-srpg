@@ -774,14 +774,8 @@ function retreatBattle() {
   over = { win:false, reason:"retreat", text:"マリティア軍は撤退しました。", retreat:true };
   sel = null; reach = null; intentEnemy = null;
   say("撤退…損耗を持ち帰って戦略マップへ戻る。", true);
-  document.getElementById("endEmblem").hidden = true;   /* 撤退は紋章なし */
-  document.getElementById("endTitle").textContent = "撤退";
-  document.getElementById("endText").textContent =
-    over.text + "（" + turn + "ターン）損耗は戦略マップへ持ち帰ります。";
-  document.getElementById("retryBtn").textContent = "戻る";
-  presentEndOverlay();
+  showBattleResult();   /* 撤退は紋章なし・RETREATリボン（ui.js） */
   bgmSetScene("defeat");
-  se("defeatEnd");
   syncUI(); draw();
 }
 
@@ -1315,14 +1309,7 @@ function checkEnd() {
     bgmSetScene(over.win ? "ending" : "defeat");
     sel = null; reach = null; intentEnemy = null;
     say((over.win ? "勝利！" : "敗北…") + over.text, true);
-    setEmblem("endEmblem", over.win);
-    document.getElementById("endTitle").textContent = over.win ? "勝利" : "敗北";
-    document.getElementById("endText").textContent =
-      over.text + "（" + turn + "ターン／拠点 マリティア" + ownedBases(0).length +
-      "・エストリア" + ownedBases(1).length + "）";
-    document.getElementById("retryBtn").textContent = "戻る";
-    presentEndOverlay();
-    se(over.win ? "victory" : "defeatEnd");
+    showBattleResult();   /* 額縁・チップ・3段階演出（着地音含む。ui.js） */
     syncUI(); draw();
   }
   return over;

@@ -194,31 +194,44 @@ function updateStrategyUI() {
   if (campaign.over) {
     bgmSetScene(campaign.over.win ? "ending" : "defeat");
     var ending = legitimacyEnding(), st = legitStats();
-    setEmblem("campaignEmblem", campaign.over.win);
-    document.getElementById("campaignEndTitle").textContent =
-      campaign.over.win ? "第一章 勝利 — " + ending.title : "第一章 敗北";
-    document.getElementById("campaignEndText").textContent =
-      campaign.over.text + (campaign.over.win ? " " + ending.text : "");
-    document.getElementById("campaignEval").innerHTML =
-      (campaign.over.win ?
-        "<div class='rank'>評価 " + ending.rank + "　LEGITIMACY " +
-        ending.value + "/100</div>" :
-        "<div class='rank'>LEGITIMACY " + ending.value + "/100</div>") +
-      "拠点の開放：" + st.liberations + "回／街・城の開放：" + st.baseCaptures + "か所<br>" +
-      "最短制圧：" + st.fastClears + "回<br>" +
-      "補給：" + st.rests + "回／補充要請：" + st.reinforcements + "回<br>" +
-      "徴発：" + st.levyMen + "兵（-" + st.levyPenalty + "）<br>" +
-      "敵全滅：" + st.annihilations + "回／敗北・撤退：" + st.defeats + "回<br>" +
-      "上昇合計 +" + st.gained + "／下降合計 -" + st.lost +
-      (campaign.over.win && ending.kind !== "high" ?
-        "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" : "");
-    if (end.hidden) {
-      end.classList.remove("fx-fade", "staged");
-      end.hidden = false;
-      void end.offsetWidth;
-      end.classList.add("fx-fade", "staged");
-      se(campaign.over.win ? "victory" : "defeatEnd");
+    /* 勝敗画面と同じ額縁・リボン・チップ構造。内容が変わった時だけ
+       書き換える（演出中の再描画でカウントを巻き戻さない） */
+    var sig = [campaign.over.win, campaign.turn, campaign.battles,
+               campaign.wins, ending.value,
+               Object.keys(campaign.owned).length].join("/");
+    if (end.dataset.sig !== sig) {
+      end.dataset.sig = sig;
+      setEmblem("campaignEmblem", campaign.over.win);
+      end.classList.toggle("lose", !campaign.over.win);
+      end.classList.remove("retreat");
+      document.getElementById("campaignKicker").textContent =
+        campaign.over.win ? "CHAPTER CLEAR" : "DEFEAT";
+      document.getElementById("campaignEndTitle").textContent =
+        campaign.over.win ? "第一章 勝利 — " + ending.title : "第一章 敗北";
+      document.getElementById("campaignEndText").textContent =
+        campaign.over.text + (campaign.over.win ? " " + ending.text : "");
+      document.getElementById("campaignChips").innerHTML = resultChipsHTML([
+        { label: "戦略 TURNS", nums: [campaign.turn] },
+        { label: "制圧拠点", nums: [Object.keys(campaign.owned).length, NODES.length],
+          sep: " / " },
+        { label: "勝利 / 戦闘", nums: [campaign.wins, campaign.battles], sep: " / " }
+      ]);
+      document.getElementById("campaignReward").textContent =
+        (campaign.over.win ? "評価 " + ending.rank + "　" : "") +
+        "LEGIT " + ending.value + "/100";
+      document.getElementById("campaignEval").innerHTML =
+        "拠点の開放：" + st.liberations + "回／街・城の開放：" + st.baseCaptures + "か所<br>" +
+        "最短制圧：" + st.fastClears + "回<br>" +
+        "補給：" + st.rests + "回／補充要請：" + st.reinforcements + "回<br>" +
+        "徴発：" + st.levyMen + "兵（-" + st.levyPenalty + "）<br>" +
+        "敵全滅：" + st.annihilations + "回／敗北・撤退：" + st.defeats + "回<br>" +
+        "上昇合計 +" + st.gained + "／下降合計 -" + st.lost +
+        (campaign.over.win && ending.kind !== "high" ?
+          "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" : "");
     }
+    if (end.hidden)
+      presentResultOverlay(end, campaign.over.win ? "victory" : "defeatEnd",
+                           campaign.over.win);
   } else {
     end.hidden = true;
     if (screenMode === "strategy" &&

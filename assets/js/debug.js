@@ -561,15 +561,8 @@ function debugAction(act, btn) {
     toggleDebugPanel(false);
     debugHideOverlays();
     var fxWin = btn.getAttribute("data-win") === "1";
-    setEmblem("endEmblem", fxWin);
-    document.getElementById("endTitle").textContent = fxWin ? "勝利" : "敗北";
-    document.getElementById("endText").textContent = fxWin ?
-      "エストリア城を制圧しました。（演出テスト）" :
-      "マリティア軍本陣が陥落しました。（演出テスト）";
-    document.getElementById("retryBtn").textContent = "戻る";
-    presentEndOverlay();
+    showDebugResult(fxWin);   /* 額縁・チップ・3段階演出の見本（ui.js） */
     bgmSetScene(fxWin ? "ending" : "defeat");
-    se(fxWin ? "victory" : "defeatEnd");
     return;
   }
   if (act === "fx-toast") {

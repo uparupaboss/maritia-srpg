@@ -989,13 +989,248 @@ document.getElementById("marchOverlay").addEventListener("pointerdown", function
   se("cancel");
   finishMarch();
 });
-/* 勝利・敗北画面: 暗転フェード＋紋章の跳ね入り＋文字の段階表示 */
-function presentEndOverlay() {
-  var ov = document.getElementById("endOverlay");
-  ov.classList.remove("fx-fade", "staged");
+/* ============================================================
+   勝敗・章終了画面: 額縁＋リボン＋リザルトチップ＋3段階演出
+   0-.35s 着弾（暗転→フラッシュ→紋章着地＋ファンファーレ）
+   .35-.9s 光沢スイープ＋金粒子（敗北は粒子なし・重い着地）
+   .9-1.3s 題字フェードイン＋チップのカウントアップ
+   ボタンは1.5sで有効化。画面タップ1回で即完了状態へスキップ。
+   reduced-motion / __FAST では静止した完了状態を即表示する。
+   表示専用: 判定・報酬・LEGITIMACYの数値はここでは変更しない
+   （確定は従来どおり concludeBattle 側）。
+   ============================================================ */
+function resultEsc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+}
+/* チップ定義: {label, nums:[..], sep} はカウントアップ、{label, text} は文字 */
+function resultChipsHTML(chips) {
+  return chips.map(function (c) {
+    var val = c.nums ?
+      c.nums.map(function (n) {
+        return "<span class='rcNum' data-target='" + n + "'>0</span>";
+      }).join("<span class='rcSep'>" + resultEsc(c.sep || " - ") + "</span>") :
+      "<span class='rcText'>" + resultEsc(c.text) + "</span>";
+    return "<div class='resultChip'><span class='rcLabel'>" +
+      resultEsc(c.label) + "</span><span class='rcValue'>" + val +
+      "</span></div>";
+  }).join("");
+}
+function resultSetCounts(ov, value) {
+  ov.querySelectorAll(".rcNum").forEach(function (el) {
+    el.textContent = value == null ? el.getAttribute("data-target") : value;
+  });
+}
+function resultBuildSparks(ov) {
+  var box = ov.querySelector(".resultSparks");
+  if (!box || box.children.length) return;
+  /* 決定的な配置（毎回同じ舞い方）。左右へ少量だけ散らす */
+  var dirs = [[-118,-64],[-92,-96],[-132,-18],[-76,-38],[-104,26],[-58,-118],
+              [118,-64],[92,-96],[132,-18],[76,-38],[104,26],[58,-118],
+              [-40,-132],[40,-132]];
+  dirs.forEach(function (d, i) {
+    var s = document.createElement("i");
+    s.style.setProperty("--tx", d[0] + "px");
+    s.style.setProperty("--ty", d[1] + "px");
+    s.style.setProperty("--d", (i % 5) * 0.045 + "s");
+    box.appendChild(s);
+  });
+}
+function resultFxState(ov) {
+  if (!ov._resultFx)
+    ov._resultFx = { timers: [], raf: 0, done: true, sound: null,
+                     suppressClickUntil: 0 };
+  return ov._resultFx;
+}
+function resultClearFx(ov) {
+  var st = resultFxState(ov);
+  st.timers.forEach(clearTimeout);
+  st.timers = [];
+  if (st.raf) cancelAnimationFrame(st.raf);
+  st.raf = 0;
+  return st;
+}
+function resultSetButtons(ov, enabled) {
+  ov.querySelectorAll(".resultActions button").forEach(function (b) {
+    b.disabled = !enabled;
+  });
+}
+/* 演出を完了状態にする（自然終了・タップスキップ共通）。
+   未再生の着地音があればここで鳴らす */
+function finishResultFx(ov) {
+  var st = resultClearFx(ov);
+  if (st.done) return;
+  st.done = true;
+  ov.classList.add("fx-done");
+  resultSetCounts(ov, null);
+  resultSetButtons(ov, true);
+  if (st.sound) { se(st.sound); st.sound = null; }
+}
+function presentResultOverlay(ov, sound, drum) {
+  var st = resultClearFx(ov);
+  resultBuildSparks(ov);
+  var reduced = coinReduceMotion || window.__FAST ||
+    (window.matchMedia &&
+     window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  ov.classList.remove("fx-play", "fx-done");
   ov.hidden = false;
-  void ov.offsetWidth;
-  ov.classList.add("fx-fade", "staged");
+  if (reduced) {
+    st.done = true; st.sound = null;
+    ov.classList.add("fx-done");
+    resultSetCounts(ov, null);
+    resultSetButtons(ov, true);
+    if (sound) se(sound);
+    return;
+  }
+  st.done = false;
+  st.sound = sound || null;
+  resultSetCounts(ov, 0);
+  resultSetButtons(ov, false);
+  void ov.offsetWidth;   /* アニメーションを頭から再生する */
+  ov.classList.add("fx-play");
+  var heavy = ov.classList.contains("lose") ||
+              ov.classList.contains("retreat");
+  var landAt = heavy ? 540 : 330;          /* 着地の瞬間に音 */
+  var countAt = heavy ? 980 : 900;         /* カウントアップ開始 */
+  var countDur = heavy ? 260 : 400;        /* 敗北は控えめに短く */
+  st.timers.push(setTimeout(function () {
+    if (st.done) return;
+    if (drum) se("cutin");                 /* 着地の打撃音（勝利のみ） */
+    if (st.sound) { se(st.sound); st.sound = null; }
+  }, landAt));
+  st.timers.push(setTimeout(function () {
+    if (st.done) return;
+    var t0 = performance.now();
+    var step = function (now) {
+      if (st.done) return;
+      var p = Math.min(1, (now - t0) / countDur);
+      var e = 1 - Math.pow(1 - p, 3);
+      ov.querySelectorAll(".rcNum").forEach(function (el) {
+        el.textContent = Math.round(
+          parseInt(el.getAttribute("data-target"), 10) * e);
+      });
+      if (p < 1) st.raf = requestAnimationFrame(step);
+      else resultSetCounts(ov, null);
+    };
+    st.raf = requestAnimationFrame(step);
+  }, countAt));
+  /* ボタンは集計の後に0.2s遅れて有効化（連打事故防止） */
+  st.timers.push(setTimeout(function () { finishResultFx(ov); }, 1500));
+}
+/* タップ1回で即完了。スキップ直後のクリックはボタンへ通さない */
+["endOverlay", "campaignEnd"].forEach(function (id) {
+  var ov = document.getElementById(id);
+  ov.addEventListener("pointerdown", function (ev) {
+    var st = resultFxState(ov);
+    if (st.done) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    st.suppressClickUntil = performance.now() + 400;
+    finishResultFx(ov);
+  }, true);
+  ov.addEventListener("click", function (ev) {
+    if (performance.now() < resultFxState(ov).suppressClickUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
+});
+document.addEventListener("keydown", function (ev) {
+  if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Escape") return;
+  ["endOverlay", "campaignEnd"].forEach(function (id) {
+    var ov = document.getElementById(id);
+    if (!ov.hidden && !resultFxState(ov).done) finishResultFx(ov);
+  });
+});
+/* 互換用（検証フック）: 現在の内容のまま勝敗画面を出す */
+function presentEndOverlay() {
+  presentResultOverlay(document.getElementById("endOverlay"), null, false);
+}
+/* 結果確定時（concludeBattle）に加算されるLEGITIMACYの見込み。
+   concludeBattle の加算順・クランプをそのまま写した表示専用計算で、
+   数値そのものは変更しない */
+function projectedLegit() {
+  if (!over || !battleNode || !campaign) return null;
+  var v = campaign.legitimacy, start = v;
+  var apply = function (d) { v = Math.max(0, Math.min(100, v + d)); };
+  if (over.win) {
+    apply(3);
+    if (over.reason === "capture" && battleNode.par) {
+      if (turn <= battleNode.par) apply(4);
+      else if (turn <= battleNode.par + 2) apply(2);
+    }
+    if (over.reason === "annihilate") apply(-3);
+    if (over.reason === "enemySupply") apply(2);
+  } else {
+    apply(-3);
+  }
+  return { delta: v - start, value: v };
+}
+function legitRewardText() {
+  var p = projectedLegit();
+  if (!p) return "";
+  return "LEGIT " + (p.delta > 0 ? "+" : "") + p.delta + "→" + p.value;
+}
+/* 戦闘結果（勝利・敗北・撤退）の表示。over / turn / BASES / battleNode を読む */
+function showBattleResult() {
+  var ov = document.getElementById("endOverlay");
+  var win = over.win, retreat = !!over.retreat;
+  setEmblem("endEmblem", win);
+  ov.classList.toggle("lose", !win && !retreat);
+  ov.classList.toggle("retreat", retreat);
+  document.getElementById("endKicker").textContent =
+    retreat ? "RETREAT" : win ? "VICTORY" : "DEFEAT";
+  document.getElementById("endTitle").textContent =
+    retreat ? "撤退" : win ? "勝利" : "敗北";
+  document.getElementById("endText").textContent = over.text;
+  var reasonLabel = {
+    capture: "制圧", annihilate: "全滅", enemySupply: "物資切れ",
+    homeFall: "陥落", allyAnnihilate: "全滅", allySupply: "物資切れ",
+    retreat: "撤退"
+  }[over.reason] || (win ? "制圧" : "敗北");
+  document.getElementById("endChips").innerHTML = resultChipsHTML([
+    { label: "TURNS", nums: [turn] },
+    { label: "拠点 自軍-敵軍", nums: [ownedBases(0).length, ownedBases(1).length] },
+    { label: reasonLabel, text: battleNode ? battleNode.name : "-" }
+  ]);
+  var reward;
+  if (win && battleNode && (battleNode.rewardFood || battleNode.rewardMen))
+    reward = "報酬 物資+" + battleNode.rewardFood + "・予備兵+" +
+      battleNode.rewardMen + "・兵力40%回復";
+  else if (win)
+    reward = "出撃部隊の兵力40%回復";
+  else
+    reward = "損耗持ち帰り・兵力10%回復";
+  var legit = legitRewardText();
+  document.getElementById("endReward").textContent =
+    reward + (legit ? "　" + legit : "");
+  /* 章クリア戦の後は編成ではなく章終了画面へ進む */
+  document.getElementById("endFormationBtn").hidden =
+    !!(win && battleNode && battleNode.id === 7);
+  document.getElementById("retryBtn").textContent = "次へ";
+  presentResultOverlay(ov, win ? "victory" : "defeatEnd", win);
+}
+/* デバッグ単体再生用（実戦の数値は使わない見本） */
+function showDebugResult(win) {
+  var ov = document.getElementById("endOverlay");
+  setEmblem("endEmblem", win);
+  ov.classList.toggle("lose", !win);
+  ov.classList.remove("retreat");
+  document.getElementById("endKicker").textContent = win ? "VICTORY" : "DEFEAT";
+  document.getElementById("endTitle").textContent = win ? "勝利" : "敗北";
+  document.getElementById("endText").textContent = win ?
+    "川辺の村を制圧しました。（演出テスト）" :
+    "マリティア軍本陣が陥落しました。（演出テスト）";
+  document.getElementById("endChips").innerHTML = resultChipsHTML([
+    { label: "TURNS", nums: [5] },
+    { label: "拠点 自軍-敵軍", nums: win ? [7, 0] : [2, 5] },
+    { label: win ? "制圧" : "陥落", text: win ? "川辺の村" : "遠征軍野営地" }
+  ]);
+  document.getElementById("endReward").textContent = win ?
+    "報酬 物資+120・予備兵+50・兵力40%回復　LEGIT +7→52" :
+    "損耗持ち帰り・兵力10%回復　LEGIT -3→42";
+  document.getElementById("endFormationBtn").hidden = false;
+  document.getElementById("retryBtn").textContent = "次へ";
+  presentResultOverlay(ov, win ? "victory" : "defeatEnd", win);
 }
 
 /* 2度押し確認の共通ヘルパー（撤退・ロード・振り直し・リセット・クラス変更）。
@@ -2027,10 +2262,18 @@ document.getElementById("endBtn").addEventListener("click", function () {
   else se("error");
 });
 document.getElementById("retryBtn").addEventListener("click", function () {
-  se("cancel");
+  se("confirm");
   document.getElementById("endOverlay").hidden = true;
   concludeBattle();
   bgmSyncScene();
+});
+/* 編成へ: 結果を確定（報酬・LEGITIMACY・行軍）してから編成を開く。
+   章が終わっている場合は章終了画面を優先する */
+document.getElementById("endFormationBtn").addEventListener("click", function () {
+  document.getElementById("endOverlay").hidden = true;
+  concludeBattle();
+  bgmSyncScene();
+  if (!campaign.over) openFormation();
 });
 document.getElementById("retreatBtn").addEventListener("click", function () {
   if (busy || over) return;
