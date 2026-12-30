@@ -449,23 +449,23 @@ function field(starts, maxCost, unit, useZoc) {
   }
   var startSet = {};
   starts.forEach(function (k) { d[k] = 0; startSet[k] = true; push(k, 0); });
-  /* スキル「敵陣突破」（コスト4・装備枠使用）装備中は敵のZOC足止めと
+  /* スキル「突破陣形」（コスト4・装備枠使用）装備中は敵のZOC足止めと
      敵部隊の衝突を受けずに通過できる。味方の衝突は別途受ける。 */
   var pierce = !!(useZoc && unit && unitSkill(unit, "breakthrough"));
   var foes = useZoc ? units.filter(function (e) {
     return e.team !== unit.team && e.hp > 0 &&
-      (!pierce || hasLastStand(e));   /* 絶対死守は敵陣突破を無効化 */
+      (!pierce || hasLastStand(e));   /* 絶対死守は突破陣形を無効化 */
   }) : [];
   /* ZOC（半径=ユニット半径+22）に入ると移動停止。ZOC内側は通り抜け不可で、
      狭路90pxは1隊、広路190pxは2隊で封鎖できる */
   var zocGrid = null, blockGrid = null, allyBlock = null;
   if (useZoc) {
     /* 味方部隊も移動を塞ぐ（中心近くは通れない）。スキル
-       「すり抜け」装備中だけ味方を通過できる。敵は常時すり抜け不可
+       「戦列交代」装備中だけ味方を通過できる。敵は常時通過不可
        （ZOC＋下のblockGrid）。増援隊は合流のため塞がず・塞がれない。
        半径は半径の平均+10: 前列の間隔96pxなら円の隙間（直径64で32px）を
-       すり抜けて傷ついた部隊と入れ替えられるが、狭路90の中央に立つ
-       味方は通れない（「すり抜け」の価値は残る）。止まれる場所は
+       通り抜けて傷ついた部隊と入れ替えられるが、狭路90の中央に立つ
+       味方は通れない（「戦列交代」の価値は残る）。止まれる場所は
        freeSpot（半径の和+4）が別に保証するので重なって止まることはない。
        救済: 開始時点で既に味方と重なっている（円が交わる）場合は、
        この移動では味方同士の重なりは移動を妨げない（味方の封鎖を
@@ -642,7 +642,7 @@ var CLASSES = {
         fx:{ max:20, atk:2, def:2 } },
       excl2:{ id:"cc_laststand_general", name:"絶対死守", short:"絶守",
         max:1, costs:[3],
-        desc:"この部隊の封鎖（ZOC）はスキル「敵陣突破」でもすり抜けられない" } },
+        desc:"この部隊の封鎖（ZOC）はスキル「突破陣形」でも通り抜けられない" } },
     { id:"fortress", name:"フォートレス", icon:"城",
       desc:"常時効果「要塞」：防御+6、部隊が少し大きく封鎖に強い",
       fx:{ def:6, r:2 },
@@ -651,7 +651,7 @@ var CLASSES = {
         fx:{ def:2, terrainDef:{ castle:6, town:4 } } },
       excl2:{ id:"cc_laststand_fortress", name:"絶対死守", short:"絶守",
         max:1, costs:[3],
-        desc:"この部隊の封鎖（ZOC）はスキル「敵陣突破」でもすり抜けられない" } }
+        desc:"この部隊の封鎖（ZOC）はスキル「突破陣形」でも通り抜けられない" } }
   ],
   "術": [
     { id:"sage", name:"セージ", icon:"賢",
@@ -737,15 +737,15 @@ var SKILLS = [
     costs:[1,2,3], desc:"移動力+10／段階" },
   { id:"range", icon:"射", name:"射程延伸", short:"射", cat:"機動・射程・サイズ", max:3,
     costs:[2,3,4], desc:"攻撃の届く範囲+10／段階" },
-  { id:"compact", icon:"小", name:"小回り", short:"小", cat:"機動・射程・サイズ", max:3,
+  { id:"compact", icon:"密", name:"密集陣形", short:"密", cat:"機動・射程・サイズ", max:3,
     costs:[2,2,3],
     desc:"部隊の大きさ−1段階／段階。狭い橋・峠道を通りやすく場所を取らないが、封鎖（ZOC）は狭くなる" },
-  { id:"ghost", icon:"抜", name:"すり抜け", short:"抜",
+  { id:"ghost", icon:"交", name:"戦列交代", short:"交",
     cat:"機動・射程・サイズ", max:1, costs:[2],
-    desc:"味方部隊をすり抜けて移動できる（敵はすり抜けられない。味方と重なって止まることはできない）" },
-  { id:"breakthrough", icon:"破", name:"敵陣突破", short:"破",
+    desc:"味方部隊を通り抜けて移動できる（敵は通り抜けられない。味方と重なって止まることはできない）" },
+  { id:"breakthrough", icon:"突", name:"突破陣形", short:"突",
     cat:"機動・射程・サイズ", max:1, costs:[4],
-    desc:"敵部隊とその封鎖（ZOC）をすり抜けて移動できる（味方はすり抜けられない。敵と重なって止まることはできない）" },
+    desc:"敵部隊とその封鎖（ZOC）を通り抜けて移動できる（味方は通り抜けられない。敵と重なって止まることはできない）" },
   { id:"supply", icon:"補", name:"補給連携", short:"補", cat:"補給", max:3,
     costs:[1,2,2], desc:"補給部隊（増援）の移動速度+24／段階、合流できる距離も広がる" },
   { id:"frugal", icon:"節", name:"節約", short:"節", cat:"補給", max:2,
@@ -764,7 +764,7 @@ var SKILLS = [
     costs:[1,2], desc:"得る経験値+25%／段階（早くレベルアップする）" }
 ];
 /* クラス専用スキル（クラスチェンジ後に取得可能。装備中のみ有効）。
-   重装の両クラスは2つ目に「絶対死守」（敵陣突破を無効化）を持つ。 */
+   重装の両クラスは2つ目に「絶対死守」（突破陣形を無効化）を持つ。 */
 Object.keys(CLASSES).forEach(function (kind) {
   CLASSES[kind].forEach(function (cl) {
     [cl.excl, cl.excl2].forEach(function (ex) {
@@ -790,7 +790,7 @@ function skillRankOf(skills, id) {
 }
 function unitSkill(u, id) { return u ? skillRankOf(u.skills, id) : 0; }
 /* 絶対死守（重装クラス専用・装備中のみ）: この部隊のZOC/封鎖は
-   スキル「敵陣突破」でもすり抜けられない */
+   スキル「突破陣形」でも通り抜けられない */
 function hasLastStand(u) {
   return !!(u && (unitSkill(u, "cc_laststand_general") ||
                   unitSkill(u, "cc_laststand_fortress")));
@@ -964,7 +964,7 @@ function skillSummary(skills, full) {
   return parts.join(full ? "・" : " ");
 }
 function radiusForUnit(lv, skills) {
-  /* 小回り: 大きさを段階で下げて小回りを効かす（-3/段階、最小半径24） */
+  /* 密集陣形: 大きさを段階で下げて密集させる（-3/段階、最小半径24） */
   return Math.max(24, radiusForLv(lv) - 3 * skillRankOf(skills, "compact"));
 }
 /* 地形防御（地の利込み） */

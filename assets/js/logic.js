@@ -852,7 +852,7 @@ function gainExp(u, amount) {
     u.exp -= expNeed(u.lv);
     u.lv++;
     u.max += LV_STEP;                  /* 指揮能力↑: 扱える兵数上限が増える */
-    u.r = radiusForUnit(u.lv, u.skills) + (unitFx(u).r || 0); /* 少しだけ大きくなる（小回りで抑制可） */
+    u.r = radiusForUnit(u.lv, u.skills) + (unitFx(u).r || 0); /* 少しだけ大きくなる（密集陣形で抑制可） */
     addEffect(u.x, u.y - u.r - 16, "Lv" + u.lv + "！", "#ffe066", true);
     if (!levelSounded) { bgmJingleOrSe("levelUp"); levelSounded = true; }
     if (!u.team) {
