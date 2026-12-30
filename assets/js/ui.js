@@ -32,8 +32,10 @@ function hideGuide() {
   tryShowLevelUp();
 }
 /* レベルアップ演出: 暗転＋大きな顔グラ＋金の輪。上がった能力だけを
-   1行ずつ音に合わせて出し、タップで全表示する。敵ターン中・他の
-   ウインドウ表示中はキューに溜めて安全な場面で出す。 */
+   1行ずつ音に合わせて出す。ボタンは置かず、演出中のタップで全表示、
+   次のタップで次へ進む（複数人は1人ずつ、最後のタップで閉じる。
+   戻る導線なし）。敵ターン中・他のウインドウ表示中はキューに
+   溜めて安全な場面で出す。 */
 var levelUpQueue = [], levelUpCurrent = null;
 var levelUpTimers = [], levelUpRevealed = 0;
 function clearLevelUpTimers() {
@@ -50,6 +52,7 @@ function queueLevelUp(u, sounded) {
     prevLv: Math.max(1, u.lv - 1),
     sounded: !!sounded
   });
+  updateLevelUpHint();
   tryShowLevelUp();
 }
 function levelUpRowsFor(cur) {
@@ -76,16 +79,19 @@ function levelUpRowsFor(cur) {
     rows.push({ label: "クラスチェンジ", old: "—", value: "可能", delta: "解放" });
   return rows;
 }
-function setLevelUpButtonsEnabled(on) {
-  document.getElementById("levelUpSkillBtn").disabled = !on;
-  document.getElementById("levelUpCloseBtn").disabled = !on;
+function updateLevelUpHint() {
+  var ov = document.getElementById("levelUpOverlay");
+  if (!ov || ov.hidden || !levelUpCurrent) return;
+  document.getElementById("levelUpHint").textContent =
+    !ov.classList.contains("revealed") ? "タップで全表示" :
+    levelUpQueue.length ? "タップで次の仲間へ" : "タップで閉じる";
 }
 function revealLevelUp(all) {
   var rows = document.querySelectorAll("#levelUpRows .luRow");
   if (!rows.length) {
     levelUpRevealed = 0;
     document.getElementById("levelUpOverlay").classList.add("revealed");
-    setLevelUpButtonsEnabled(true);
+    updateLevelUpHint();
     return true;
   }
   var target = all ? rows.length : Math.min(rows.length, levelUpRevealed + 1);
@@ -93,7 +99,7 @@ function revealLevelUp(all) {
   levelUpRevealed = target;
   var done = levelUpRevealed >= rows.length;
   document.getElementById("levelUpOverlay").classList.toggle("revealed", done);
-  setLevelUpButtonsEnabled(done);
+  updateLevelUpHint();
   if (done) clearLevelUpTimers();
   return done;
 }
@@ -129,12 +135,6 @@ function tryShowLevelUp() {
   }).join("");
   document.getElementById("levelUpText").textContent =
     screenMode === "strategy" ? "" : "戦闘後は編成でスキルを取得できます。";
-  var sp = cur.rosterIndex != null && campaign ?
-    rosterSpRemaining(cur.rosterIndex) : 0;
-  document.getElementById("levelUpSkillBtn").textContent =
-    screenMode !== "strategy" ? "閉じる" :
-    sp > 0 ? "スキル3択" : "編成へ";
-  document.getElementById("levelUpCloseBtn").hidden = screenMode !== "strategy";
   var ov = document.getElementById("levelUpOverlay");
   ov.classList.remove("revealed");
   ov.hidden = false;
@@ -147,7 +147,7 @@ function tryShowLevelUp() {
   });
   clearLevelUpTimers();
   levelUpRevealed = 0;
-  setLevelUpButtonsEnabled(false);
+  updateLevelUpHint();
   if (!cur.sounded) bgmJingleOrSe("levelUp");
   if (coinReduceMotion || window.__FAST) {
     revealLevelUp(true);
@@ -162,33 +162,22 @@ function tryShowLevelUp() {
     if (!rows.length) revealLevelUp(true);
   }
 }
-function closeLevelUp(goSkill) {
-  var cur = levelUpCurrent;
+function closeLevelUp() {
   clearLevelUpTimers();
   levelUpCurrent = null;
   document.getElementById("levelUpOverlay").hidden = true;
-  if (goSkill && screenMode === "strategy" && cur && cur.rosterIndex != null) {
-    formationSelIndex = cur.rosterIndex;
-    openFormation(true);
-    if (rosterSpRemaining(cur.rosterIndex) > 0)
-      openSkillChoice(cur.rosterIndex, "formation");
-    else openSkill(cur.rosterIndex);
+  tryShowLevelUp();   /* 次の仲間がいれば続けて表示、いなければ閉じたまま */
+}
+document.getElementById("levelUpOverlay").addEventListener("click", function () {
+  if (!levelUpCurrent) return;
+  var ov = document.getElementById("levelUpOverlay");
+  if (!ov.classList.contains("revealed")) {
+    revealLevelUp(true);   /* 演出途中のタップはまず全表示 */
+    se("select");
     return;
   }
-  tryShowLevelUp();
-}
-document.getElementById("levelUpOverlay").addEventListener("click", function (ev) {
-  if (ev.target.closest && ev.target.closest("button")) return;
-  if (!revealLevelUp(true)) return;
   se("select");
-});
-document.getElementById("levelUpSkillBtn").addEventListener("click", function () {
-  if (screenMode !== "strategy") se("cancel");   /* 戦術中は「閉じる」 */
-  closeLevelUp(true);
-});
-document.getElementById("levelUpCloseBtn").addEventListener("click", function () {
-  se("cancel");
-  closeLevelUp(false);
+  closeLevelUp();          /* 全表示後のタップで次へ（最後は閉じる） */
 });
 /* 遠回りマップの報酬: 敵隊長が仲間になる。加入Lvは遠回りの段階に合わせ
    （見張り塔・農地でLv2）、兵力は満員。出撃は自動では入れず、編成で
@@ -576,7 +565,8 @@ function helpCats() {
     ["level", "レベル・指揮", "レベルと指揮",
      "<ul>" +
      "<li>レベルアップ時は暗転して顔グラと金の輪が出て、上がった能力だけが" +
-     "1行ずつ表示される。タップで全表示。</li>" +
+     "1行ずつ表示される。タップで全表示、もう一度タップで次へ進む" +
+     "（複数人は1人ずつ、最後のタップで閉じる）。</li>" +
      "<li><b>経験値：</b>与えたダメージの8分の1（切り上げ）＋撃破5＋制圧5＋" +
        "勝利100（出撃して生き残った部隊）。スキル「経験値アップ」などで増える。</li>" +
      "<li>レベルアップで指揮兵数上限+" + LV_STEP + "。Lv3とLv5でスキルを1つ覚える。" +

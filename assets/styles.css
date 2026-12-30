@@ -1693,10 +1693,9 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
 .luRow .luOld { color:rgba(216,198,156,.68); font-size:15px; }
 #levelUpText { position:relative; font-size:15px; line-height:1.55; color:var(--sub); margin-top:10px; }
 #levelUpText:empty { display:none; }
-#levelUpOverlay .card > button { position:relative; }
-#levelUpOverlay .card > button:disabled { opacity:.42; }
-#levelUpHint { position:relative; margin-top:9px; font-size:12.5px; color:rgba(216,198,156,.72); }
-#levelUpOverlay.revealed #levelUpHint { opacity:0; }
+#levelUpHint { position:relative; margin-top:12px; font-size:13px; color:rgba(216,198,156,.72);
+  transition:color .2s ease; }
+#levelUpOverlay.revealed #levelUpHint { color:#eccd7e; font-weight:900; }
 
 /* ---------- スキル3択 ---------- */
 #skillChoiceOverlay { z-index:62; padding-bottom:var(--reserve); }
