@@ -737,12 +737,17 @@ function fxFor(classId, skills) {
   return out;
 }
 function unitFx(u) { return u ? (u._fx || fxFor(u.classId, u.skills)) : {}; }
+/* img: スキルアイコン画像（assets/skill-icons/）。無いスキルは
+   iconの漢字表示のまま。画像を追加したらここにimgを足すだけ */
 var SKILLS = [
-  { id:"atk", icon:"攻", name:"攻撃強化", short:"攻", cat:"基本強化", max:3,
+  { id:"atk", icon:"攻", img:"assets/skill-icons/attack-upgrade.webp",
+    name:"攻撃強化", short:"攻", cat:"基本強化", max:3,
     costs:[1,2,3], desc:"攻撃+4／段階" },
-  { id:"def", icon:"守", name:"防御強化", short:"守", cat:"基本強化", max:3,
+  { id:"def", icon:"守", img:"assets/skill-icons/defense-upgrade.webp",
+    name:"防御強化", short:"守", cat:"基本強化", max:3,
     costs:[1,2,3], desc:"防御+3／段階" },
-  { id:"command", icon:"指", name:"指揮拡張", short:"指", cat:"基本強化", max:2,
+  { id:"command", icon:"指", img:"assets/skill-icons/command-expansion.webp",
+    name:"指揮拡張", short:"指", cat:"基本強化", max:2,
     costs:[2,3], desc:"指揮兵数上限+20／段階（部隊は大きくならない）" },
   { id:"move", icon:"速", name:"機動強化", short:"速", cat:"機動・射程・サイズ", max:3,
     costs:[1,2,3], desc:"移動力+10／段階" },

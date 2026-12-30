@@ -1666,6 +1666,13 @@ function skStats(i, ids) {
   return computeUnitStats(ALLY_ROSTER[i].kind, campaign.rosterLv[i], eq,
     campaign.rosterClass ? campaign.rosterClass[i] : null, ALLY_ROSTER[i]);
 }
+/* スキルアイコン: img（assets/skill-icons/）があれば画像、
+   無ければ従来の漢字。画像を足すときはstate.jsの定義にimgを足すだけ */
+function skillIconHTML(d) {
+  return d && d.img ?
+    "<img class='skIconImg' src='" + d.img + "' alt='' aria-hidden='true'>" :
+    "<i>" + (d ? d.icon : "＋") + "</i>";
+}
 function renderSkill() {
   if (skillUnitIndex == null || !campaign) return;
   var i = skillUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind], cl = rosterClass(i);
@@ -1677,7 +1684,7 @@ function renderSkill() {
   for (var a = 0; a < slots; a++) {
     var d = eq[a] ? SKILL_BY_ID[eq[a]] : null;
     slotHtml += "<button class='skSlot" + (d ? " on' data-pick='" + d.id : "") + "'>" +
-      "<i>" + (d ? d.icon : "＋") + "</i><span><small>装備中</small><b>" +
+      skillIconHTML(d) + "<span><small>装備中</small><b>" +
       (d ? d.name : "なし") + "</b></span></button>";
   }
   document.getElementById("skillHead").innerHTML =
@@ -1694,7 +1701,7 @@ function renderSkill() {
   if (cl) {
     classHtml += "<div class='skClassList'>" + classAbilityIds(cl.id).map(function (id) {
       var d = SKILL_BY_ID[id];
-      return "<div class='skClassAbility'><i>" + d.icon + "</i><span><b>" + d.name +
+      return "<div class='skClassAbility'>" + skillIconHTML(d) + "<span><b>" + d.name +
         "</b><small>" + d.desc.replace(/／段階/g, "") +
         "</small></span><em>常時発動</em></div>";
     }).join("") + "</div>";
@@ -1715,7 +1722,7 @@ function renderSkill() {
       var own = skillRankOf(sk, d.id) > 0, on = eq.indexOf(d.id) >= 0;
       return "<button class='skTile" + (on ? " on" : own ? " own" :
           sp >= skillCost(d) ? " can" : " off") +
-        (skillPick === d.id ? " pick" : "") + "' data-pick='" + d.id + "'><i>" + d.icon + "</i><b>" + d.name +
+        (skillPick === d.id ? " pick" : "") + "' data-pick='" + d.id + "'>" + skillIconHTML(d) + "<b>" + d.name +
         "</b><small>" + (on ? "装備中" : own ? "習得済" : "SP" + skillCost(d)) +
         "</small></button>";
     }).join("") + "</div>";
@@ -1730,7 +1737,7 @@ function renderSkillDetail(i, eq, slots, sp) {
   var d = skillPick ? SKILL_BY_ID[skillPick] : null;
   if (!d) { box.innerHTML = "<p class='skHint'>スキルをタップすると、効果を確認できます。</p>"; return; }
   if (d.classId) {
-    box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name +
+    box.innerHTML = "<div class='skDName'>" + skillIconHTML(d) + "<b>" + d.name +
       "</b><span class='skCost'>クラス能力</span></div><p>" +
       d.desc.replace(/／段階/g, "") +
       "（クラスチェンジで自動獲得。SP消費なし・装備枠とは別枠で常時発動）</p>";
@@ -1752,7 +1759,7 @@ function renderSkillDetail(i, eq, slots, sp) {
     eq.map(function (id, at) {
       return "<button data-sk='swap' data-at='" + at + "'>" + SKILL_BY_ID[id].name + "と交換</button>";
     }).join("");
-  box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name + "</b>" +
+  box.innerHTML = "<div class='skDName'>" + skillIconHTML(d) + "<b>" + d.name + "</b>" +
     (own ? "" : "<span class='skCost'>SP" + cost + "</span>") + "</div><p>" +
     d.desc.replace(/／段階/g, "") +
     (own ? "" : "（習得しただけでは発動せず、装備すると発動）") +
