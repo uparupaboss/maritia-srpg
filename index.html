@@ -203,8 +203,7 @@
 
 <div class="overlay" id="manualOverlay" hidden>
   <div class="card">
-    <div class="ovHead"><h1>ヘルプ</h1><span class="spacer"></span>
-      <button class="iconbtn" id="manualDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button></div>
+    <div class="ovHead"><h1>ヘルプ</h1><span class="spacer"></span></div>
     <div id="helpModes" role="tablist" aria-label="ヘルプの切り替え">
       <button role="tab" data-help-mode="rule" aria-selected="true">ルール</button>
       <button role="tab" data-help-mode="story" aria-selected="false">あらすじ</button>
@@ -218,6 +217,7 @@
       <p class="dangerDesc">現在の進軍を最初からやり直します。セーブデータは残ります。誤操作防止のため、2回押しで確定します。</p>
       <span id="systemMsg" aria-live="polite"></span>
       <button class="sub dangerBtn" id="resetCampaignBtn">データ初期化</button>
+      <button class="dbgEntry" id="manualDebugBtn" aria-label="デバッグモードを開く">DEBUG</button>
     </div>
     <button id="manualCloseBtn2">閉じる</button>
   </div>
@@ -240,7 +240,7 @@
   </div>
 </div>
 
-<!-- デバッグモード: ?debug=1 のときだけ入口・チップ・パネルが出る（assets/js/debug.js） -->
+<!-- デバッグモード: 入口はヘルプのシステムタブ内（?debug=1 でも有効化。assets/js/debug.js） -->
 <button id="debugChip" hidden aria-label="デバッグパネルを開閉">DEBUG</button>
 <aside id="debugPanel" hidden aria-label="デバッグパネル">
   <div class="dbgHead"><b>DEBUG</b><span id="debugSaveState"></span>

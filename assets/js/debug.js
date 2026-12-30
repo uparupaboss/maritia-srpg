@@ -1,5 +1,5 @@
 /* ============================================================
-   debug.js — デバッグ隔離: ?debug=1 のときだけ有効になる開発用パネル（通常表示には出ない）
+   debug.js — デバッグ隔離: ヘルプのシステムタブ内ボタン（または ?debug=1）で有効になる開発用パネル
    読み込み順は index.html の <script> 順（audio → state →
    render → logic → ui → debug → main）。全ファイルで
    グローバルを共有する classic script。
@@ -7,9 +7,10 @@
 "use strict";
 /* ============================================================
    デバッグモード: 変更をすぐチェックするための開発用パネル。
-   入口は ?debug=1 のみ。通常表示ではあらすじ／ヘルプのDEBUG
-   ボタン・チップ・パネルはすべて出ず、有効化もできない。
-   ?debug=1 のときだけ入口ボタンが現れ、チップ表示で開始する。
+   入口はヘルプのシステムタブ内の小さなDEBUGボタン（Spaceでは
+   URLに ?debug=1 を付けられないため）。通常画面（あらすじ・戦略・
+   戦術・編成）には入口を出さない。?debug=1 も従来通り有効で、
+   その場合はあらすじの入口も現れ、チップ表示で開始する。
    判定・数値の通常仕様には触れず、状態を直接いじるだけ。
    デバッグ中と変更後は通常セーブへ書かない（saveGame側で停止）ので、
    ロード・最初から・再読み込みで通常プレイにそのまま戻れる。
@@ -673,6 +674,8 @@ document.getElementById("storyDebugBtn").addEventListener("click", function (ev)
   setDebugMode(true, true);
 });
 document.getElementById("manualDebugBtn").addEventListener("click", function () {
+  /* システムタブ内の入口: ?debug=1 なし（Space）でもここから有効化する */
+  DEBUG_ALLOWED = true;
   document.getElementById("manualOverlay").hidden = true;
   setDebugMode(true, true);
 });
@@ -691,9 +694,9 @@ document.addEventListener("keydown", function (ev) {
   }
   sel.value = "10";
   if (DEBUG_ALLOWED) {
-    /* 入口ボタンは ?debug=1 のときだけ出す（通常表示では hidden のまま） */
+    /* ?debug=1 のときだけあらすじの入口も出す（通常表示では hidden のまま）。
+       ヘルプのシステムタブ内の入口は常時そこにだけ置く。 */
     document.getElementById("storyDebugBtn").hidden = false;
-    document.getElementById("manualDebugBtn").hidden = false;
     setDebugMode(true, false);
   }
 })();

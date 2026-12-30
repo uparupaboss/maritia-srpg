@@ -6,7 +6,7 @@
      2. 横画面（両対応）レイアウト
      3. UIテーマ（濃紺＋金）・金縁の質感・UI整理（3層）
      4. 演出（カットイン・行軍線・LEGITIMACY強調・トースト）
-     5. デバッグモード（?debug=1 のみ表示）
+     5. デバッグモード（入口はヘルプのシステムタブ内／?debug=1）
      6. UIスタイリッシュ化（編成の主役表示・レベルアップ・スキル3択）
    後半の追補で完全に上書きされていた宣言は削除済み。
    ============================================================ */
@@ -1270,7 +1270,7 @@ body.marching #stratCmd { pointer-events:none; opacity:.75; }
 }
 
 /* ===== デバッグモード（変更をすぐチェックするための開発用パネル） =====
-   入口は ?debug=1 のみ（通常表示には出ない）。
+   入口はヘルプのシステムタブ内の小さなDEBUGボタン（通常画面には出ない）。
    有効中は左下に小さなDEBUGチップ、パネルは左上に開閉式で重ねる。
    幅308pxまで・下部操作バーの手前で止まる高さにして、390幅でも
    戦場と操作を塞がない。閉じれば通常プレイそのまま。 */
@@ -1281,7 +1281,10 @@ body.marching #stratCmd { pointer-events:none; opacity:.75; }
   border:1px solid rgba(217,180,95,.35); border-radius:999px;
 }
 .card button.dbgEntry:active { color:#f4ecd8; border-color:#d9b45f; }
-#manualDebugBtn { letter-spacing:.14em; font-size:12px; color:rgba(244,236,216,.7); }
+#manualDebugBtn {
+  display:block; min-height:36px; padding:4px 16px;
+  letter-spacing:.14em; font-size:12px; color:rgba(244,236,216,.75);
+}
 #debugChip {
   position:fixed; left:8px; z-index:96;
   bottom:calc(var(--reserve) + 108px);
