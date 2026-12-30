@@ -74,17 +74,14 @@
 <div class="overlay" id="formationOverlay" hidden>
   <div class="card">
     <div class="ovHead"><h1>編成</h1><span class="spacer"></span>
+      <button class="iconbtn" id="scoutOpenBtn" aria-label="斥候一覧を開く">斥候</button>
       <button class="iconbtn helpOpenBtn" data-help-cat="formation" aria-label="ヘルプ">？</button></div>
     <div id="formationSummary"></div>
     <div id="deployFlags" aria-label="出撃枠"></div>
+    <div id="formationFaces" aria-label="隊員一覧"></div>
     <div id="formationMsg" aria-live="polite"></div>
-    <div id="formationMain">
-      <div id="formationHero"></div>
-      <div class="scroll" id="formationScroll">
-        <div id="formationList"></div>
-        <h2>斥候</h2>
-        <div id="scoutList"></div>
-      </div>
+    <div id="formationCarousel" aria-label="キャラカード（横フリックで切り替え）">
+      <div id="formationTrack"></div>
     </div>
     <div class="formFoot">
       <button id="formationSaveBtn">セーブ</button>
@@ -92,6 +89,15 @@
     </div>
     <div id="saveStatus"></div>
     <button class="sub" id="resetCampaignBtn">最初から</button>
+  </div>
+</div>
+<div class="overlay" id="scoutOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1>斥候</h1><span class="spacer"></span>
+      <button class="iconbtn helpOpenBtn" data-help-cat="scout" aria-label="ヘルプ">？</button></div>
+    <div id="scoutMsg" aria-live="polite"></div>
+    <div class="scroll" id="scoutScroll"><div id="scoutList"></div></div>
+    <button class="sub" id="scoutCloseBtn">編成へ戻る</button>
   </div>
 </div>
 <div class="overlay" id="skillOverlay" hidden>
@@ -362,6 +368,28 @@
       <button data-dbg="fx-se" data-se="step">移動確定 step</button>
       <button data-dbg="fx-se" data-se="wait">待機 wait</button>
       <button data-dbg="fx-se" data-se="reinforce">補充 reinforce</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="gallop">騎馬移動 gallop</button>
+      <button data-dbg="fx-se" data-se="march">歩兵移動 march</button>
+      <button data-dbg="fx-se" data-se="heavy">重装移動 heavy</button>
+      <button data-dbg="fx-se" data-se="hoof">蹄 hoof</button>
+      <button data-dbg="fx-se" data-se="foot">足音 foot</button>
+      <button data-dbg="fx-se" data-se="stomp">地響き stomp</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="pickBlade">選択・剣 pickBlade</button>
+      <button data-dbg="fx-se" data-se="pickBow">選択・弓 pickBow</button>
+      <button data-dbg="fx-se" data-se="pickMagic">選択・術 pickMagic</button>
+      <button data-dbg="fx-se" data-se="zoc">封鎖接触 zoc</button>
+      <button data-dbg="fx-se" data-se="supplyLow">物資低下 supplyLow</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="legitUp">正統性上昇 legitUp</button>
+      <button data-dbg="fx-se" data-se="legitDown">正統性低下 legitDown</button>
+      <button data-dbg="fx-se" data-se="type">タイプ type</button>
+      <button data-dbg="fx-se" data-se="marchDrum">行軍太鼓 marchDrum</button>
+      <button data-dbg="fx-se" data-se="rest">補給・休息 rest</button>
     </div>
     <div class="dbgRow">
       <button data-dbg="fx-se" data-se="attack">近接攻撃 attack</button>

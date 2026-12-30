@@ -545,12 +545,13 @@ function helpCats() {
      "<ul>" +
      "<li>全" + availableRosterCount() + "隊から出撃は最大" + DEPLOY_MAX + "隊・最低1隊。" +
        "「出撃／出撃中」で切り替える。最大出撃数はステージごとに決まっており、" +
-       "編成画面の斥候一覧と拠点詳細に表示される（現行は全ステージ" +
+       "編成画面の「斥候」一覧と拠点詳細に表示される（現行は全ステージ" +
        DEPLOY_MAX + "隊で、初期配置が重ならない間隔を確保している）。</li>" +
      "<li><b>仲間加入：</b>遠回りの地（見張り塔・北の農地・南東の沼地）を" +
        "クリアすると、敵隊長" + recruitName() + "が仲間になる（1回だけ）。" +
        "加入後も出撃は最大" + DEPLOY_MAX + "隊で、編成で入れ替える。</li>" +
-     "<li>隊リストをタップすると主役表示が切り替わる（顔がコイン回転）。" +
+     "<li>カードを横にフリック、または上の顔一覧をタップで隊を切り替える" +
+     "（出撃中は青リング、待機は暗く、選択中は金リング）。" +
      "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」で予備兵と兵数を配分。" +
        "兵数は最低1、上限は指揮上限。増やす配分は徴発で、累計30兵ごとにLEGITIMACY-1" +
        "（減らす分は下がらない）。</li>" +
@@ -559,7 +560,7 @@ function helpCats() {
        "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
        "「ロード」は2回押し（4秒以内）で今の進行を上書きして読み込む。</li>" +
      "<li>編成の「最初から」は進行をリセットする（セーブデータは残る）。</li>" +
-     "<li>主役の丸ボタンが装備・スキル・クラスチェンジの入口。装備中スキルは" +
+     "<li>カードの丸ボタンが装備・スキル・クラスチェンジの入口。装備中スキルは" +
      "顔の横の紋章で常時表示される。上部の旗7本が出撃枠。</li></ul>"],
     ["scout", "斥候", "斥候と敵情報",
      "<ul>" +
@@ -911,12 +912,19 @@ function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire) {
 }
 
 
-/* ---------- 編成画面（主役表示＋隊リスト） ---------- */
+/* ---------- 編成画面（顔一覧＋横フリックカード） ----------
+   隊数は固定しない: 顔一覧もカードも availableRosterIndices() から
+   生成する。顔一覧は人数に応じて縮み、収まらなければ横スクロール。
+   カードは scroll-snap で1枚ずつ止まり、両端に次が少し覗く。
+   スライダー上では touch-action でフリックを無効化する（CSS側）。 */
+var formationCarouselLock = false;   /* プログラム的スクロール中は選択を追従させない */
+var formationScrollRaf = 0;
 function animateFormationHp() {
   var anim = formationHpAnim;
   formationHpAnim = null;
   if (!anim || anim.from === anim.to) return;
-  var el = document.getElementById("formationHpNum");
+  var el = document.querySelector(
+    ".formationCard[data-i='" + anim.i + "'] .heroHpNum");
   if (!el || formationSelIndex !== anim.i) return;
   if (coinReduceMotion || window.__FAST) {
     el.textContent = anim.to;
@@ -934,53 +942,100 @@ function animateFormationHp() {
   el.textContent = anim.from;
   requestAnimationFrame(step);
 }
-function selectFormationUnit(i) {
-  if (!rosterAvailable(i)) return;
-  if (formationSelIndex !== i) formationCoinFlip = true;
-  formationSelIndex = i;
-  se("select");
-  renderFormation();
+function formationCardEl(i) {
+  return document.querySelector(".formationCard[data-i='" + i + "']");
 }
-function renderFormation() {
-  if (!campaign) return;
-  var dep = deployedIndices();
-  var available = availableRosterIndices();
-  if (available.indexOf(formationSelIndex) < 0)
-    formationSelIndex = available[0] != null ? available[0] : 0;
-  var selI = formationSelIndex;
-  document.getElementById("formationSummary").innerHTML =
-    "<span class='sumDim'>戦略T</span> <b>" +
-      Math.min(campaign.turn, campaign.limit) + "/" + campaign.limit + "</b>" +
-    "<span class='sumDim'>物資</span> <b>" + campaign.food + "</b>" +
-    "<span class='sumDim'>予備兵</span> <b>" + campaign.men + "</b>" +
-    "<span class='sumDim'>LEGIT</span> <b>" + campaign.legitimacy + "</b><span class='sumDim'>/100</span>" +
-    "<span class='sumDim'>出撃兵力</span> <b>" + deployedHpTotal() + "</b><span class='sumDim'>/" +
-      deployedHpMax() + "</span>" +
-    "<span class='sumDim'>習得枠</span> <b>" + totalSpRemaining() + "</b>";
-  var flags = "<span class='flagLabel'>出撃</span>";
-  for (var fi = 0; fi < DEPLOY_MAX; fi++) {
-    flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
-      "'><img src='assets/flag-ally.webp' alt=''></span>";
+/* 選択状態の見た目だけを更新（再描画しないのでフリックの勢いを殺さない） */
+function markFormationSelection() {
+  var faces = document.querySelectorAll("#formationFaces .facePick");
+  faces.forEach(function (b) {
+    var on = parseInt(b.getAttribute("data-i"), 10) === formationSelIndex;
+    b.classList.toggle("selected", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on && b.scrollIntoView)
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+  document.querySelectorAll(".formationCard").forEach(function (c) {
+    c.classList.toggle("current",
+      parseInt(c.getAttribute("data-i"), 10) === formationSelIndex);
+  });
+}
+function scrollFormationTo(i, smooth) {
+  var box = document.getElementById("formationCarousel");
+  var card = formationCardEl(i);
+  if (!box || !card) return;
+  /* offsetLeft はスクロール容器のパディング分ずれるため矩形中心で合わせる */
+  var br = box.getBoundingClientRect(), cr = card.getBoundingClientRect();
+  var left = box.scrollLeft +
+    (cr.left + cr.width / 2) - (br.left + br.width / 2);
+  var maxLeft = box.scrollWidth - box.clientWidth;
+  left = Math.max(0, Math.min(maxLeft, left));
+  formationCarouselLock = true;
+  scrollFormationTo._target = left;
+  box.scrollTo({ left: left, behavior: smooth && !coinReduceMotion &&
+    !window.__FAST ? "smooth" : "auto" });
+  /* smooth の間も選択追従を止め、到着（または時間切れ）で解除する */
+  clearTimeout(scrollFormationTo._t);
+  scrollFormationTo._t = setTimeout(function () {
+    formationCarouselLock = false;
+  }, smooth ? 1600 : 60);
+}
+function selectFormationUnit(i, smooth) {
+  if (!rosterAvailable(i)) return;
+  var changed = formationSelIndex !== i;
+  formationSelIndex = i;
+  if (changed) {
+    se("select");
+    var card = formationCardEl(i);
+    var coin = card ? card.querySelector(".heroCoin") : null;
+    if (coin && smooth) {
+      coin.classList.remove("flip");
+      void coin.offsetWidth;
+      coin.classList.add("flip");
+    }
   }
-  flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
-    "隊　全" + available.length + "隊</span>";
-  document.getElementById("deployFlags").innerHTML = flags;
-  document.getElementById("formationMsg").textContent = formationMsg;
-
-  /* 主役: 選択中キャラを大きく。装備中スキルは顔の横の紋章で常時表示 */
-  var r = ALLY_ROSTER[selI], t = TYPE[r.kind];
-  var lv = campaign.rosterLv[selI], max = rosterMax(selI);
-  var hp = campaign.rosterHp[selI], on = dep.indexOf(selI) >= 0;
-  var st = rosterStats(selI), sp = rosterSpRemaining(selI);
-  var cl = rosterClass(selI);
+  markFormationSelection();
+  scrollFormationTo(i, smooth);
+}
+/* フリック中: 中央に最も近いカードを選択として追従させる */
+function formationCarouselSync() {
+  var box = document.getElementById("formationCarousel");
+  if (!box || document.getElementById("formationOverlay").hidden) return;
+  if (formationCarouselLock) {
+    if (Math.abs(box.scrollLeft - (scrollFormationTo._target || 0)) < 3)
+      formationCarouselLock = false;
+    return;
+  }
+  var br = box.getBoundingClientRect();
+  var center = br.left + br.width / 2;
+  var best = null, bd = Infinity;
+  document.querySelectorAll(".formationCard").forEach(function (c) {
+    var cr = c.getBoundingClientRect();
+    var d = Math.abs(cr.left + cr.width / 2 - center);
+    if (d < bd) { bd = d; best = c; }
+  });
+  if (!best) return;
+  var i = parseInt(best.getAttribute("data-i"), 10);
+  if (i !== formationSelIndex && rosterAvailable(i)) {
+    formationSelIndex = i;
+    se("select");
+    markFormationSelection();
+  }
+}
+function formationCardHTML(i, dep) {
+  var r = ALLY_ROSTER[i], t = TYPE[r.kind];
+  var lv = campaign.rosterLv[i], max = rosterMax(i);
+  var hp = campaign.rosterHp[i], on = dep.indexOf(i) >= 0;
+  var st = rosterStats(i), sp = rosterSpRemaining(i);
+  var cl = rosterClass(i);
   var expPct = lv >= LV_MAX ? 100 :
-    Math.round(campaign.rosterExp[selI] / expNeed(lv) * 100);
+    Math.round(campaign.rosterExp[i] / expNeed(lv) * 100);
   var sliderMax = Math.max(1, Math.min(max, hp + campaign.men));
   var fillPct = Math.round(hp / max * 100);
   var nearCap = hp >= max * 0.9;
-  var eqIds = rosterEquipped(selI);
+  var eqIds = rosterEquipped(i);
   var emblems = "";
-  for (var ei = 0; ei < equipSlots(selI); ei++) {
+  for (var ei = 0; ei < equipSlots(i); ei++) {
     var eqDef = eqIds[ei] ? SKILL_BY_ID[eqIds[ei]] : null;
     emblems += eqDef ?
       "<span class='heroEmblem' title='" + eqDef.name + "' aria-label='装備中 " +
@@ -989,11 +1044,11 @@ function renderFormation() {
   }
   var faceKey = faceKeyForRoster(r);
   var classKey = CLASS_ICON_BY_KIND[r.kind];
-  var hero = document.getElementById("formationHero");
-  hero.className = on ? "" : "bench";
-  hero.innerHTML =
+  return "<article class='formationCard" +
+      (i === formationSelIndex ? " current" : "") + (on ? "" : " bench") +
+      "' data-i='" + i + "' aria-label='" + r.name + t.label + "'>" +
     "<div class='heroTop'>" +
-      "<div class='heroCoin" + (formationCoinFlip ? " flip" : "") + "'>" +
+      "<div class='heroCoin'>" +
         (on ? "<img class='heroDeployFlag' src='assets/flag-ally.webp' alt='出撃中'>" : "") +
         "<div class='heroCoinInner'>" +
           "<img class='heroFace' src='assets/faces/" + faceKey + ".webp' alt='" + r.name + "'>" +
@@ -1010,7 +1065,7 @@ function renderFormation() {
         "<div class='heroSub'>" +
           "<span>Lv <b>" + lv + "</b></span>" +
           "<span>経験値 <b>" + (lv >= LV_MAX ? "MAX" :
-            campaign.rosterExp[selI] + "/" + expNeed(lv)) + "</b></span>" +
+            campaign.rosterExp[i] + "/" + expNeed(lv)) + "</b></span>" +
           "<span>" + (cl ? "<b>" + cl.name + "</b>" : "未チェンジ") + "</span>" +
           (sp > 0 ? "<span class='spReady'>習得枠 " + sp + "</span>" :
                     "<span>習得枠 0</span>") +
@@ -1026,80 +1081,49 @@ function renderFormation() {
     "</div>" +
     "<div class='heroHpRow" + (nearCap ? " nearCap" : "") + "'>" +
       "<span class='heroHpLabel'>兵数</span>" +
-      "<span class='heroHpNum' id='formationHpNum'>" + hp + "</span>" +
+      "<span class='heroHpNum'>" + hp + "</span>" +
       "<span class='heroHpMax'>/ " + max + "（指揮上限）</span>" +
+      "<span class='heroHpState'>" + (on ? "出撃中" : "待機") + "</span>" +
     "</div>" +
     "<div class='bar exp heroExp'><i style='width:" + expPct + "%'></i></div>" +
     "<div class='heroSliderRow'>" +
-      "<button data-act='minus' data-i='" + selI + "'" +
+      "<button data-act='minus' data-i='" + i + "'" +
         (hp <= 1 ? " disabled" : "") + ">−" + ALLOC_STEP + "</button>" +
-      "<input id='formationHpSlider' type='range' min='1' max='" + sliderMax +
-        "' step='1' value='" + hp + "' data-i='" + selI +
-        "' class='" + (nearCap ? "nearCap" : "") +
-        "' style='--fill:" + fillPct + "%' aria-label='兵数'>" +
-      "<button data-act='plus' data-i='" + selI + "'" +
+      "<input type='range' min='1' max='" + sliderMax +
+        "' step='1' value='" + hp + "' data-i='" + i +
+        "' class='formationHpSlider" + (nearCap ? " nearCap" : "") +
+        "' style='--fill:" + fillPct + "%' aria-label='" + r.name + "の兵数'>" +
+      "<button data-act='plus' data-i='" + i + "'" +
         (hp >= max || campaign.men <= 0 ? " disabled" : "") +
         ">＋" + ALLOC_STEP + "</button>" +
-      "<button data-act='fill' data-i='" + selI + "'" +
+      "<button data-act='fill' data-i='" + i + "'" +
         (hp >= max || campaign.men <= 0 ? " disabled" : "") + ">上限</button>" +
     "</div>" +
     "<div class='heroActions'>" +
       "<button class='heroDeployBtn" + (on ? "" : " benchBtn") +
-        "' data-act='toggle' data-i='" + selI + "'>" +
+        "' data-act='toggle' data-i='" + i + "'>" +
         (on ? "<img src='assets/flag-ally.webp' alt=''>出撃中" : "出撃させる") +
       "</button>" +
       "<div class='heroRoundBtns'>" +
-        "<button class='roundEntry' data-act='equip' data-i='" + selI +
+        "<button class='roundEntry' data-act='equip' data-i='" + i +
           "' aria-label='装備'><span class='roundIcon'>盾</span>" +
           "<span class='roundLabel'>装備</span></button>" +
         "<button class='roundEntry" + (sp > 0 ? " ready" : "") +
-          "' data-act='skill' data-i='" + selI + "' aria-label='スキル'>" +
+          "' data-act='skill' data-i='" + i + "' aria-label='スキル'>" +
           "<span class='roundIcon'>技</span><span class='roundLabel'>スキル</span>" +
           (sp > 0 ? "<span class='roundBadge'>" + sp + "</span>" : "") +
         "</button>" +
         "<button class='roundEntry" + (!cl && lv >= CLASS_CHANGE_LV ? " ready" : "") +
-          "' data-act='class' data-i='" + selI + "'" +
+          "' data-act='class' data-i='" + i + "'" +
           (!cl && lv < CLASS_CHANGE_LV ? " disabled" : "") +
           " aria-label='クラスチェンジ'><span class='roundIcon'>" +
           (cl ? cl.icon : "変") + "</span><span class='roundLabel'>" +
           (cl ? cl.name : lv >= CLASS_CHANGE_LV ? "チェンジ" :
             "Lv" + CLASS_CHANGE_LV) + "</span></button>" +
       "</div>" +
-    "</div>";
-  formationCoinFlip = false;
-
-  /* 隊リストは脇役として静かに。タップで主役を切り替える */
-  var html = "";
-  available.forEach(function (i) {
-    var rr = ALLY_ROSTER[i], tt = TYPE[rr.kind];
-    var llv = campaign.rosterLv[i], mmax = rosterMax(i);
-    var hhp = campaign.rosterHp[i], oon = dep.indexOf(i) >= 0;
-    var ssp = rosterSpRemaining(i);
-    html += "<button class='rosterPick" + (i === selI ? " selected" : "") +
-      (oon ? "" : " bench") + "' data-act='select' data-i='" + i +
-      "' aria-pressed='" + (i === selI) + "'>" +
-      "<span class='rosterFaceWrap'>" +
-        "<img class='face' src='assets/faces/" + faceKeyForRoster(rr) +
-          ".webp' alt=''>" +
-        "<img class='miniClass' src='assets/class-icons/" +
-          CLASS_ICON_BY_KIND[rr.kind] + "-ally.webp' alt='' aria-hidden='true'>" +
-      "</span>" +
-      "<span class='rosterMain'>" +
-        "<span class='rosterName'>" + rr.name +
-          "<span class='kindLabel'>" + tt.label + "</span></span>" +
-        "<span class='rosterMeta'>兵数 " + hhp + "/" + mmax +
-          (ssp > 0 ? "　<span class='spReady'>習得枠 " + ssp + "</span>" : "") +
-        "</span>" +
-        "<span class='bar rosterBar'><i style='width:" +
-          Math.round(hhp / mmax * 100) + "%'></i></span>" +
-      "</span>" +
-      "<span class='rosterSide'>" +
-        (oon ? "<img src='assets/flag-ally.webp' alt='出撃中'>" :
-               "<span class='benchLabel'>待機</span>") +
-        "<span class='lvBadge'>Lv" + llv + "</span>" +
-      "</span></button>";
-  });
-  document.getElementById("formationList").innerHTML = html;
+    "</div></article>";
+}
+function renderScoutList() {
   var sh = "";
   NODES.forEach(function (node) {
     if (!node.template || campaign.owned[node.id]) return;
@@ -1130,15 +1154,62 @@ function renderFormation() {
   });
   document.getElementById("scoutList").innerHTML =
     sh || "<p>敵拠点はすべて制圧済みです。</p>";
+  /* 斥候ウインドウ表示中だけメッセージを写す（兵数配分等の文を持ち込まない） */
+  if (!document.getElementById("scoutOverlay").hidden)
+    document.getElementById("scoutMsg").textContent = formationMsg;
+}
+function renderFormation() {
+  if (!campaign) return;
+  var dep = deployedIndices();
+  var available = availableRosterIndices();
+  if (available.indexOf(formationSelIndex) < 0)
+    formationSelIndex = available[0] != null ? available[0] : 0;
+  /* 上部情報バーは1行（戦略T・物資・予備兵・LEGIT） */
+  document.getElementById("formationSummary").innerHTML =
+    "<span class='sumItem'><span class='sumDim'>戦略T</span> <b>" +
+      Math.min(campaign.turn, campaign.limit) + "/" + campaign.limit + "</b></span>" +
+    "<span class='sumItem'><span class='sumDim'>物資</span> <b>" + campaign.food + "</b></span>" +
+    "<span class='sumItem'><span class='sumDim'>予備兵</span> <b>" + campaign.men + "</b></span>" +
+    "<span class='sumItem'><span class='sumDim'>LEGIT</span> <b>" + campaign.legitimacy +
+      "</b><span class='sumDim'>/100</span></span>";
+  var flags = "<span class='flagLabel'>出撃</span>";
+  for (var fi = 0; fi < DEPLOY_MAX; fi++) {
+    flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
+      "'><img src='assets/flag-ally.webp' alt=''></span>";
+  }
+  flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
+    "隊　全" + available.length + "隊</span>";
+  document.getElementById("deployFlags").innerHTML = flags;
+  document.getElementById("formationMsg").textContent = formationMsg;
+
+  /* 顔一覧: 出撃中=青リング、待機=暗く、選択中=金リング。タップでジャンプ */
+  document.getElementById("formationFaces").innerHTML = available.map(function (i) {
+    var r = ALLY_ROSTER[i], on = dep.indexOf(i) >= 0;
+    var sp = rosterSpRemaining(i);
+    return "<button class='facePick" + (on ? " deployed" : " bench") +
+      (i === formationSelIndex ? " selected" : "") +
+      "' data-act='select' data-i='" + i + "' aria-pressed='" +
+      (i === formationSelIndex) + "' aria-label='" + r.name +
+      (on ? "（出撃中）" : "（待機）") + "'>" +
+      "<img src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
+      (sp > 0 ? "<span class='faceSp' aria-label='習得枠" + sp + "'>" + sp + "</span>" : "") +
+      "</button>";
+  }).join("");
+
+  /* カード列: 全隊分を生成し、選択中カードへ位置を合わせる */
+  document.getElementById("formationTrack").innerHTML =
+    available.map(function (i) { return formationCardHTML(i, dep); }).join("");
+  renderScoutList();
   updateSaveUI();
+  scrollFormationTo(formationSelIndex, false);
   animateFormationHp();
 }
 function openFormation(silent) {
   formationMsg = "";
-  renderFormation();
   document.getElementById("formationOverlay").hidden = false;
+  renderFormation();
   bgmSyncScene();   /* prep */
-  document.getElementById("formationScroll").scrollTop = 0;
   if (!silent) se("select");
   var canCC = availableRosterIndices().some(function (i) {
     return campaign.rosterLv[i] >= CLASS_CHANGE_LV && !rosterClass(i);
@@ -1149,12 +1220,14 @@ function openFormation(silent) {
       "装備枠が2つになり、専用技と専用スキルが使えます。");
   } else {
     showGuide("formationSkill", "編成・スキル・斥候",
-      "隊をタップで主役を切り替え、スライダーと＋／−で兵数を配分。" +
-      "丸ボタンから装備・スキル3択・クラスチェンジへ進めます。");
+      "カードを横にフリック、または上の顔をタップで隊を切り替え。" +
+      "スライダーと＋／−で兵数を配分し、丸ボタンから装備・スキル3択・" +
+      "クラスチェンジへ進めます。斥候は右上の「斥候」から。");
   }
 }
 function closeFormation() {
   se("cancel");
+  document.getElementById("scoutOverlay").hidden = true;
   document.getElementById("formationOverlay").hidden = true;
   bgmSyncScene();   /* strategyへ戻る */
   updateStrategyUI(); drawStrategy();
@@ -1851,12 +1924,42 @@ document.getElementById("loadBtn").addEventListener("click", function () {
     "もう一度押すとセーブデータを読み込み、今の進行は上書きされます。",
     loadGame, updateSaveUI);
 });
+document.getElementById("scoutOpenBtn").addEventListener("click", function () {
+  se("select");
+  document.getElementById("scoutMsg").textContent = "";
+  renderScoutList();
+  document.getElementById("scoutOverlay").hidden = false;
+});
+document.getElementById("scoutCloseBtn").addEventListener("click", function () {
+  se("cancel");
+  document.getElementById("scoutOverlay").hidden = true;
+});
+document.getElementById("scoutOverlay").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-act='scout']") : null;
+  if (!btn || btn.disabled) return;
+  dispatchScout(parseInt(btn.getAttribute("data-node"), 10));
+});
+document.getElementById("formationCarousel").addEventListener("scroll", function () {
+  if (formationScrollRaf) return;
+  formationScrollRaf = requestAnimationFrame(function () {
+    formationScrollRaf = 0;
+    formationCarouselSync();
+  });
+}, { passive: true });
 document.getElementById("formationOverlay").addEventListener("click", function (ev) {
   var btn = ev.target.closest ? ev.target.closest("button[data-act]") : null;
-  if (!btn || btn.disabled) return;
+  if (!btn || btn.disabled) {
+    /* 覗いている隣カードをタップしたらそのカードへ寄せる */
+    var card = ev.target.closest ? ev.target.closest(".formationCard") : null;
+    if (card) {
+      var ci = parseInt(card.getAttribute("data-i"), 10);
+      if (ci !== formationSelIndex) selectFormationUnit(ci, true);
+    }
+    return;
+  }
   var act = btn.getAttribute("data-act");
   var i = parseInt(btn.getAttribute("data-i"), 10);
-  if (act === "select") selectFormationUnit(i);
+  if (act === "select") selectFormationUnit(i, true);
   else if (act === "equip") { formationSelIndex = i; openSkill(i); }
   else if (act === "skill") {
     formationSelIndex = i;
@@ -1868,17 +1971,18 @@ document.getElementById("formationOverlay").addEventListener("click", function (
   else if (act === "minus") allocHp(i, -ALLOC_STEP);
   else if (act === "plus") allocHp(i, ALLOC_STEP);
   else if (act === "fill") allocHp(i, rosterMax(i));
-  else if (act === "scout") dispatchScout(parseInt(btn.getAttribute("data-node"), 10));
 });
 document.getElementById("formationOverlay").addEventListener("input", function (ev) {
   var slider = ev.target;
-  if (!slider || slider.id !== "formationHpSlider") return;
+  if (!slider || !slider.classList ||
+      !slider.classList.contains("formationHpSlider")) return;
   var i = parseInt(slider.getAttribute("data-i"), 10);
   var target = parseInt(slider.value, 10);
   var max = rosterMax(i);
   slider.style.setProperty("--fill", Math.round(target / max * 100) + "%");
   slider.classList.toggle("nearCap", target >= max * 0.9);
-  var num = document.getElementById("formationHpNum");
+  var card = slider.closest ? slider.closest(".formationCard") : null;
+  var num = card ? card.querySelector(".heroHpNum") : null;
   if (num) {
     var from = parseInt(num.textContent, 10) || campaign.rosterHp[i];
     formationHpAnim = { i: i, from: from, to: target };
@@ -1889,7 +1993,8 @@ document.getElementById("formationOverlay").addEventListener("input", function (
 });
 document.getElementById("formationOverlay").addEventListener("change", function (ev) {
   var slider = ev.target;
-  if (!slider || slider.id !== "formationHpSlider") return;
+  if (!slider || !slider.classList ||
+      !slider.classList.contains("formationHpSlider")) return;
   var i = parseInt(slider.getAttribute("data-i"), 10);
   var target = parseInt(slider.value, 10);
   if (target !== campaign.rosterHp[i]) allocHp(i, target - campaign.rosterHp[i]);

@@ -1848,3 +1848,219 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   #saveStatus { margin-top:4px; font-size:12.5px; }
   #resetCampaignBtn { min-height:38px; margin-top:6px; font-size:14px; }
 }
+
+/* ============================================================
+   編成 横フリック化: 顔一覧＋カード列（隊数は固定しない）。
+   顔は人数に応じて縮み、収まらなければ横スクロール。
+   カードは scroll-snap で1枚ずつ止まり両端に次が覗く。
+   縦スクロールなしで全操作を収める（斥候は別ウインドウ）。
+   ============================================================ */
+#formationOverlay .card { overflow:hidden; }
+#formationSummary {
+  flex-wrap:nowrap; justify-content:space-between; gap:6px;
+  white-space:nowrap; font-size:clamp(12px,3.5vw,14px);
+}
+#formationSummary .sumItem { white-space:nowrap; }
+#formationMsg {
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+/* 顔一覧 */
+#formationFaces {
+  flex:none; display:flex; gap:5px; padding:5px 2px 3px;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+#formationFaces::-webkit-scrollbar { display:none; }
+#formationFaces .facePick {
+  position:relative; flex:1 1 0; min-width:36px; max-width:66px;
+  min-height:0 !important;
+  aspect-ratio:1; margin:0 !important; padding:0 !important;
+  border-radius:50% !important; background:none !important;
+  border:none !important; box-shadow:none !important; cursor:pointer;
+}
+#formationFaces .facePick img {
+  width:100%; height:100%; display:block; border-radius:50%;
+  object-fit:cover; background:#10233c;
+  border:4px solid #5c6a7a; box-shadow:0 0 0 1.5px rgba(236,205,126,.45);
+  transition:filter .15s ease, border-color .15s ease;
+}
+#formationFaces .facePick.deployed img { border-color:#2f7fe0; }
+#formationFaces .facePick.bench img { filter:grayscale(.75) brightness(.62); }
+#formationFaces .facePick.selected img {
+  border-color:#f2c94c;
+  box-shadow:0 0 0 2px #fff3c0, 0 0 14px rgba(242,201,76,.75);
+}
+#formationFaces .facePick.bench.selected img { filter:grayscale(.25) brightness(.85); }
+#formationFaces .faceLv {
+  position:absolute; left:50%; bottom:-3px; transform:translateX(-50%);
+  padding:0 5px; border-radius:999px; font-size:10.5px; font-weight:900;
+  line-height:1.5; color:#ffe9a8; background:rgba(8,20,38,.92);
+  border:1px solid rgba(217,180,95,.6); white-space:nowrap;
+}
+#formationFaces .faceSp {
+  position:absolute; right:-2px; top:-3px; min-width:19px; height:19px;
+  padding:0 4px; border-radius:999px; display:grid; place-items:center;
+  font-size:11.5px; font-weight:900; color:#fff; background:#c63a1e;
+  border:2px solid #ffe9a8;
+}
+/* カード列 */
+#formationCarousel {
+  flex:1; min-height:0; margin:2px -14px 0;
+  overflow-x:auto; overflow-y:hidden;
+  scroll-snap-type:x mandatory; overscroll-behavior:contain;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  container-type:inline-size;
+}
+#formationCarousel::-webkit-scrollbar { display:none; }
+#formationTrack {
+  display:flex; gap:12px; height:100%; align-items:stretch;
+  padding:6px 7% 10px;
+}
+.formationCard {
+  flex:0 0 100%; scroll-snap-align:center; scroll-snap-stop:always;
+  display:flex; flex-direction:column; min-height:0;
+  position:relative; overflow:hidden; border-radius:16px;
+  padding:12px 14px 12px;
+  border:1px solid transparent;
+  background:
+    radial-gradient(circle at 18% 30%, rgba(47,127,224,.30), transparent 46%),
+    linear-gradient(180deg,#1a355c,#0d2138) padding-box,
+    var(--gold-edge) border-box;
+  box-shadow:inset 0 1px 0 rgba(255,246,210,.18), 0 5px 16px rgba(0,0,0,.38);
+  opacity:.52; transform:scale(.965);
+  transition:opacity .22s ease, transform .22s ease;
+}
+@supports (width:1cqw) {
+  #formationTrack { padding-inline:7cqw; }
+  .formationCard { flex-basis:86cqw; }
+}
+.formationCard.current { opacity:1; transform:none; }
+.formationCard.bench { filter:saturate(.72); }
+.formationCard:not(.current) button,
+.formationCard:not(.current) input { pointer-events:none; }
+.formationCard .heroTop { flex:1; min-height:0; }
+.formationCard .heroCoin {
+  width:clamp(76px,min(30vw,25vh),150px); height:auto; aspect-ratio:1;
+}
+.formationCard .heroActions { margin-top:auto; padding-top:10px; }
+.heroHpState {
+  margin-left:auto; font-size:13px; font-weight:900; color:#8fc2ff;
+}
+.formationCard.bench .heroHpState { color:rgba(216,198,156,.62); }
+/* スライダー: 旧 #formationHpSlider と同じ見た目をクラスで。
+   touch-action:none で横フリックと競合させない */
+.formationHpSlider {
+  -webkit-appearance:none; appearance:none; width:100%; height:34px; margin:0;
+  background:transparent; cursor:pointer; --fill:50%;
+  touch-action:none;
+}
+.formationHpSlider::-webkit-slider-runnable-track {
+  height:12px; border-radius:999px; border:1px solid rgba(236,205,126,.55);
+  background:linear-gradient(90deg,#57c256 0 var(--fill),rgba(120,130,115,.28) var(--fill));
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.65);
+}
+.formationHpSlider.nearCap::-webkit-slider-runnable-track {
+  background:linear-gradient(90deg,#f2c94c 0 var(--fill),rgba(120,130,115,.28) var(--fill));
+  box-shadow:0 0 13px rgba(242,201,76,.72), inset 0 2px 5px rgba(0,0,0,.55);
+}
+.formationHpSlider::-webkit-slider-thumb {
+  -webkit-appearance:none; width:30px; height:30px; margin-top:-10px; border-radius:50%;
+  border:3px solid #8a6220; background:linear-gradient(180deg,#fff3c0,#d9b45f);
+  box-shadow:0 3px 9px rgba(0,0,0,.55);
+}
+.formationHpSlider::-moz-range-track {
+  height:12px; border-radius:999px; border:1px solid rgba(236,205,126,.55);
+  background:rgba(120,130,115,.28);
+}
+.formationHpSlider::-moz-range-progress { height:12px; border-radius:999px; background:#57c256; }
+.formationHpSlider.nearCap::-moz-range-progress { background:#f2c94c; }
+.formationHpSlider::-moz-range-thumb {
+  width:25px; height:25px; border-radius:50%; border:3px solid #8a6220;
+  background:linear-gradient(180deg,#fff3c0,#d9b45f);
+}
+.formationCard .heroDeployBtn {
+  flex:1; width:auto; min-height:52px; margin:0 !important; padding:4px 8px;
+  display:flex !important; align-items:center; justify-content:center; gap:8px;
+  font-size:17px !important; border-radius:13px !important;
+  touch-action:manipulation;
+}
+.formationCard .roundEntry {
+  position:relative; flex:none; width:58px; min-height:58px;
+  margin:0 !important; padding:2px !important;
+  border-radius:50% !important; display:flex !important; flex-direction:column;
+  align-items:center; justify-content:center; gap:0; line-height:1.05;
+  color:#f4ecd8 !important; cursor:pointer; touch-action:manipulation;
+  border:2px solid transparent !important;
+  background:linear-gradient(180deg,#21406a,#12263f) padding-box,var(--gold-edge) border-box !important;
+  box-shadow:inset 0 1px 0 rgba(255,246,210,.30),0 3px 9px rgba(0,0,0,.45) !important;
+}
+.formationCard .roundEntry.ready {
+  background:linear-gradient(180deg,#fff0b8,#f2c94c) padding-box,var(--gold-edge-deep) border-box !important;
+  color:#2b2413 !important;
+}
+.formationCard .roundEntry:disabled { opacity:.42; cursor:default; }
+.heroSliderRow button { touch-action:manipulation; }
+/* 斥候ウインドウ（編成の上に重ねる） */
+#scoutOverlay { z-index:58; }
+#scoutOverlay .card { position:relative; overflow:hidden; }
+#scoutOverlay:not([hidden]) .card { animation:uiSlideIn .34s cubic-bezier(.16,.9,.24,1); }
+#scoutMsg { flex:none; min-height:21px; font-size:13.5px; font-weight:700; color:#8fc2ff; }
+#scoutOverlay .card > button { margin-top:10px; }
+
+/* 横画面（広い）: カードを中央に大きく、両端の覗きを広く */
+@media (min-width: 860px) and (min-height: 540px) and (min-aspect-ratio: 5/4) {
+  #formationCarousel { margin-inline:-34px; }
+  .formationCard { flex-basis:min(86%,620px); }
+  @supports (width:1cqw) {
+    .formationCard { flex-basis:min(86cqw,620px); }
+    /* 先頭・末尾カードも中央に止まれるよう両端余白をカード幅に合わせる */
+    #formationTrack { padding-inline:max(7cqw, calc((100cqw - 620px) / 2)); }
+  }
+  .formationCard .heroCoin { width:150px; }
+  .formationCard .heroTop { flex-direction:row; text-align:left; gap:18px; }
+  .formationCard .heroInfo { width:auto; }
+  .formationCard .heroSub { justify-content:flex-start; }
+  .formationCard .heroName { font-size:30px; }
+  #formationFaces { justify-content:safe center; }
+  #formationFaces .facePick { max-width:72px; }
+}
+/* 横画面（低い）: 左に情報・操作、右にカード列。縦スクロールなし */
+@media (orientation: landscape) and (max-height: 560px) {
+  #formationOverlay .card {
+    display:grid; padding:8px 12px calc(6px + var(--reserve));
+    grid-template-columns:minmax(240px,320px) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto auto;
+    grid-template-areas:
+      "head carousel" "summary carousel" "flags carousel"
+      "faces carousel" "msg carousel" "foot carousel"
+      "save carousel" "reset carousel";
+    column-gap:12px;
+  }
+  #formationOverlay .ovHead { grid-area:head; }
+  #formationOverlay .ovHead h1 { font-size:21px; }
+  #formationSummary { grid-area:summary; }
+  #deployFlags { grid-area:flags; min-height:26px; }
+  #formationFaces { grid-area:faces; flex-wrap:wrap; overflow:visible; }
+  #formationFaces .facePick { flex:0 1 46px; min-width:38px; }
+  #formationMsg { grid-area:msg; align-self:start; white-space:normal;
+    overflow:hidden; text-overflow:clip; }
+  #formationCarousel { grid-area:carousel; margin:0; }
+  #formationOverlay .formFoot { grid-area:foot; margin-top:4px; }
+  #formationOverlay .formFoot button { min-height:42px; font-size:16px; }
+  #saveStatus { grid-area:save; margin-top:3px; font-size:12px; }
+  #resetCampaignBtn { grid-area:reset; min-height:36px; margin-top:4px; font-size:14px; }
+  .formationCard { padding:8px 12px; }
+  .formationCard .heroCoin { width:clamp(72px,22vh,104px); }
+  .formationCard .heroName { font-size:21px; }
+  .formationCard .heroSub { font-size:12.5px; }
+  .formationCard .heroStat b { font-size:16px; }
+  .formationCard .heroHpNum { font-size:24px; }
+  .formationCard .heroDeployBtn { min-height:44px; }
+  .formationCard .roundEntry { width:48px; min-height:48px; }
+  .formationHpSlider { height:30px; }
+  .heroSliderRow button { min-height:38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .formationCard { transition:none; }
+  #scoutOverlay:not([hidden]) .card { animation:none; }
+}
