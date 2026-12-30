@@ -453,10 +453,6 @@ function helpCats() {
   return [
     ["basic", "基本操作", "基本操作",
      "<ul>" +
-     "<li><b>第一章「裏切りの同盟」：</b>海洋国マリティアと、南方を守護するエストリアは、" +
-       "宗主国フェルラーラの剣と盾といわれる同盟国だった。南西伐の遠征で同行していた" +
-       "エストリアに突然裏切られ、退路を断たれたマリティア軍は、真意を確かめるため" +
-       "包囲を突破してエストリア城へ進軍する。</li>" +
      "<li><b>目的：</b>戦略ターン" + (c ? c.limit : 12) +
        "以内に北東の<b>エストリア城</b>を制圧する。道中の拠点を落として進軍ルートを開く。</li>" +
      "<li><b>流れ：</b>戦略マップで進軍先を選び「進軍」→戦術マップで戦闘→" +
@@ -466,8 +462,10 @@ function helpCats() {
        "<b>青いリング＋青い兵力帯＝自軍（マリティア）</b>、" +
        "<b>赤いリング＋赤い兵力帯＝敵軍（エストリア）</b>。行動済みはアイコンが暗くなり、" +
        "「済」が付く。数字＝兵数。名前・Lv・能力はタップ時の情報欄に出る。</li>" +
-     "<li>ヘルプはどの画面からも開ける。ヘルプ右上の「あらすじ・案内」であらすじと案内を再表示。</li>" +
-     "<li>効果音とBGMは戦闘前ブリーフィングの「SEオン／SEオフ」「BGMオン／BGMオフ」で別々に切替（設定は保存されます）。</li></ul>"],
+     "<li>ヘルプはどの画面からも開ける。あらすじはヘルプ上部の「あらすじ」タブ、" +
+       "音声設定とデータ初期化は「システム」タブに分かれている。</li>" +
+     "<li>効果音とBGMはヘルプの「システム」タブ（戦闘前ブリーフィングでも可）で" +
+       "別々に切替できる（設定は保存されます）。</li></ul>"],
     ["strategy", "戦略", "戦略マップ",
      "<ul>" +
      "<li>赤橙の輪＋「攻」＝攻め込める拠点（制圧済みに隣接）。タップで選択、" +
@@ -561,7 +559,7 @@ function helpCats() {
      "<li><b>セーブ：</b>戦略マップか編成の「セーブ」で1枠に保存（進行・兵力・Lv・経験値・" +
        "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
        "「ロード」は2回押し（4秒以内）で今の進行を上書きして読み込む。</li>" +
-     "<li>進行のリセットはヘルプ下部の「システム＞最初から」（2回押し。セーブデータは残る）。" +
+     "<li>進行のリセットはヘルプの「システム」タブ＞「データ初期化」（2回押し。セーブデータは残る）。" +
      "編成下部は「出撃確定」で戦略マップへ戻る主導線と、脇の「セーブ」に分かれている。</li>" +
      "<li>カードの丸ボタンが装備・スキル・クラスチェンジの入口。装備中スキルは" +
      "顔の横の紋章で常時表示される。上部の旗7本が出撃枠。</li></ul>"],
@@ -610,7 +608,8 @@ function helpCats() {
          "部隊がLv" + CLASS_CHANGE_LV + "になると解放されます。")],
     ["legit", "LEGITIMACY", "LEGITIMACY（正統性）と評価",
      "<p>エストリアの民衆がマリティア軍をどう見ているか（民衆の支持）。0〜100、初期" + LEGIT_INIT +
-     "。戦略マップ上部のゲージと、戦術画面上部の「正統」で確認できる。</p>" +
+     "。各画面の上部帯では「LEGIT・正統性」と表示される" +
+     "（戦略マップのゲージ、編成のピル、戦術画面の詳細行）。</p>" +
      "<h3>上がる</h3>" +
      helpTable(["行動", "増減"], [
        ["街の開放（戦闘中の制圧、各拠点1回）", "<span class='up'>+1</span>"],
@@ -637,20 +636,76 @@ function helpCats() {
        "クリア画面に増減の内訳が出る。</li></ul>"]
   ];
 }
+/* ヘルプは ルール / あらすじ / システム の3モードを上部タブで完全切替。
+   ルール内は12項目を1行横スクロールのタブバーに集約し、選択中は
+   金枠＋下線。本文スクロールに追従して現在地タブも切り替わる。 */
+var helpMode = "rule";
+var helpCat = "basic";
+var helpCatsCache = null;
+var helpSpySuppressUntil = 0;
+function helpStoryHtml() {
+  return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」</h2>" +
+    STORY_PAGES.join("") +
+    "<h3>目的</h3><p>戦略ターン" + (campaign ? campaign.limit : 12) +
+    "以内に、包囲を突破して北東の<b>エストリア城</b>を制圧し、" +
+    "裏切りの真意を確かめること。道中の拠点を落として進軍ルートを開く。</p>" +
+    "<button class='sub helpWideBtn' id='guideReplayBtn'>" +
+    "あらすじ・案内を最初から再生</button></section>";
+}
+function helpSystemHtml() {
+  return "<section class='helpSec'><h2>システム</h2>" +
+    "<h3>音声</h3><p>効果音とBGMを別々に切り替えられます（設定は保存されます）。</p>" +
+    "<div class='helpSysBtns'>" +
+    "<button class='sub' id='helpSeBtn'>" + (seOn ? "SEオン" : "SEオフ") + "</button>" +
+    "<button class='sub' id='helpBgmBtn'>" + (bgmOn ? "BGMオン" : "BGMオフ") + "</button></div>" +
+    "<h3>セーブ</h3><p>戦略マップか編成の「セーブ」で1枠に保存されます" +
+    "（進行・兵力・Lv・経験値・スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
+    "「ロード」は2回押しで今の進行を上書きして読み込みます。</p>" +
+    "<h3>データ初期化</h3><p>下の赤枠から、現在の進軍を最初からやり直せます。" +
+    "セーブデータは残るので、「ロード」で戻れます。</p></section>";
+}
+function renderHelpMode() {
+  document.querySelectorAll("#helpModes button").forEach(function (b) {
+    var on = b.getAttribute("data-help-mode") === helpMode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.getElementById("helpNow").hidden = helpMode !== "rule";
+  document.getElementById("helpChips").hidden = helpMode !== "rule";
+  document.getElementById("systemBox").hidden = helpMode !== "system";
+  var content = document.getElementById("helpContent");
+  var sc = document.getElementById("helpScroll");
+  if (helpMode === "story" || helpMode === "system") {
+    content.innerHTML = helpMode === "story" ? helpStoryHtml() : helpSystemHtml();
+    sc.scrollTop = 0;
+    /* タブバー等の表示切替でスクロール位置がずれるため次フレームでも戻す */
+    requestAnimationFrame(function () { sc.scrollTop = 0; });
+  } else {
+    content.innerHTML = (helpCatsCache || []).map(function (ct) {
+      return "<section class='helpSec' id='help-cat-" + ct[0] + "'><h2>" +
+        ct[2] + "</h2>" + ct[3] + "</section>";
+    }).join("");
+    sc.scrollTop = 0;
+    scrollHelpTo(helpCat, true);
+  }
+}
+function setHelpMode(mode) {
+  if (mode !== "rule" && mode !== "story" && mode !== "system") return;
+  helpMode = mode;
+  disarmConfirm("reset");
+  document.getElementById("systemMsg").textContent = "";
+  renderHelpMode();
+}
 function openHelp(catId) {
-  var cats = helpCats();
-  document.getElementById("helpChips").innerHTML = cats.map(function (ct) {
-    return "<button data-help-cat='" + ct[0] + "'>" + ct[1] + "</button>";
-  }).join("");
-  document.getElementById("helpContent").innerHTML = cats.map(function (ct) {
-    return "<section class='helpSec' id='help-cat-" + ct[0] + "'><h2>" +
-      ct[2] + "</h2>" + ct[3] + "</section>";
+  helpCatsCache = helpCats();
+  document.getElementById("helpChips").innerHTML = helpCatsCache.map(function (ct) {
+    return "<button role='tab' data-help-cat='" + ct[0] + "'>" + ct[1] + "</button>";
   }).join("");
   var now = "";
   if (campaign) {
     now = "現在：戦略ターン " + Math.min(campaign.turn, campaign.limit) + "/" +
       campaign.limit + "・物資 " + campaign.food + "・予備 " + campaign.men +
-      "・LEGITIMACY " + campaign.legitimacy + "/100";
+      "・LEGIT・正統性 " + campaign.legitimacy + "/100";
     if (screenMode === "tactical" && battleNode) {
       var c = computeSupply(0), tl = turnsLeft(0);
       now += "<br>戦闘中：" + battleNode.name + "（ターン" + turn +
@@ -661,29 +716,86 @@ function openHelp(catId) {
     }
   }
   document.getElementById("helpNow").innerHTML = now;
+  helpMode = "rule";
+  helpCat = catId || "basic";
+  disarmConfirm("reset");
+  document.getElementById("systemMsg").textContent = "";
   document.getElementById("manualOverlay").hidden = false;
-  var sc = document.getElementById("helpScroll");
-  sc.scrollTop = 0;
-  if (catId) scrollHelpTo(catId);
+  renderHelpMode();
   se("info");
 }
-function scrollHelpTo(catId) {
-  var el = document.getElementById("help-cat-" + catId);
-  if (el) el.scrollIntoView({ block: "start" });
-  var chips = document.querySelectorAll("#helpChips button");
-  chips.forEach(function (b) {
-    b.classList.toggle("on", b.getAttribute("data-help-cat") === catId);
+/* 選択中タブを金枠＋下線で示し、タブバー内で常に見える位置へ寄せる */
+function markHelpChip(catId) {
+  var bar = document.getElementById("helpChips");
+  bar.querySelectorAll("button").forEach(function (b) {
+    var on = b.getAttribute("data-help-cat") === catId;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    if (on) {
+      var target = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2;
+      bar.scrollLeft = Math.max(0, Math.min(target,
+        bar.scrollWidth - bar.clientWidth));
+    }
   });
+}
+function scrollHelpTo(catId, instant) {
+  helpCat = catId;
+  markHelpChip(catId);
+  var el = document.getElementById("help-cat-" + catId);
+  var sc = document.getElementById("helpScroll");
+  if (el && sc) {
+    helpSpySuppressUntil = Date.now() + 700;
+    var top = sc.scrollTop + el.getBoundingClientRect().top -
+      sc.getBoundingClientRect().top - 4;
+    /* 遠い項目は即時ジャンプ（長距離スムーズスクロールの待ちを避ける） */
+    if (instant || coinReduceMotion ||
+        Math.abs(top - sc.scrollTop) > sc.clientHeight * 2.5) sc.scrollTop = top;
+    else sc.scrollTo({ top: top, behavior: "smooth" });
+  }
 }
 function closeHelp() {
   se("cancel");
+  disarmConfirm("reset");
   document.getElementById("manualOverlay").hidden = true;
   flushToast();
   tryShowLevelUp();
 }
+document.getElementById("helpModes").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-help-mode]") : null;
+  if (btn && btn.getAttribute("data-help-mode") !== helpMode) {
+    setHelpMode(btn.getAttribute("data-help-mode"));
+    se("select");
+  }
+});
 document.getElementById("helpChips").addEventListener("click", function (ev) {
   var btn = ev.target.closest ? ev.target.closest("button[data-help-cat]") : null;
   if (btn) { scrollHelpTo(btn.getAttribute("data-help-cat")); se("select"); }
+});
+/* 本文スクロールで現在地タブを追従させる（タブ押下直後は抑止） */
+var helpSpyRaf = null;
+document.getElementById("helpScroll").addEventListener("scroll", function () {
+  if (helpMode !== "rule") return;
+  /* タブ押下のスムーズスクロール中は抑止を延ばし、止まってから追従する */
+  if (Date.now() < helpSpySuppressUntil) {
+    helpSpySuppressUntil = Date.now() + 250;
+    return;
+  }
+  if (helpSpyRaf) return;
+  helpSpyRaf = requestAnimationFrame(function () {
+    helpSpyRaf = null;
+    if (helpMode !== "rule" || Date.now() < helpSpySuppressUntil) return;
+    var sc = document.getElementById("helpScroll");
+    var scTop = sc.getBoundingClientRect().top;
+    var current = null;
+    sc.querySelectorAll(".helpSec").forEach(function (sec) {
+      if (sec.getBoundingClientRect().top - scTop <= 28)
+        current = sec.id.replace("help-cat-", "");
+    });
+    if (current && current !== helpCat) {
+      helpCat = current;
+      markHelpChip(current);
+    }
+  });
 });
 document.getElementById("helpNow").addEventListener("click", function (ev) {
   if (ev.target.id === "briefReopenBtn" && battleNode) {
@@ -693,21 +805,29 @@ document.getElementById("helpNow").addEventListener("click", function (ev) {
     se("info");
   }
 });
-document.getElementById("manualCloseBtn").addEventListener("click", closeHelp);
 document.getElementById("manualCloseBtn2").addEventListener("click", closeHelp);
-document.getElementById("guideReplayBtn").addEventListener("click", function () {
-  document.getElementById("manualOverlay").hidden = true;
-  seenGuides = {};
-  pendingGuides = [];
-  showGuide("strategy", "進軍の案内",
-    "赤橙の「攻」の拠点をタップして「進軍」。村→石橋→円形要塞と進み、" +
-    "北東のエストリア城を目指しましょう。「編成」で出撃・兵数・スキル・セーブ・斥候ができます。");
-  showGuide("legitimacy", "LEGITIMACY（正統性）",
-    "上部のゲージがエストリアの民衆の支持です（初期" + LEGIT_INIT + "）。" +
-    "開放と最短制圧で上がり、補給・徴発・補充・敵全滅で下がります。" +
-    "クリア時の高さで結末と評価が変わります。");
-  showStory();
-  se("select");
+/* あらすじタブ内ボタン（動的生成のため委譲）とシステムタブの音声切替 */
+document.getElementById("helpContent").addEventListener("click", function (ev) {
+  if (ev.target.id === "guideReplayBtn") {
+    document.getElementById("manualOverlay").hidden = true;
+    seenGuides = {};
+    pendingGuides = [];
+    showGuide("strategy", "進軍の案内",
+      "赤橙の「攻」の拠点をタップして「進軍」。村→石橋→円形要塞と進み、" +
+      "北東のエストリア城を目指しましょう。「編成」で出撃・兵数・スキル・セーブ・斥候ができます。");
+    showGuide("legitimacy", "LEGITIMACY（正統性）",
+      "上部のゲージがエストリアの民衆の支持です（初期" + LEGIT_INIT + "）。" +
+      "開放と最短制圧で上がり、補給・徴発・補充・敵全滅で下がります。" +
+      "クリア時の高さで結末と評価が変わります。");
+    showStory();
+    se("select");
+  } else if (ev.target.id === "helpSeBtn") {
+    document.getElementById("seBtn").click();
+    ev.target.textContent = seOn ? "SEオン" : "SEオフ";
+  } else if (ev.target.id === "helpBgmBtn") {
+    document.getElementById("bgmBtn").click();
+    ev.target.textContent = bgmOn ? "BGMオン" : "BGMオフ";
+  }
 });
 document.querySelectorAll(".helpOpenBtn").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -1825,7 +1945,7 @@ function syncUI() {
   document.getElementById("reserveInfo").textContent =
     "予備 自" + supply.ally.men + "／敵" + supply.enemy.men +
     "　拠点" + ownedBases(0).length + "/" + ownedBases(1).length +
-    "　正統" + campaign.legitimacy;
+    "　LEGIT・正統性 " + campaign.legitimacy + "/100";
   document.getElementById("enemyDetail").classList.toggle("open", enemyDetailOn);
   var eib = document.getElementById("enemyInfoBtn");
   eib.classList.toggle("on", enemyDetailOn);
@@ -2103,12 +2223,12 @@ document.getElementById("classOverlay").addEventListener("click", function (ev) 
 document.getElementById("classCloseBtn").addEventListener("click", function () {
   closeClass();
 });
-/* 「最初から」は編成の主導線から外し、ヘルプ下部のシステム欄に置く */
+/* 「データ初期化」はヘルプのシステムタブ内・赤枠の危険区域に置く（2回押し） */
 document.getElementById("resetCampaignBtn").addEventListener("click", function () {
-  var msg = "進軍を最初からやり直します（セーブデータは残ります）。" +
-    "もう一度「最初から？」を押してください。";
+  var msg = "現在の進軍を最初からやり直します（セーブデータは残ります）。" +
+    "確定する場合は、もう一度「本当に初期化？」を押してください。";
   var sysMsg = document.getElementById("systemMsg");
-  if (!confirmTwice("reset", this, "最初から？", msg, function () {
+  if (!confirmTwice("reset", this, "本当に初期化？", msg, function () {
         sysMsg.textContent = "";
         ["manualOverlay", "formationOverlay", "scoutOverlay", "skillOverlay",
          "classOverlay", "skillChoiceOverlay"].forEach(function (id) {
@@ -2379,6 +2499,10 @@ cv.addEventListener("pointercancel", endDrag);
 function syncAudioButtons() {
   document.getElementById("seBtn").textContent = seOn ? "SEオン" : "SEオフ";
   document.getElementById("bgmBtn").textContent = bgmOn ? "BGMオン" : "BGMオフ";
+  var hs = document.getElementById("helpSeBtn");
+  if (hs) hs.textContent = seOn ? "SEオン" : "SEオフ";
+  var hb = document.getElementById("helpBgmBtn");
+  if (hb) hb.textContent = bgmOn ? "BGMオン" : "BGMオフ";
 }
 syncAudioButtons();
 document.getElementById("seBtn").addEventListener("click", function () {

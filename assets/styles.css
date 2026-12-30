@@ -2280,3 +2280,127 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   #toast.formationToast, #toast.formationToast.show,
   #toast.formationToast.leaving { transform:translateX(-50%); }
 }
+
+/* ============================================================
+   8. ヘルプ画面の整理（批評3点の適用）
+   - 項目ボタン12個（3列×4行）を1行横スクロールのタブバーへ圧縮。
+     選択中は金枠＋下線、タブバー内で常に見える位置へ自動スクロール
+     （JS: markHelpChip）。本文スクロールにも追従する。
+   - ルール / あらすじ / システム を上部タブで完全切替し、あらすじを
+     ルール本文から分離。データ初期化はシステム内の赤枠危険区域へ。
+   - 閉じるは下部の主ボタンに一本化（右上の×廃止）。
+   - ステータス帯の表記は「LEGIT・正統性」に統一（編成ピル基準）。
+   判定・数値は変更しない。
+   ============================================================ */
+#manualOverlay [hidden] { display:none !important; }
+
+/* モード切替: ルール / あらすじ / システム */
+#helpModes {
+  flex:none; display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px;
+  margin-top:10px; padding:4px; border-radius:13px;
+  background:rgba(8,20,38,.78); border:1px solid rgba(217,180,95,.38);
+  box-shadow:inset 0 1px 4px rgba(0,0,0,.45);
+}
+#helpModes button {
+  width:auto; min-height:42px; margin:0; padding:4px 2px; border-radius:9px;
+  font-size:15.5px; font-weight:900; letter-spacing:.06em; cursor:pointer;
+  color:rgba(232,220,190,.78); background:transparent; border:1px solid transparent;
+  box-shadow:none;
+}
+#helpModes button.on {
+  color:#2b1f08; border-color:#8a6220;
+  background:linear-gradient(180deg,#eec25e,#b9822e);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 2px 6px rgba(0,0,0,.4);
+}
+
+/* 項目タブバー: 1行・横スクロール（スクロールバーは隠す） */
+#helpChips {
+  display:flex; flex-wrap:nowrap; gap:6px;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+  margin:8px -2px 2px; padding:2px 2px 6px;
+  border-bottom:1px solid rgba(217,180,95,.28);
+}
+#helpChips::-webkit-scrollbar { display:none; }
+#helpChips button {
+  flex:0 0 auto; width:auto; min-height:40px; margin:0; padding:5px 15px;
+  font-size:14.5px; font-weight:800; border-radius:999px; cursor:pointer;
+  white-space:nowrap; color:rgba(240,230,205,.85);
+  background:linear-gradient(180deg,#1d3a5f,#12263f);
+  border:1px solid rgba(217,180,95,.34);
+  box-shadow:inset 0 1px 0 rgba(255,240,200,.12);
+}
+#helpChips button.on {
+  color:#ffe9ae;
+  background:linear-gradient(180deg,#2a4d7d,#183457);
+  border:1.5px solid var(--gold);
+  box-shadow:inset 0 -3px 0 var(--gold),
+    inset 0 1px 0 rgba(255,240,200,.22), 0 0 10px rgba(242,201,76,.28);
+}
+
+/* 本文: 行間を広げ、見出しで視線移動を減らす */
+#helpContent .helpSec { line-height:1.78; font-size:15.5px; }
+#helpContent .helpSec h2 {
+  font-size:21px; margin:22px 0 8px; padding-bottom:5px;
+}
+#helpContent .helpSec:first-child h2 { margin-top:6px; }
+#helpContent .helpSec h3 { font-size:17px; margin:18px 0 5px; color:#f7e3ac; }
+#helpContent .helpSec ul { margin:6px 0; padding-left:1.25em; }
+#helpContent .helpSec li { margin:8px 0; }
+#helpContent .helpSec p { margin:8px 0; }
+#helpContent .helpStory p { line-height:1.95; margin:12px 0; }
+#helpContent .helpWideBtn {
+  display:block; width:100%; min-height:50px; margin-top:18px;
+  font-size:16px; font-weight:900;
+}
+#helpContent .helpSysBtns {
+  display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 4px;
+}
+#helpContent .helpSysBtns button {
+  min-height:48px; margin:0; font-size:16px; font-weight:900;
+}
+
+/* 危険区域: システムタブ内だけに赤枠で置き、「閉じる」と距離を取る */
+#systemBox {
+  flex:none; display:block; margin-top:14px; padding:12px 14px 14px;
+  border-radius:13px; border:1.5px solid rgba(255,120,90,.62);
+  background:linear-gradient(180deg,rgba(74,24,18,.55),rgba(46,14,12,.62));
+  box-shadow:inset 0 1px 0 rgba(255,190,160,.14);
+}
+#systemBox .dangerHead {
+  font-size:16px; font-weight:900; letter-spacing:.04em; color:#ffb3a3;
+}
+#systemBox .dangerDesc {
+  margin:5px 0 0; font-size:13.5px; line-height:1.65; color:rgba(255,214,198,.88);
+}
+#systemMsg { display:block; margin-top:8px; }
+#systemMsg:empty { display:none; }
+#systemBox #resetCampaignBtn {
+  display:block; width:100%; min-height:50px; margin:10px 0 0; padding:6px 16px;
+  font-size:16px; font-weight:900; color:#ffd9cc;
+  background:linear-gradient(180deg,rgba(140,44,30,.85),rgba(96,28,20,.9));
+  border:1.5px solid rgba(255,140,105,.75); border-radius:11px;
+  box-shadow:inset 0 1px 0 rgba(255,200,175,.25), 0 2px 8px rgba(0,0,0,.45);
+  cursor:pointer;
+}
+
+/* 閉じる: 下部の主ボタンに一本化 */
+#manualCloseBtn2 {
+  flex:none; width:100%; min-height:56px; margin-top:16px;
+  font-size:18px; font-weight:900; letter-spacing:.12em;
+}
+
+/* 横画面（低い）: タブ類を詰めて本文を確保 */
+@media (orientation: landscape) and (max-height: 560px) {
+  #helpModes { margin-top:6px; padding:3px; }
+  #helpModes button { min-height:36px; font-size:14.5px; }
+  #helpChips { margin-top:5px; padding-bottom:4px; }
+  #helpChips button { min-height:34px; padding:3px 12px; font-size:13.5px; }
+  #helpNow { margin-top:6px; padding:6px 10px; font-size:13.5px; }
+  #systemBox { margin-top:8px; padding:9px 12px 11px; }
+  #systemBox #resetCampaignBtn { min-height:42px; margin-top:7px; }
+  #manualCloseBtn2 { min-height:46px; margin-top:10px; font-size:16.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #helpChips { scroll-behavior:auto; }
+}

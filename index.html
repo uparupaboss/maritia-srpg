@@ -25,8 +25,8 @@
         <span class="side" id="campBases"></span>
       </div>
     </header>
-    <div id="legitBar" aria-label="LEGITIMACY 正統性ゲージ">
-      <span id="legitLabel">第一章 LEGITIMACY 正統性 <span class="val" id="legitVal">45</span>/100<span id="legitDelta" aria-live="polite"></span></span>
+    <div id="legitBar" aria-label="LEGIT・正統性ゲージ">
+      <span id="legitLabel">第一章 LEGIT・正統性 <span class="val" id="legitVal">45</span>/100<span id="legitDelta" aria-live="polite"></span></span>
       <div id="legitTrack"><div id="legitFill"></div></div>
     </div>
     <div id="stratStage">
@@ -204,16 +204,20 @@
 <div class="overlay" id="manualOverlay" hidden>
   <div class="card">
     <div class="ovHead"><h1>ヘルプ</h1><span class="spacer"></span>
-      <button class="iconbtn" id="guideReplayBtn">あらすじ・案内</button>
-      <button class="iconbtn" id="manualDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
-      <button class="iconbtn" id="manualCloseBtn" aria-label="ヘルプを閉じる">×</button></div>
+      <button class="iconbtn" id="manualDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button></div>
+    <div id="helpModes" role="tablist" aria-label="ヘルプの切り替え">
+      <button role="tab" data-help-mode="rule" aria-selected="true">ルール</button>
+      <button role="tab" data-help-mode="story" aria-selected="false">あらすじ</button>
+      <button role="tab" data-help-mode="system" aria-selected="false">システム</button>
+    </div>
     <div id="helpNow"></div>
-    <div id="helpChips"></div>
+    <div id="helpChips" role="tablist" aria-label="ルールの項目"></div>
     <div class="scroll" id="helpScroll"><div id="helpContent"></div></div>
-    <div id="systemBox">
-      <span class="systemLabel">システム</span>
+    <div id="systemBox" hidden>
+      <div class="dangerHead">データ初期化（最初から）</div>
+      <p class="dangerDesc">現在の進軍を最初からやり直します。セーブデータは残ります。誤操作防止のため、2回押しで確定します。</p>
       <span id="systemMsg" aria-live="polite"></span>
-      <button class="sub" id="resetCampaignBtn">最初から</button>
+      <button class="sub dangerBtn" id="resetCampaignBtn">データ初期化</button>
     </div>
     <button id="manualCloseBtn2">閉じる</button>
   </div>
