@@ -3036,3 +3036,10 @@ body.debug-on #skillChoiceOverlay .card { padding-top:38px; }
 #campaignEnd .rcValue { font-size:19px; }
 #campaignEnd #campaignEval { padding:8px 14px; font-size:13.5px; line-height:1.5; }
 #campaignEnd .resultActions { margin-top:10px; }
+
+/* タップ送り画面: ダブルタップズーム待ちでタップが遅れたり
+   スクロール判定に食われたりしないようにする（送りは ui.js の
+   pointerdown）。スクロール自体は従来どおり可能 */
+#storyOverlay, #guideBar, #levelUpOverlay, #recruitOverlay {
+  touch-action: manipulation;
+}

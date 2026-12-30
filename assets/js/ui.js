@@ -5,6 +5,26 @@
    グローバルを共有する classic script。
    ============================================================ */
 "use strict";
+/* ---------- タップ送り（あらすじ・案内・レベルアップ・加入） ----------
+   click ではなく pointerdown で進める。iPhoneではスクロール可能な
+   カード上のタップや指の微動で click が発火しないことがあり、
+   あらすじ画面で進めなくなるため。pointerdown で閉じた直後に
+   同じタップの click が下の画面（案内・ボタン等）へ貫通しないよう、
+   直後の click 1回だけを抑止する。 */
+var tapAdvanceSuppressClickUntil = 0;
+function armTapAdvanceGuard() {
+  tapAdvanceSuppressClickUntil = performance.now() + 450;
+}
+function isTapAdvanceEvent(ev) {
+  return ev.button == null || ev.button === 0;
+}
+document.addEventListener("click", function (ev) {
+  if (performance.now() < tapAdvanceSuppressClickUntil) {
+    tapAdvanceSuppressClickUntil = 0;
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+}, true);
 /* ---------- 案内（既読はセッション内で省略） ---------- */
 var seenGuides = {}, currentGuideKey = null, pendingGuides = [];
 function showGuide(key, title, text) {
@@ -168,8 +188,9 @@ function closeLevelUp() {
   document.getElementById("levelUpOverlay").hidden = true;
   tryShowLevelUp();   /* 次の仲間がいれば続けて表示、いなければ閉じたまま */
 }
-document.getElementById("levelUpOverlay").addEventListener("click", function () {
-  if (!levelUpCurrent) return;
+document.getElementById("levelUpOverlay").addEventListener("pointerdown", function (ev) {
+  if (!isTapAdvanceEvent(ev) || !levelUpCurrent) return;
+  armTapAdvanceGuard();
   var ov = document.getElementById("levelUpOverlay");
   if (!ov.classList.contains("revealed")) {
     revealLevelUp(true);   /* 演出途中のタップはまず全表示 */
@@ -259,9 +280,13 @@ function startRecruitType(segs) {
       "<span class='typeCursor'>▌</span>";
   }, 34);
 }
-document.getElementById("recruitOverlay").addEventListener("click", function (ev) {
+document.getElementById("recruitOverlay").addEventListener("pointerdown", function (ev) {
+  if (!isTapAdvanceEvent(ev)) return;
   if (ev.target.closest && ev.target.closest("button")) return;
-  if (recruitTypeTimer) { se("select"); finishRecruitType(); }   /* タップで全文表示 */
+  if (recruitTypeTimer) {
+    armTapAdvanceGuard();
+    se("select"); finishRecruitType();   /* タップで全文表示 */
+  }
 });
 function closeRecruit(goFormation) {
   finishRecruitType();
@@ -284,7 +309,9 @@ function flushToast() {
     say(t, u, ms, cls);
   }
 }
-document.getElementById("guideBar").addEventListener("click", function () {
+document.getElementById("guideBar").addEventListener("pointerdown", function (ev) {
+  if (!isTapAdvanceEvent(ev)) return;
+  armTapAdvanceGuard();
   se("cancel");
   hideGuide();
 });
@@ -358,7 +385,10 @@ function showStory() {
   ov.classList.add("fx-fade");
   renderStory();
 }
-document.getElementById("storyOverlay").addEventListener("click", function () {
+document.getElementById("storyOverlay").addEventListener("pointerdown", function (ev) {
+  if (!isTapAdvanceEvent(ev)) return;
+  if (ev.target.closest && ev.target.closest("button")) return;   /* DEBUG入口 */
+  armTapAdvanceGuard();
   SE.unlock();   /* iOS対策: あらすじのタップで音を解禁 */
   se("select");
   if (storyTypeTimer) { finishStoryType(); return; }
