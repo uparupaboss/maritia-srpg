@@ -1238,9 +1238,6 @@ function formationCardHTML(i, dep) {
         (on ? "<img src='assets/flag-ally.webp' alt=''>出撃中" : "出撃させる") +
       "</button>" +
       "<div class='heroRoundBtns'>" +
-        "<button class='roundEntry' data-act='equip' data-i='" + i +
-          "' aria-label='装備'><span class='roundIcon'>盾</span>" +
-          "<span class='roundLabel'>装備</span></button>" +
         "<button class='roundEntry" + (sp > 0 ? " ready" : "") +
           "' data-act='skill' data-i='" + i + "' aria-label='スキル'>" +
           "<span class='roundIcon'>技</span><span class='roundLabel'>スキル</span>" +
@@ -1398,172 +1395,84 @@ var skillSlotSel = null; /* {at, mode:"menu"|"swap"|"equip"} */
 function skillShortText(def) {
   return SKILL_SHORT[def.id] || def.desc;
 }
+var skillPick = null;   /* 詳細表示中のスキルid */
+var SK_STAT = [["atk","攻"],["def","守"],["mv","移動"],["rg","射程"],["r","規模"],["maxHp","兵上限"]];
+function skStats(i, ids) {
+  var sk = rosterSkills(i), eq = {};
+  ids.forEach(function (id) { eq[id] = skillRankOf(sk, id) || 1; });
+  return computeUnitStats(ALLY_ROSTER[i].kind, campaign.rosterLv[i], eq,
+    campaign.rosterClass ? campaign.rosterClass[i] : null, ALLY_ROSTER[i]);
+}
 function renderSkill() {
   if (skillUnitIndex == null || !campaign) return;
-  var i = skillUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
-  var lv = campaign.rosterLv[i], sk = rosterSkills(i);
-  var sp = rosterSpRemaining(i), st = rosterStats(i);
-  var cl = rosterClass(i), slots = equipSlots(i);
-  var eq = rosterEquipped(i).slice(0, slots);
-  if (skillSlotSel) {
-    var selOk = skillSlotSel.at < slots &&
-      (skillSlotSel.mode === "equip" ? !eq[skillSlotSel.at] : !!eq[skillSlotSel.at]);
-    if (!selOk) skillSlotSel = null;
-  }
-  var owned = SKILLS.filter(function (def) {
-    return skillRankOf(sk, def.id) > 0;
-  });
-  var spare = owned.filter(function (def) { return eq.indexOf(def.id) < 0; });
-  document.getElementById("skillTitle").textContent =
-    r.name + t.label + "のスキル";
-
-  /* --- 上段: 顔・5列バッジ・装備スロット・獲得ボタン --- */
+  var i = skillUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind], cl = rosterClass(i);
+  var lv = campaign.rosterLv[i], sk = rosterSkills(i), sp = rosterSpRemaining(i);
+  var slots = equipSlots(i), eq = rosterEquipped(i).slice(0, slots), st = rosterStats(i);
+  var exp = lv >= LV_MAX ? 100 : Math.round(campaign.rosterExp[i] / expNeed(lv) * 100);
+  var next = LEARN_LVS.filter(function (x) { return x > lv && (x < CLASS_CHANGE_LV || cl); })[0];
+  var rec = sp > 0 ? skillChoiceCandidates(i) : [];
+  document.getElementById("skillTitle").textContent = "スキル";
   var slotHtml = "";
-  for (var at = 0; at < 2; at++) {
-    var id = eq[at], def = id ? SKILL_BY_ID[id] : null;
-    var locked = at >= slots;
-    var sel = skillSlotSel && skillSlotSel.at === at;
-    slotHtml += "<button class='skillSlot" +
-      (def ? " filled" : locked ? " locked" : " empty") +
-      (sel ? " sel" : "") + "' data-slot='" + at + "'" +
-      " aria-label='装備スロット" + (at + 1) + "：" +
-      (def ? def.name + "。タップで外す・差し替え" :
-       locked ? "空き。クラスチェンジで解放" : "空き。タップで装備") + "'>" +
-      (def ?
-        "<span class='slotIc'>" + def.icon + "</span>" +
-        "<span class='slotBody'><b>" + def.name + "</b>" +
-        "<small>" + skillShortText(def) + "</small></span>" +
-        "<span class='slotLv'>Lv" + skillRankOf(sk, def.id) + "</span>" :
-       locked ?
-        "<span class='slotIc'>CC</span>" +
-        "<span class='slotBody'><b>空き</b>" +
-        "<small>クラスチェンジで解放</small></span>" :
-        "<span class='slotIc'>＋</span>" +
-        "<span class='slotBody'><b>空き</b>" +
-        "<small>タップで装備</small></span>") +
-      "</button>";
+  for (var a = 0; a < slots; a++) {
+    var d = eq[a] ? SKILL_BY_ID[eq[a]] : null;
+    slotHtml += "<button class='skSlot" + (d ? " on' data-pick='" + d.id : "") + "'>" +
+      "<i>" + (d ? d.icon : "＋") + "</i><span><small>装備中</small><b>" +
+      (d ? d.name : "なし") + "</b></span></button>";
   }
-  var barHtml = "";
-  if (skillSlotSel) {
-    var selDef = eq[skillSlotSel.at] ? SKILL_BY_ID[eq[skillSlotSel.at]] : null;
-    if (skillSlotSel.mode === "menu" && selDef) {
-      barHtml = "<div class='slotBar'><span class='slotBarName'>スロット" +
-        (skillSlotSel.at + 1) + "</span>" +
-        "<button data-slot-act='remove'>外す</button>" +
-        "<button data-slot-act='swap'" + (spare.length ? "" : " disabled") +
-        ">差し替える</button>" +
-        "<button class='ghost' data-slot-act='cancel'>閉じる</button></div>" +
-        (spare.length ? "" :
-          "<div class='slotBarNote'>差し替えできる所持スキルがありません。</div>");
-    } else if (skillSlotSel.mode === "swap" && selDef) {
-      barHtml = "<div class='slotBar swap'><span>差し替え先を下から選ぶ</span>" +
-        "<button class='ghost' data-slot-act='cancel'>やめる</button></div>";
-    } else if (skillSlotSel.mode === "equip") {
-      barHtml = "<div class='slotBar swap'><span>" +
-        (spare.length ? "装備するスキルを下から選ぶ" :
-          "装備できる所持スキルがありません") +
-        "</span><button class='ghost' data-slot-act='cancel'>やめる</button></div>";
-    }
-  }
-  var nextLv = lv < 3 ? 3 : lv < 5 ? 5 : null;
   document.getElementById("skillHead").innerHTML =
-    "<div class='skillHeadTop'>" +
-      (faceKeyForRoster(r) ?
-        faceImgHTML(faceKeyForRoster(r), r.name + t.label, "skillFace") : "") +
-      "<div class='skillHeadMeta'>" +
-        "<div class='skillMetaLine'>" +
-          "<span class='skillPill'>Lv <b>" + lv + "</b></span>" +
-          "<span class='skillPill'>" +
-            (cl ? cl.name : t.label + "・未チェンジ") + "</span>" +
-          "<span class='skillPill'>兵数 <b>" + campaign.rosterHp[i] +
-            "/" + rosterMax(i) + "</b></span>" +
-        "</div>" +
-        "<div class='heroStats'>" +
-          "<div class='heroStat'><span>攻</span><b>" + st.atk + "</b></div>" +
-          "<div class='heroStat'><span>守</span><b>" + st.def + "</b></div>" +
-          "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
-          "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
-          "<div class='heroStat'><span>規模</span><b>" + (st.r * 2) + "</b></div>" +
-        "</div>" +
-      "</div>" +
-    "</div>" +
-    "<div class='slotHead'><span>装備スロット</span>" +
-      "<span class='slotCount'>" + eq.length + "/" + slots + "</span>" +
-      "<span class='slotHint'>効果は装備中のみ</span></div>" +
-    "<div class='skillSlots'>" + slotHtml + "</div>" + barHtml +
-    "<button class='skillAcquire' data-choice='1'" +
-      (sp > 0 ? "" : " disabled") + ">" +
-      "<span>スキル3択で獲得</span>" +
-      "<span class='spBadge'>習得枠 " + sp + "</span></button>" +
-    (sp <= 0 && nextLv ? "<div class='skillNext'>次の習得はLv" + nextLv +
-      "（経験値 " + campaign.rosterExp[i] + "/" + expNeed(lv) + "）</div>" : "") +
-    "<details class='skillFold'><summary>所持スキル一覧・内訳</summary>" +
-      "<div class='skillFoldBody'>" +
-      "習得枠：合計" + (spTotalForLv(lv) + spBonusOf(i)) +
-      "・使用" + skillSpent(sk) + "・残り" + sp + "<br>" +
-      "取得済み：" + (skillSummary(sk, true) || "なし") + "<br>" +
-      "装備中：" + (skillSummary(equippedSkills(i), true) || "なし") +
-      "</div></details>";
+    "<div class='skHero'>" + faceImgHTML(faceKeyForRoster(r), r.name, "skFace") +
+    "<div><div class='skName'>" + r.name + "<small>" + (cl ? cl.name : t.label) + "</small></div>" +
+    "<div class='skLv'>Lv <b>" + lv + "</b><span class='skExp'><i style='width:" + exp + "%'></i></span></div></div></div>" +
+    "<div class='skStats'>" + SK_STAT.slice(0, 4).map(function (k) {
+      return "<span><small>" + k[1] + "</small><b>" + st[k[0]] + "</b></span>";
+    }).join("") + "</div><div class='skSlots'>" + slotHtml + "</div>";
   document.getElementById("skillMsg").textContent = skillMsg;
-
-  /* --- 下段: 所持スキル（脱着）／覚える（獲得） --- */
-  function rowHtml(def) {
-    var rank = skillRankOf(sk, def.id);
-    var equipped = eq.indexOf(def.id) >= 0;
-    var btn;
-    if (rank > 0 && equipped) {
-      btn = skillSlotSel && skillSlotSel.mode === "swap" ?
-        "<button data-equip='" + def.id + "' disabled>装備中</button>" :
-        "<button class='equipOn' data-equip='" + def.id + "'>外す</button>";
-    } else if (rank > 0) {
-      btn = "<button data-equip='" + def.id + "'" +
-        (skillSlotSel && skillSlotSel.mode === "swap" ?
-          " class='swapBtn'>差し替え" : ">装備") + "</button>";
-    } else {
-      btn = "<button data-skill='" + def.id + "'" +
-        (sp < 1 ? " disabled" : "") + ">覚える</button>";
-    }
-    return "<div class='skillRow" + (rank > 0 ? " owned" : "") +
-      (equipped ? " equipped" : "") + "'>" +
-      "<div class='ic " + (SKILL_CAT_CLASS[def.cat] || "") + "'>" +
-        def.icon + "</div>" +
-      "<div class='info'><div class='nm'>" + def.name +
-      (rank > 0 ? " <span class='lvBadge'>Lv" + rank + "</span>" : "") +
-      (equipped ? " <span class='eqBadge'>装備中</span>" : "") + "</div>" +
-      "<div class='desc' title='" + def.desc + "'>" +
-        skillShortText(def) + "</div></div>" +
-      btn + "</div>";
-  }
-  var html = "<h2 class='skillSec'>所持スキル<span>" + owned.length +
-    "</span></h2>";
-  html += owned.length ? owned.map(rowHtml).join("") :
-    "<p class='skillEmpty'>まだありません。上の3択か、下の一覧で覚えます。</p>";
-  html += "<h2 class='skillSec'>覚える</h2>";
+  var html = "<div class='skBar'><b>" + (sp > 0 ? "習得できる：あと" + sp + "つ" : "習得枠なし") + "</b><span>" +
+    (sp > 0 ? "★はおすすめ" : next ? "次はLv" + next : "") + "</span></div>";
   SKILL_CATS.forEach(function (cat) {
-    var defs = SKILLS.filter(function (def) {
-      if (def.cat !== cat || skillRankOf(sk, def.id) > 0) return false;
-      if (def.classId) return cl && def.classId === cl.id;
-      return true;
+    var defs = SKILLS.filter(function (d) {
+      return d.cat === cat && (!d.classId || (cl && d.classId === cl.id));
     });
-    if (cat === "クラス専用" && !cl) {
-      html += "<h3 class='skillCat'>" + cat + "</h3>" +
-        "<p class='skillEmpty'>Lv" + CLASS_CHANGE_LV +
-        "のクラスチェンジで開きます。</p>";
-      return;
-    }
     if (!defs.length) return;
-    html += "<h3 class='skillCat'>" + cat + "</h3>" +
-      defs.map(rowHtml).join("");
+    html += "<h3 class='skCat'>" + cat + "</h3><div class='skGrid'>" + defs.map(function (d) {
+      var own = skillRankOf(sk, d.id) > 0, on = eq.indexOf(d.id) >= 0;
+      return "<button class='skTile" + (on ? " on" : own ? " own" : sp > 0 ? " can" : " off") +
+        (skillPick === d.id ? " pick" : "") + "' data-pick='" + d.id + "'><i>" + d.icon + "</i><b>" + d.name +
+        "</b><small>" + (on ? "装備中" : own ? "習得済" : rec.indexOf(d.id) >= 0 ? "★" : "") + "</small></button>";
+    }).join("") + "</div>";
   });
   document.getElementById("skillList").innerHTML = html;
+  renderSkillDetail(i, eq, slots, sp);
   document.getElementById("skillResetBtn").textContent =
     armState.key === "skillReset" ? "振り直す？" : "振り直す";
+}
+function renderSkillDetail(i, eq, slots, sp) {
+  var box = document.getElementById("skillDetail");
+  var d = skillPick ? SKILL_BY_ID[skillPick] : null;
+  if (!d) { box.innerHTML = "<p class='skHint'>スキルをタップすると、効果を確認できます。</p>"; return; }
+  var own = skillRankOf(rosterSkills(i), d.id) > 0, on = eq.indexOf(d.id) >= 0;
+  var after = on ? eq.filter(function (x) { return x !== d.id; }) :
+    eq.length < slots ? eq.concat(d.id) : [d.id].concat(eq.slice(1));
+  var a = skStats(i, eq), b = skStats(i, after);
+  var diff = SK_STAT.filter(function (k) { return a[k[0]] !== b[k[0]]; }).map(function (k) {
+    var v = k[0] === "r" ? 2 : 1;
+    return "<span class='" + (b[k[0]] > a[k[0]] ? "up" : "down") + "'>" + k[1] + " " + a[k[0]] * v + "→" + b[k[0]] * v + "</span>";
+  }).join("");
+  var btns = !own ? "<button data-sk='learn'" + (sp < 1 ? " disabled" : "") + ">" + (sp < 1 ? "習得枠なし" : "習得する") + "</button>" :
+    on ? "<button class='sub' data-sk='toggle'>外す</button>" :
+    eq.length < slots ? "<button data-sk='toggle'>装備する</button>" :
+    eq.map(function (id, at) {
+      return "<button data-sk='swap' data-at='" + at + "'>" + SKILL_BY_ID[id].name + "と交換</button>";
+    }).join("");
+  box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name + "</b></div><p>" + d.desc.replace(/／段階/g, "") +
+    "</p><div class='skDiff'>" + diff + "</div><div class='skBtns'>" + btns + "</div>";
 }
 function openSkill(i, silent) {
   document.getElementById("classOverlay").hidden = true;
   skillUnitIndex = i;
   skillMsg = "";
   skillSlotSel = null;
+  skillPick = rosterEquipped(i)[0] || null;
   disarmConfirm("skillReset");
   renderSkill();
   document.getElementById("skillOverlay").hidden = false;
@@ -1690,20 +1599,7 @@ function renderSkillChoice() {
 }
 function openSkillChoice(i, returnTo, silent) {
   if (!campaign || !rosterAvailable(i)) return false;
-  if (rosterSpRemaining(i) <= 0) { openSkill(i, silent); return false; }
-  skillChoiceIndex = i;
-  skillChoiceReturn = returnTo || "formation";
-  skillChoiceIds = skillChoiceCandidates(i);
-  skillChoiceFlipped = null;
-  skillChoiceMsg = "";
-  if (!skillChoiceIds.length) { openSkill(i, silent); return false; }
-  formationSelIndex = i;
-  document.getElementById("classOverlay").hidden = true;
-  renderSkillChoice();
-  document.getElementById("skillChoiceOverlay").hidden = false;
-  bgmSyncScene();   /* prep継続 */
-  if (!silent) se("info");
-  return true;
+  openSkill(i, silent); return true;
 }
 function closeSkillChoice(toList) {
   var i = skillChoiceIndex;
@@ -2286,66 +2182,17 @@ document.getElementById("formationOverlay").addEventListener("focusin", function
       ev.target.select) ev.target.select();
 });
 document.getElementById("skillOverlay").addEventListener("click", function (ev) {
-  if (skillUnitIndex == null) return;
-  var choiceBtn = ev.target.closest ? ev.target.closest("button[data-choice]") : null;
-  if (choiceBtn) {
-    document.getElementById("skillOverlay").hidden = true;
-    openSkillChoice(skillUnitIndex, "skill");
-    return;
+  if (skillUnitIndex == null || !ev.target.closest) return;
+  var i = skillUnitIndex, pick = ev.target.closest("[data-pick]"), act = ev.target.closest("[data-sk]");
+  if (pick) {
+    skillPick = pick.getAttribute("data-pick"); skillMsg = "";
+    se("select"); renderSkill();
+  } else if (act && !act.disabled) {
+    var kind = act.getAttribute("data-sk");
+    if (kind === "learn") acquireSkill(i, skillPick);
+    else if (kind === "toggle") toggleEquip(i, skillPick);
+    else swapEquip(i, Number(act.getAttribute("data-at")), skillPick);
   }
-  var slotBtn = ev.target.closest ? ev.target.closest("button[data-slot]") : null;
-  if (slotBtn) {
-    var at = +slotBtn.getAttribute("data-slot");
-    var eqNow = rosterEquipped(skillUnitIndex);
-    if (at >= equipSlots(skillUnitIndex)) {
-      skillMsg = "2つ目のスロットはクラスチェンジ（Lv" + CLASS_CHANGE_LV +
-        "）で解放。";
-      se("error"); renderSkill(); return;
-    }
-    if (skillSlotSel && skillSlotSel.at === at &&
-        skillSlotSel.mode !== "swap") {
-      skillSlotSel = null; se("cancel");
-    } else {
-      skillSlotSel = { at: at, mode: eqNow[at] ? "menu" : "equip" };
-      se("select");
-    }
-    skillMsg = "";
-    renderSkill();
-    return;
-  }
-  var actBtn = ev.target.closest ? ev.target.closest("button[data-slot-act]") : null;
-  if (actBtn && !actBtn.disabled && skillSlotSel) {
-    var act = actBtn.getAttribute("data-slot-act");
-    var selAt = skillSlotSel.at;
-    var selId = rosterEquipped(skillUnitIndex)[selAt];
-    if (act === "remove" && selId) {
-      skillSlotSel = null;
-      toggleEquip(skillUnitIndex, selId);
-    } else if (act === "swap") {
-      skillSlotSel = { at: selAt, mode: "swap" };
-      se("select"); renderSkill();
-      document.getElementById("skillScroll").scrollTop = 0;
-    } else {
-      skillSlotSel = null;
-      se("cancel"); renderSkill();
-    }
-    return;
-  }
-  var eqBtn = ev.target.closest ? ev.target.closest("button[data-equip]") : null;
-  if (eqBtn && !eqBtn.disabled) {
-    var eqId = eqBtn.getAttribute("data-equip");
-    if (skillSlotSel && skillSlotSel.mode === "swap" &&
-        rosterEquipped(skillUnitIndex).indexOf(eqId) < 0) {
-      swapEquip(skillUnitIndex, skillSlotSel.at, eqId);
-    } else {
-      skillSlotSel = null;
-      toggleEquip(skillUnitIndex, eqId);
-    }
-    return;
-  }
-  var btn = ev.target.closest ? ev.target.closest("button[data-skill]") : null;
-  if (!btn || btn.disabled) return;
-  acquireSkill(skillUnitIndex, btn.getAttribute("data-skill"));
 });
 document.getElementById("skillCloseBtn").addEventListener("click", function () {
   closeSkill();

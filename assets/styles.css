@@ -2753,3 +2753,30 @@ body.debug-on #skillChoiceOverlay .card { padding-top:38px; }
   .choiceDesc { font-size:12px; line-height:1.45; }
   #skillChoiceOverlay .formFoot button { min-height:46px; }
 }
+
+/* ---------- スキル画面（統合版） ---------- */
+#skillOverlay #skillHead{background:none;border:0;padding:0;margin:4px 0;flex:none;max-height:none;overflow:visible}
+#skillOverlay button{margin:0;min-height:0;width:auto;box-shadow:none}
+.skHero{display:flex;gap:10px;align-items:center}.skHero>div{flex:1}
+#skillOverlay .skFace{width:60px;height:60px;border-radius:50%;border:2px solid var(--gold);object-fit:cover}
+.skName{font-size:21px;font-weight:900}.skName small{font-size:13px;color:var(--sub);margin-left:8px}
+.skLv{display:flex;align-items:center;gap:8px}.skExp{flex:1;height:6px;background:#0006;border-radius:3px;overflow:hidden}.skExp i{display:block;height:100%;background:var(--gold)}
+.skStats{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0;border-block:1px solid var(--gold-dim);text-align:center}
+.skStats small{color:var(--sub);margin-right:5px}.skStats b{font-size:18px}
+.skSlots{display:flex;gap:6px}
+#skillOverlay .skSlot{flex:1;display:flex;gap:8px;align-items:center;text-align:left;padding:6px 10px;border:1px dashed var(--gold-dim);border-radius:10px;background:#0004;color:var(--ink)}
+#skillOverlay .skSlot.on{border:2px solid var(--gold);background:linear-gradient(120deg,#4a3a14,#14233f)}
+.skSlot i,.skDName i{font-style:normal;font-size:22px;color:var(--gold);font-weight:900}.skSlot small{display:block;font-size:11px;color:var(--sub)}
+.skBar{display:flex;justify-content:space-between;color:var(--gold)}
+.skCat{font-size:12px;color:var(--sub);margin:8px 0 4px;font-weight:700}
+.skGrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#skillOverlay .skTile{display:flex;align-items:center;gap:6px;text-align:left;padding:8px;border:1px solid #ffffff22;border-radius:8px;background:#16294a;color:var(--ink);font-size:13px}
+.skTile i{font-style:normal;width:22px;color:var(--gold);font-weight:900}.skTile b{flex:1;line-height:1.3}.skTile small{color:var(--gold);white-space:nowrap}
+#skillOverlay .skTile.off{opacity:.45}#skillOverlay .skTile.own{border-color:var(--gold-dim)}#skillOverlay .skTile.on{background:#4a3a14;border-color:var(--gold)}
+#skillOverlay .skTile.pick{outline:2px solid #fff;outline-offset:-2px}
+#skillDetail{flex:none;border-top:2px solid var(--gold);padding:8px 0 2px;min-height:128px}
+#skillDetail p{margin:3px 0;font-size:13.5px;line-height:1.45}.skDName{display:flex;gap:8px;align-items:center}
+.skDiff{display:flex;flex-wrap:wrap;gap:8px;font-weight:800}.skDiff .up{color:#8be28b}.skDiff .down{color:#ff9a7a}
+.skBtns{display:flex;gap:6px;margin-top:6px}
+#skillOverlay .skBtns button{flex:1;min-height:44px;font-size:15px;font-weight:900;border:1px solid var(--gold);border-radius:9px;background:linear-gradient(#f59a2e,#c96a0f);color:#fff}
+#skillOverlay .skBtns button.sub{background:#16294a}#skillOverlay .skBtns button:disabled{opacity:.45}
