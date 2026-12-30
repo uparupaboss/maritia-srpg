@@ -573,11 +573,15 @@ var CONTACT_GAP = 20;
 function attackReach(a, b) { return Math.max(a.rg, a.r + b.r + CONTACT_GAP); }
 function inAttackRange(a, b) { return dist(a, b) <= attackReach(a, b); }
 function inAttackRangeFrom(a, p, b) { return dist(p, b) <= attackReach(a, b); }
-/* ---------- スキル（SP制＋装備枠） ----------
+/* ---------- スキル（SP制＋装備枠）とクラス能力（別枠） ----------
    レベルアップごとにスキルポイント（SP）+1。編成の「スキル」で
-   全スキル一覧から任意に選び、SPを消費して習得する。
+   共通スキル一覧から任意に選び、SPを消費して習得する。
    習得しただけでは発動せず、装備すると発動する。装備枠は初期1つ、
    クラスチェンジするごとに+1（rosterClassCountで数える）。
+   クラス専用スキルは「クラス能力」として扱い、クラスチェンジした
+   時点でSP消費なしに自動獲得する。SPスキルとは別枠で、装備枠を
+   消費せず常時発動する（重装の「絶対死守」も同様）。習得状態は
+   rosterSkills に持たず、rosterClass から常に導出する。
    消費SPは skillCost（定義の costs[0]+1）＝2〜5。旧仕様
    （Lv3・5・10で各1スキル）と同程度のペースに合わせた値:
    Lv3で累計2SP（SP2のスキル1つ）、Lv5で4SP、Lv10で9SP
@@ -585,10 +589,12 @@ function inAttackRangeFrom(a, p, b) { return dist(p, b) <= attackReach(a, b); }
    振り直しで消費SPは全額返る。付け替えは自由。 */
 var SP_PER_LV = 1;
 var LV_MAX = 20;
-var SKILL_CATS = ["基本強化", "機動・射程・サイズ", "補給", "地の利", "特殊", "クラス専用"];
-/* クラスチェンジ: Lv3で兵種ごとに2分岐。装備枠1→2になり、
-   クラス特有の技（常時効果）を獲得し、専用スキルが取得可能になる。
-   fxは常時効果／専用スキル（段階ごと）の共通効果定義 */
+/* 共通スキル（SP習得）のカテゴリ。クラス能力は一覧に出さず別表示 */
+var SKILL_CATS = ["基本強化", "機動・射程・サイズ", "補給", "地の利", "特殊"];
+/* クラスチェンジ: Lv10で兵種ごとに2分岐。装備枠1→2になり、
+   クラス特有の技（常時効果）とクラス能力（excl／excl2。SP消費なし・
+   別枠・常時発動）を自動獲得する。
+   fxは常時効果／クラス能力の共通効果定義 */
 var CLASS_CHANGE_LV = 10;
 var CLASSES = {
   "騎": [
@@ -701,7 +707,8 @@ Object.keys(CLASSES).forEach(function (kind) {
   CLASSES[kind].forEach(function (cl) { cl.kind = kind; CLASS_BY_ID[cl.id] = cl; });
 });
 function classOf(u) { return u && u.classId ? CLASS_BY_ID[u.classId] : null; }
-/* クラス常時効果＋装備中専用スキルの効果を合算 */
+/* クラス常時効果＋クラス能力（excl／excl2、別枠・常時発動）の効果を合算。
+   skills側にクラス能力IDが混ざっていても二重に数えない */
 function fxFor(classId, skills) {
   var out = {};
   function add(fx, mult) {
@@ -719,9 +726,13 @@ function fxFor(classId, skills) {
     });
   }
   var cl = classId ? CLASS_BY_ID[classId] : null;
-  if (cl) add(cl.fx, 1);
+  if (cl) {
+    add(cl.fx, 1);
+    if (cl.excl) add(cl.excl.fx, 1);
+    if (cl.excl2) add(cl.excl2.fx, 1);
+  }
   if (skills) SKILLS.forEach(function (sk) {
-    if (sk.fx) add(sk.fx, skillRankOf(skills, sk.id));
+    if (sk.fx && !sk.classId) add(sk.fx, skillRankOf(skills, sk.id));
   });
   return out;
 }
@@ -763,15 +774,17 @@ var SKILLS = [
   { id:"exp", icon:"経", name:"経験値アップ", short:"経", cat:"特殊", max:2,
     costs:[1,2], desc:"得る経験値+25%／段階（早くレベルアップする）" }
 ];
-/* クラス専用スキル（クラスチェンジ後に取得可能。装備中のみ有効）。
-   重装の両クラスは2つ目に「絶対死守」（突破陣形を無効化）を持つ。 */
+/* クラス能力（旧クラス専用スキル。クラスチェンジでSP消費なしに
+   自動獲得し、装備枠とは別枠で常時発動する）。
+   重装の両クラスは2つ目に「絶対死守」（突破陣形を無効化）を持つ。
+   costsは旧セーブでSP習得していた分の返却換算にだけ使う。 */
 Object.keys(CLASSES).forEach(function (kind) {
   CLASSES[kind].forEach(function (cl) {
     [cl.excl, cl.excl2].forEach(function (ex) {
       if (!ex) return;
       SKILLS.push({
         id: ex.id, icon: cl.icon, name: ex.name, short: ex.short,
-        cat: "クラス専用", max: ex.max || 2, costs: ex.costs || [2, 3],
+        cat: "クラス能力", max: ex.max || 2, costs: ex.costs || [2, 3],
         desc: ex.desc, classId: cl.id, fx: ex.fx
       });
     });
@@ -779,7 +792,8 @@ Object.keys(CLASSES).forEach(function (kind) {
 });
 var SKILL_BY_ID = {};
 SKILLS.forEach(function (sk) { SKILL_BY_ID[sk.id] = sk; });
-/* 習得に必要なSP（2〜5）。段階は1段階のみ習得できる現行仕様 */
+/* 共通スキルの習得に必要なSP（2〜5）。段階は1段階のみ習得できる現行仕様。
+   クラス能力はSP消費なし（costsは旧セーブ返却の換算用に残す） */
 function skillCost(def) {
   return ((def && def.costs && def.costs[0]) || 1) + 1;
 }
@@ -789,16 +803,30 @@ function skillRankOf(skills, id) {
   return Math.max(0, Math.min(sk ? sk.max : 0, skills[id] || 0));
 }
 function unitSkill(u, id) { return u ? skillRankOf(u.skills, id) : 0; }
-/* 絶対死守（重装クラス専用・装備中のみ）: この部隊のZOC/封鎖は
+/* クラス能力かどうか（SP習得・装備操作の対象外） */
+function isClassSkill(def) { return !!(def && def.classId); }
+/* そのクラスのクラス能力ID一覧（excl＋excl2） */
+function classAbilityIds(classId) {
+  var cl = classId ? CLASS_BY_ID[classId] : null;
+  if (!cl) return [];
+  var out = [];
+  if (cl.excl) out.push(cl.excl.id);
+  if (cl.excl2) out.push(cl.excl2.id);
+  return out;
+}
+/* 絶対死守（重装のクラス能力・別枠常時発動）: この部隊のZOC/封鎖は
    スキル「突破陣形」でも通り抜けられない */
 function hasLastStand(u) {
-  return !!(u && (unitSkill(u, "cc_laststand_general") ||
+  return !!(u && (u.classId === "general" || u.classId === "fortress" ||
+                  unitSkill(u, "cc_laststand_general") ||
                   unitSkill(u, "cc_laststand_fortress")));
 }
+/* 消費SP合計。クラス能力はSP消費なしなので数えない
+   （旧セーブで習得済みでも、ここで数えない分がそのまま返却になる） */
 function skillSpent(skills) {
   var sum = 0;
   SKILLS.forEach(function (sk) {
-    if (skillRankOf(skills, sk.id) > 0) sum += skillCost(sk);
+    if (!sk.classId && skillRankOf(skills, sk.id) > 0) sum += skillCost(sk);
   });
   return sum;
 }
@@ -812,7 +840,8 @@ function rosterSkills(i) {
   if (!campaign.rosterSkills[i]) campaign.rosterSkills[i] = {};
   return campaign.rosterSkills[i];
 }
-/* 装備枠: 初期1つ、クラスチェンジするごとに+1。効果は装備中のみ有効。
+/* 装備枠: 初期1つ、クラスチェンジするごとに+1。共通スキルは装備中のみ有効
+   （クラス能力は別枠で常時発動し、装備枠を消費しない）。
    回数は rosterClassCount に持ち、将来2回目のCCでもそのまま増える */
 function rosterClass(i) {
   return campaign.rosterClass && campaign.rosterClass[i] ?
@@ -830,13 +859,28 @@ function rosterEquipped(i) {
   if (!Array.isArray(campaign.rosterEquipped[i])) campaign.rosterEquipped[i] = [];
   return campaign.rosterEquipped[i];
 }
-/* 装備中スキルだけを {id:段階} で返す（戦闘・表示の実効値） */
+/* 装備中スキルID（共通スキルのみ・枠数まで）。旧セーブでクラス能力が
+   装備に入っていても、ここで外れて装備枠が空く */
+function equippedIds(i) {
+  return rosterEquipped(i).filter(function (id) {
+    var def = SKILL_BY_ID[id];
+    return def && !def.classId && skillRankOf(rosterSkills(i), id) > 0;
+  }).slice(0, equipSlots(i));
+}
+/* 装備中スキルだけを {id:段階} で返す */
 function equippedSkills(i) {
   var acquired = rosterSkills(i), out = {};
-  rosterEquipped(i).slice(0, equipSlots(i)).forEach(function (id) {
-    var r = skillRankOf(acquired, id);
-    if (r > 0) out[id] = r;
+  equippedIds(i).forEach(function (id) {
+    out[id] = skillRankOf(acquired, id);
   });
+  return out;
+}
+/* 実効スキル {id:段階}: 装備中の共通スキル＋クラス能力（別枠・常時発動）。
+   戦闘ユニット・表示ステータスはこちらを通す */
+function activeSkills(i) {
+  var out = equippedSkills(i);
+  classAbilityIds(campaign && campaign.rosterClass ?
+    campaign.rosterClass[i] : null).forEach(function (id) { out[id] = 1; });
   return out;
 }
 /* SP補填（旧仕様セーブの移行換算＋デバッグ付与。通常プレイでは0。
@@ -1334,14 +1378,14 @@ var SAVE_KEY = "hex-island-srpg-save-v2";
 var battleDeployed = [];        /* 今の戦闘に出撃している roster index */
 function rosterMax(i) {
   var lv = campaign && campaign.rosterLv ? campaign.rosterLv[i] : 1;
-  var eq = campaign && campaign.rosterSkills ? equippedSkills(i) : {};
+  var eq = campaign && campaign.rosterSkills ? activeSkills(i) : {};
   return computeUnitStats(ALLY_ROSTER[i].kind, lv, eq,
     campaign && campaign.rosterClass ? campaign.rosterClass[i] : null,
     ALLY_ROSTER[i]).maxHp;
 }
 function rosterStats(i) {
   var r = ALLY_ROSTER[i];
-  return computeUnitStats(r.kind, campaign.rosterLv[i], equippedSkills(i),
+  return computeUnitStats(r.kind, campaign.rosterLv[i], activeSkills(i),
     campaign.rosterClass ? campaign.rosterClass[i] : null, r);
 }
 /* テスト固定化: UI表示（rosterStats）と戦闘実値（mkUnit）の値一致を確認する。
@@ -1354,7 +1398,7 @@ function verifyUnitStats() {
     var ui = rosterStats(i);
     var battle = mkUnit(0, r.kind, r.name, 0, 0,
       { atk: r.atk || 0, def: r.def || 0, hp: r.hp || 0,
-        lv: campaign.rosterLv[i], skills: equippedSkills(i), classId: classId });
+        lv: campaign.rosterLv[i], skills: activeSkills(i), classId: classId });
     var pairs = [["maxHp", ui.maxHp, battle.max], ["atk", ui.atk, battle.atk],
       ["def", ui.def, battle.def], ["mv", ui.mv, battle.mv],
       ["rg", ui.rg, battle.rg], ["r", ui.r, battle.r]];

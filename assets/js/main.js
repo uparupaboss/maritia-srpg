@@ -74,6 +74,8 @@ window.GAME = {
   rosterClass: rosterClass, equipSlots: equipSlots,
   classChangeCount: classChangeCount, skillCost: skillCost,
   rosterEquipped: rosterEquipped, equippedSkills: equippedSkills,
+  equippedIds: equippedIds, activeSkills: activeSkills,
+  classAbilityIds: classAbilityIds, isClassSkill: isClassSkill,
   openClass: openClass, closeClass: closeClass, renderClass: renderClass,
   classChange: classChange, fxFor: fxFor, unitFx: unitFx,
   terrainCostFor: terrainCostFor, terrainDefFor: terrainDefFor,

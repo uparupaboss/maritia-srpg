@@ -446,7 +446,6 @@ function helpCats() {
   });
   var skillHtml = "";
   SKILL_CATS.forEach(function (cat) {
-    if (cat === "クラス専用") return;
     skillHtml += "<h3>" + cat + "</h3>";
     SKILLS.filter(function (d) { return d.cat === cat; }).forEach(function (d) {
       skillHtml += "<div class='helpRow'><b>" + d.icon + " " + d.name +
@@ -460,12 +459,12 @@ function helpCats() {
       classHtml += "<h3>" + TYPE[kind].label + "（" + kind + "）から</h3>";
       CLASSES[kind].forEach(function (cl) {
         classHtml += "<div class='helpRow'><b>" + cl.icon + " " + cl.name + "</b><br>" +
-          cl.desc + "<br>専用スキル「" + cl.excl.name + "」：" +
+          cl.desc + "<br>クラス能力「" + cl.excl.name + "」：" +
           cl.excl.desc.replace(/／段階/g, "") +
-          "（SP" + skillCost(SKILL_BY_ID[cl.excl.id]) + "）" +
-          (cl.excl2 ? "<br>専用スキル「" + cl.excl2.name + "」：" +
+          "（CCで自動獲得・別枠常時発動）" +
+          (cl.excl2 ? "<br>クラス能力「" + cl.excl2.name + "」：" +
             cl.excl2.desc.replace(/／段階/g, "") +
-            "（SP" + skillCost(SKILL_BY_ID[cl.excl2.id]) + "）" : "") + "</div>";
+            "（CCで自動獲得・別枠常時発動）" : "") + "</div>";
       });
     });
   }
@@ -527,8 +526,8 @@ function helpCats() {
        "状態から始まった部隊は、外へ抜け出せる）。スキル「戦列交代」" +
        "（コスト2）装備中は味方を、スキル「突破陣形」（コスト4）装備中は" +
        "敵とその封鎖（ZOC）を通過できる。どちらも重なって止まれない。" +
-       "重装クラス専用スキル「絶対死守」を装備した部隊（赤いZOC）だけは" +
-       "突破陣形でも通り抜けられない（太い赤の破線）。</li>" +
+       "重装のクラス能力「絶対死守」を持つ部隊（ジェネラル／フォートレス。" +
+       "赤いZOC）だけは突破陣形でも通り抜けられない（太い赤の破線）。</li>" +
      "<li>大きい部隊は川・山地の近くを通りにくく、狭路は中央しか通れない。" +
        "スキル「密集陣形」で緩和できる。味方同士は前列の隙間を通り抜けて" +
        "入れ替えられる（重なって止まることはできない）。</li>" +
@@ -614,6 +613,10 @@ function helpCats() {
      "一覧と詳細に表示される。</li>" +
      "<li><b>習得しただけでは発動しない。装備すると発動する。</b>" +
        "装備枠は初期1つ、クラスチェンジするごとに1つ増える。付け替えは自由。</li>" +
+     "<li><b>クラス能力は別枠。</b>クラスチェンジすると、そのクラスの" +
+       "専用スキルをSP消費なしで自動獲得し、装備枠を使わず常時発動する" +
+       "（重装の「絶対死守」も同様）。スキル画面では「クラス能力」として" +
+       "別に表示され、習得・装備の操作はない。</li>" +
      "<li>「振り直す」で習得を全リセットし、消費したSPが全額返る" +
        "（編成中いつでも）。指揮拡張を外すと兵数は新しい上限に切り詰められる。</li></ul>" +
      "<h3>スキル一覧</h3>" + skillHtml],
@@ -622,8 +625,9 @@ function helpCats() {
        "<ul>" +
        "<li>条件はLv" + CLASS_CHANGE_LV + "以上。兵種ごとに2分岐から選び、一度だけ（戻れない）。" +
        "編成の「チェンジ」から、2回押し（4秒以内）で確定。</li>" +
-       "<li>選ぶとスキルの<b>装備枠が1つ増え</b>（初期1→2）、クラス特有の技（常時効果）を獲得、" +
-       "専用スキルが取得できるようになる（装備中のみ有効）。</li></ul>" +
+       "<li>選ぶとスキルの<b>装備枠が1つ増え</b>（初期1→2）、クラス特有の技（常時効果）と" +
+       "クラス能力をSP消費なしで自動獲得する。クラス能力はSPスキルとは別枠で、" +
+       "装備枠を使わず常時発動する。</li></ul>" +
        "<h3>クラス一覧</h3>" + classHtml :
        helpLock("クラスチェンジ",
          "部隊がLv" + CLASS_CHANGE_LV + "になると解放されます。")],
@@ -1419,7 +1423,7 @@ function formationCardHTML(i, dep) {
   var sliderMax = Math.max(1, Math.min(max, hp + campaign.men));
   var fillPct = Math.round(hp / max * 100);
   var nearCap = hp >= max * 0.9;
-  var eqIds = rosterEquipped(i);
+  var eqIds = equippedIds(i);
   var emblems = "";
   for (var ei = 0; ei < equipSlots(i); ei++) {
     var eqDef = eqIds[ei] ? SKILL_BY_ID[eqIds[ei]] : null;
@@ -1630,7 +1634,7 @@ function openFormation(silent) {
   if (canCC && !seenGuides.classChange) {
     showGuide("classChange", "クラスチェンジ",
       "Lv" + CLASS_CHANGE_LV + "以上の部隊は「チェンジ」から上位クラスを選べます。" +
-      "装備枠が2つになり、専用技と専用スキルが使えます。");
+      "装備枠が2つになり、クラス能力をSP消費なしで自動獲得して常時発動します。");
   } else {
     showGuide("formationSkill", "編成・スキル・斥候",
       "カードを横にフリック、または上の顔をタップで隊を切り替え。" +
@@ -1648,8 +1652,9 @@ function closeFormation(confirmed) {
     say("出撃部隊を確定した（" + deployedIndices().length + "隊）。", false, 2000);
   tryShowLevelUp();
 }
-/* ---------- スキル画面（SPで全スキル一覧から任意に習得・脱着） ----------
-   上段: 装備スロット。下段: カテゴリ別の全スキル一覧（消費SP表示）。
+/* ---------- スキル画面（SPで共通スキル一覧から任意に習得・脱着） ----------
+   上段: 装備スロット＋クラス能力（別枠・常時発動。操作なし）。
+   下段: カテゴリ別の共通スキル一覧（消費SP表示）。
    習得しただけでは発動せず、装備すると発動する。 */
 var skillUnitIndex = null, skillMsg = "";
 var skillSlotSel = null; /* {at, mode:"menu"|"swap"|"equip"} */
@@ -1665,7 +1670,7 @@ function renderSkill() {
   if (skillUnitIndex == null || !campaign) return;
   var i = skillUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind], cl = rosterClass(i);
   var lv = campaign.rosterLv[i], sk = rosterSkills(i), sp = rosterSpRemaining(i);
-  var slots = equipSlots(i), eq = rosterEquipped(i).slice(0, slots), st = rosterStats(i);
+  var slots = equipSlots(i), eq = equippedIds(i), st = rosterStats(i);
   var exp = lv >= LV_MAX ? 100 : Math.round(campaign.rosterExp[i] / expNeed(lv) * 100);
   document.getElementById("skillTitle").textContent = "スキル";
   var slotHtml = "";
@@ -1683,12 +1688,27 @@ function renderSkill() {
       return "<span><small>" + k[1] + "</small><b>" + st[k[0]] + "</b></span>";
     }).join("") + "</div><div class='skSlots'>" + slotHtml + "</div>";
   document.getElementById("skillMsg").textContent = skillMsg;
-  var html = "<div class='skBar'><b>SP残り " + sp + "</b><span>" +
-    (sp >= 2 ? "全スキルから任意に選べます" :
+  /* クラス能力: CCで自動獲得・別枠常時発動。習得ボタン・SP表示・
+     装備操作は付けず、共通スキル一覧とは分けて表示する */
+  var classHtml = "<h3 class='skCat'>クラス能力（別枠・常時発動）</h3>";
+  if (cl) {
+    classHtml += "<div class='skClassList'>" + classAbilityIds(cl.id).map(function (id) {
+      var d = SKILL_BY_ID[id];
+      return "<div class='skClassAbility'><i>" + d.icon + "</i><span><b>" + d.name +
+        "</b><small>" + d.desc.replace(/／段階/g, "") +
+        "</small></span><em>常時発動</em></div>";
+    }).join("") + "</div>";
+  } else {
+    classHtml += "<p class='skClassNone'>未チェンジ。Lv" + CLASS_CHANGE_LV +
+      "でクラスチェンジすると、専用スキルをSP消費なしで自動獲得し、" +
+      "装備枠とは別枠で常時発動します。</p>";
+  }
+  var html = classHtml + "<div class='skBar'><b>SP残り " + sp + "</b><span>" +
+    (sp >= 2 ? "共通スキルから任意に選べます" :
      "レベルアップでSP+" + SP_PER_LV) + "</span></div>";
   SKILL_CATS.forEach(function (cat) {
     var defs = SKILLS.filter(function (d) {
-      return d.cat === cat && (!d.classId || (cl && d.classId === cl.id));
+      return d.cat === cat && !d.classId;
     });
     if (!defs.length) return;
     html += "<h3 class='skCat'>" + cat + "</h3><div class='skGrid'>" + defs.map(function (d) {
@@ -1709,6 +1729,13 @@ function renderSkillDetail(i, eq, slots, sp) {
   var box = document.getElementById("skillDetail");
   var d = skillPick ? SKILL_BY_ID[skillPick] : null;
   if (!d) { box.innerHTML = "<p class='skHint'>スキルをタップすると、効果を確認できます。</p>"; return; }
+  if (d.classId) {
+    box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name +
+      "</b><span class='skCost'>クラス能力</span></div><p>" +
+      d.desc.replace(/／段階/g, "") +
+      "（クラスチェンジで自動獲得。SP消費なし・装備枠とは別枠で常時発動）</p>";
+    return;
+  }
   var own = skillRankOf(rosterSkills(i), d.id) > 0, on = eq.indexOf(d.id) >= 0;
   var after = on ? eq.filter(function (x) { return x !== d.id; }) :
     eq.length < slots ? eq.concat(d.id) : [d.id].concat(eq.slice(1));
@@ -1736,7 +1763,7 @@ function openSkill(i, silent) {
   skillUnitIndex = i;
   skillMsg = "";
   skillSlotSel = null;
-  skillPick = rosterEquipped(i)[0] || null;
+  skillPick = equippedIds(i)[0] || null;
   disarmConfirm("skillReset");
   renderSkill();
   document.getElementById("skillOverlay").hidden = false;
@@ -1758,8 +1785,9 @@ function closeSkill() {
 function acquireSkill(i, id) {
   var def = SKILL_BY_ID[id];
   if (!def || !campaign) return false;
-  if (def.classId && (!rosterClass(i) || rosterClass(i).id !== def.classId)) {
-    skillMsg = "「" + def.name + "」はクラス専用です。";
+  if (def.classId) {
+    skillMsg = "「" + def.name + "」はクラス能力です。クラスチェンジで" +
+      "SP消費なしに自動獲得し、別枠で常時発動します。";
     se("error"); renderSkill(); return false;
   }
   var sk = rosterSkills(i), rank = skillRankOf(sk, id);
@@ -1783,7 +1811,7 @@ function acquireSkill(i, id) {
 function toggleEquip(i, id) {
   var eq = rosterEquipped(i), at = eq.indexOf(id);
   var def = SKILL_BY_ID[id];
-  if (!def || skillRankOf(rosterSkills(i), id) <= 0) return false;
+  if (!def || def.classId || skillRankOf(rosterSkills(i), id) <= 0) return false;
   if (at >= 0) {
     eq.splice(at, 1);
     skillMsg = "「" + def.name + "」を外しました。";
@@ -1803,7 +1831,8 @@ function toggleEquip(i, id) {
 function swapEquip(i, at, id) {
   var eq = rosterEquipped(i), oldId = eq[at];
   var def = SKILL_BY_ID[id], oldDef = SKILL_BY_ID[oldId];
-  if (!def || !oldDef || eq.indexOf(id) >= 0 ||
+  if (!def || def.classId || !oldDef || oldDef.classId ||
+      eq.indexOf(id) >= 0 ||
       skillRankOf(rosterSkills(i), id) <= 0) return false;
   eq[at] = id;
   campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
@@ -1821,7 +1850,8 @@ function resetSkills(i) {
   campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
   disarmConfirm("skillReset");
   skillSlotSel = null;
-  skillMsg = "振り直しました。SPが返り、残り " + rosterSpRemaining(i) + "。";
+  skillMsg = "振り直しました。SPが返り、残り " + rosterSpRemaining(i) + "。" +
+    (rosterClass(i) ? "クラス能力は別枠のためそのまま常時発動します。" : "");
   se("cancel");
   renderSkill(); renderFormation();
 }
@@ -1837,12 +1867,14 @@ function renderClass() {
     (faceKeyForRoster(r) ? "<div class='headFaceRow'>" +
       faceImgHTML(faceKeyForRoster(r), r.name + t.label) + "<div>" : "") +
     "現在：<b>" + (cl ? cl.name : t.label) + "</b>　Lv" + lv +
-    "　装備枠 " + rosterEquipped(i).length + "/" + equipSlots(i) + "<br>" +
-    (cl ? "クラスチェンジ済み。装備枠" + equipSlots(i) + "つ・クラス特有の技・専用スキルが使えます。" :
+    "　装備枠 " + equippedIds(i).length + "/" + equipSlots(i) + "<br>" +
+    (cl ? "クラスチェンジ済み。装備枠" + equipSlots(i) +
+        "つ・クラス特有の技・クラス能力（別枠・常時発動）が使えます。" :
       "条件：<b>Lv" + CLASS_CHANGE_LV + "以上</b>（現在Lv" + lv + "）" +
       (lv >= CLASS_CHANGE_LV ? "　<b>条件を満たしています！</b>" :
         "　あと経験値 " + (expNeed(lv) - campaign.rosterExp[i]) + " でLv" + (lv + 1)) +
-      "<br>装備枠+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）＋専用技＋専用スキル。分岐は一度だけ。") +
+      "<br>装備枠+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) +
+        "）＋クラス特有の技＋クラス能力（SP消費なしで自動獲得・別枠常時発動）。分岐は一度だけ。") +
     (faceKeyForRoster(r) ? "</div></div>" : "");
   document.getElementById("classMsg").textContent = classMsg;
   var html = "";
@@ -1852,13 +1884,12 @@ function renderClass() {
       "<div class='nm'>" + def.icon + "　" + def.name +
       (isCur ? "（現在のクラス）" : "") + "</div>" +
       "<div class='desc'>" + def.desc + "<br>" +
-      "専用スキル「" + def.excl.name + "」：" +
+      "クラス能力「" + def.excl.name + "」：" +
       def.excl.desc.replace(/／段階/g, "") +
-      "（SP" + skillCost(SKILL_BY_ID[def.excl.id]) + "で習得、装備中のみ有効）<br>" +
-      (def.excl2 ? "専用スキル「" + def.excl2.name + "」：" +
+      "（CCで自動獲得・SP消費なし・別枠常時発動）<br>" +
+      (def.excl2 ? "クラス能力「" + def.excl2.name + "」：" +
         def.excl2.desc.replace(/／段階/g, "") +
-        "（SP" + skillCost(SKILL_BY_ID[def.excl2.id]) +
-        "で習得、装備中のみ有効）<br>" : "") +
+        "（CCで自動獲得・SP消費なし・別枠常時発動）<br>" : "") +
       "装備枠：+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）</div>" +
       (cl ? "" :
         "<button data-class='" + def.id + "'" +
@@ -1905,8 +1936,9 @@ function classChange(i, classId) {
   disarmConfirm("class:");
   classMsg = ALLY_ROSTER[i].name + TYPE[ALLY_ROSTER[i].kind].label + "が" +
     def.name + "にクラスチェンジ！ 装備枠が" + equipSlots(i) + "つになり、" + def.desc +
-    "。専用スキル「" + def.excl.name + "」" +
-    (def.excl2 ? "「" + def.excl2.name + "」" : "") + "も取得できます。";
+    "。クラス能力「" + def.excl.name + "」" +
+    (def.excl2 ? "「" + def.excl2.name + "」" : "") +
+    "をSP消費なしで自動獲得（別枠・常時発動）。";
   formationMsg = classMsg;
   se("classChange");
   renderClass(); renderFormation();

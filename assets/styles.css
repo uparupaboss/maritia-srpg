@@ -2609,6 +2609,13 @@ body.debug-on #toast { padding-left:14px; }
 #skillOverlay .skSlot{flex:1;display:flex;gap:8px;align-items:center;text-align:left;padding:6px 10px;border:1px dashed var(--gold-dim);border-radius:10px;background:#0004;color:var(--ink)}
 #skillOverlay .skSlot.on{border:2px solid var(--gold);background:linear-gradient(120deg,#4a3a14,#14233f)}
 .skSlot i,.skDName i{font-style:normal;font-size:22px;color:var(--gold);font-weight:900}.skSlot small{display:block;font-size:11px;color:var(--sub)}
+.skClassList{display:grid;gap:5px;margin-bottom:8px}
+.skClassAbility{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(120deg,#3a2d10,#14233f);font-size:13px}
+.skClassAbility i{font-style:normal;width:22px;color:var(--gold);font-weight:900;text-align:center}
+.skClassAbility span{flex:1;line-height:1.35}
+.skClassAbility small{display:block;color:var(--sub);font-size:12px}
+.skClassAbility em{font-style:normal;color:var(--gold);font-weight:900;font-size:11px;white-space:nowrap}
+.skClassNone{margin:0 0 8px;color:var(--sub);font-size:12.5px;line-height:1.5}
 .skBar{display:flex;justify-content:space-between;gap:8px;color:var(--gold)}
 .skBar b,.skBar span{white-space:nowrap}
 .skBar span{font-size:13px}

@@ -131,7 +131,7 @@ function debugSyncBattleUnits() {
     if (u.team || u.reinf || u.rosterIndex == null) return;
     var i = u.rosterIndex, st = rosterStats(i);
     u.lv = campaign.rosterLv[i]; u.exp = campaign.rosterExp[i];
-    u.skills = equippedSkills(i); u.classId = campaign.rosterClass[i];
+    u.skills = activeSkills(i); u.classId = campaign.rosterClass[i];
     u._fx = st.fx; u.max = st.maxHp;
     u.atk = st.atk + (mod.allyAtk || 0);
     u.def = st.def + (mod.allyDef || 0);
@@ -145,7 +145,7 @@ function debugTrimSkills(i) {
   while (skillSpent(sk) > limit) {
     var trimmed = false;
     for (var k = SKILLS.length - 1; k >= 0; k--) {
-      if (sk[SKILLS[k].id] > 0) {
+      if (!SKILLS[k].classId && sk[SKILLS[k].id] > 0) {
         sk[SKILLS[k].id]--;
         if (!sk[SKILLS[k].id]) delete sk[SKILLS[k].id];
         trimmed = true; break;
@@ -154,7 +154,7 @@ function debugTrimSkills(i) {
     if (!trimmed) break;
   }
   campaign.rosterEquipped[i] = rosterEquipped(i).filter(function (id) {
-    return sk[id] > 0;
+    return sk[id] > 0 && SKILL_BY_ID[id] && !SKILL_BY_ID[id].classId;
   });
 }
 function debugSetLv(lv) {
@@ -374,7 +374,7 @@ function debugAction(act, btn) {
       campaign.rosterHp[i] = Math.min(rosterMax(i), campaign.rosterHp[i]);
     });
     debugSyncBattleUnits();
-    debugMsg = "全員のクラスを解除した（専用スキルも外した）。";
+    debugMsg = "全員のクラスを解除した（クラス能力も外した）。";
     debugSyncAll(); return;
   }
   if (act === "formation") {

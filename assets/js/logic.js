@@ -193,7 +193,7 @@ function saveGame() {
   if (debugSaveBlocked()) return false;
   try {
     window.localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 3, savedAt: Date.now(), campaign: campaign,
+      v: 4, savedAt: Date.now(), campaign: campaign,
       seenGuides: seenGuides, campaignMsg: campaignMsg
     }));
   } catch (e) { return false; }
@@ -279,8 +279,13 @@ function normalizeCampaign(c, saveVersion) {
       c.rosterHp[i] = undefined;
     }
     c.rosterExp[i] = Math.max(0, c.rosterExp[i] || 0);
-    /* スキル習得状態を検証（未知ID・クラス不一致だけを落とす。
-       SP超過でも習得済みは消さない） */
+    /* スキル習得状態を検証（共通スキルのみ。未知IDは落とす。
+       SP超過でも習得済みは消さない）。
+       旧セーブ移行（v3以前）: クラス専用スキルをSP習得していた分は
+       ここで習得から外し、skillSpentでも数えないため、消費していた
+       SPがそのまま残りSPへ返却される。クラス能力自体はクラスから
+       自動導出され、別枠で常時発動する。装備に入っていた分も
+       下の装備検証で外れ、装備枠が空く */
     var cl = CLASS_BY_ID[c.rosterClass[i]];
     c.rosterClass[i] = cl && cl.kind === r.kind ? cl.id : null;
     /* CC回数（装備枠=1+回数）。旧セーブはクラス有無から換算 */
@@ -290,7 +295,7 @@ function normalizeCampaign(c, saveVersion) {
         Math.floor(ccRaw) : 1);
     var raw = c.rosterSkills[i] || {}, sk = {};
     SKILLS.forEach(function (def) {
-      if (def.classId && def.classId !== c.rosterClass[i]) return;
+      if (def.classId) return;   /* クラス能力は習得状態に持たない */
       var rank = skillRankOf(raw, def.id);
       if (rank > 0) sk[def.id] = rank;
     });
@@ -302,8 +307,9 @@ function normalizeCampaign(c, saveVersion) {
       if (spDiff > 0) c.spBonus[i] += spDiff;
     }
     c.rosterSkills[i] = sk;
-    /* 装備中スキルを検証（取得済みのみ・重複なし・枠数まで）。
-       装備情報がない旧セーブは取得済みの先頭を自動装備する */
+    /* 装備中スキルを検証（習得済みの共通スキルのみ・重複なし・枠数まで。
+       旧セーブでクラス専用スキルが装備されていた分は外れて枠が空く）。
+       装備情報がない旧セーブは習得済みの先頭を自動装備する */
     var slots = 1 + c.rosterClassCount[i], eqList = [];
     if (Array.isArray(c.rosterEquipped[i])) {
       c.rosterEquipped[i].forEach(function (id) {
@@ -518,7 +524,7 @@ function startBattle(nodeId, force) {
     var u = mkUnit(0, r.kind, r.name, slots[pos][0], slots[pos][1] * YS,
       { atk:(r.atk || 0) + (mod.allyAtk || 0), def:(r.def || 0) + (mod.allyDef || 0),
         hp:r.hp || 0, lv:campaign.rosterLv[i], exp:campaign.rosterExp[i],
-        skills:equippedSkills(i), classId:campaign.rosterClass[i],
+        skills:activeSkills(i), classId:campaign.rosterClass[i],
         objective:slots[pos][2], guardBase:(isHomeGuard ? 0 : null) });
     u.rosterIndex = i;
     u.hp = Math.max(1, Math.min(u.max, campaign.rosterHp[i]));
