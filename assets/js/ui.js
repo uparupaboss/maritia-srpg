@@ -264,6 +264,7 @@ function startRecruitType(segs) {
   el.innerHTML = "<span class='typeCursor'>▌</span>";
   recruitTypeTimer = setInterval(function () {
     shown += 2;
+    if (shown % 4 === 0) se("type");
     if (shown >= total) { finishRecruitType(); return; }
     el.innerHTML = renderRecruitSegs(shown) +
       "<span class='typeCursor'>▌</span>";
@@ -826,6 +827,7 @@ function cancelMarch() {
   document.body.classList.remove("marching");
 }
 function playMarch(fromId, toId, label, done) {
+  se("marchDrum");
   var from = NODES[fromId], to = NODES[toId];
   if (!from || !to || fromId === toId || window.__FAST ||
       screenMode !== "strategy") {
@@ -1647,7 +1649,7 @@ function restCampaign() {
     "、全部隊の兵力が15%回復。戦略ターンを1消費。" +
     legitNote(legitActual, "拠点からの補給") + "。";
   advanceCampaignTurn();
-  se("confirm");
+  se("rest");
   updateStrategyUI(); drawStrategy();
 }
 
@@ -2015,6 +2017,7 @@ function unitAt(p) {
 }
 function selectUnit(u) {
   sel = u;
+  se(pickSeName(u));
   reach = u.moved ? null : field([cellOf(u.x, u.y)], u.mv, u, true);
   intentEnemy = null; infoText = ""; selectedBaseId = null;
   se("select");
@@ -2131,6 +2134,12 @@ cv.addEventListener("pointermove", function (ev) {
   }
   if (best) {
     u.x = best.x; u.y = best.y;
+    /* 一定距離ごとに足音 */
+    if (!drag.stepAt) drag.stepAt = { x: drag.startX, y: drag.startY };
+    if (dist(u, drag.stepAt) >= 28) {
+      drag.stepAt = { x: u.x, y: u.y };
+      se(moveSeName(u, true));
+    }
     if (dist(u, { x: drag.startX, y: drag.startY }) > 10) drag.moved = true;
     stateVer++;
     updateSelInfo();
@@ -2184,6 +2193,9 @@ function endDrag() {
       u.moved = true;
       reach = null;
       se("step");
+      if (units.some(function (e) {
+            return e.team !== u.team && e.hp > 0 && dist(e, u) <= zocR(e) + 1;
+          })) se("zoc");
       checkMerges();
       var captured = checkCaptures();
       if (!checkEnd() && !captured.length) {

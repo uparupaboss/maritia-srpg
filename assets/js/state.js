@@ -893,6 +893,7 @@ function legitBarCovered() {
 }
 function pulseLegitimacy(actual) {
   if (!actual) return;
+  se(actual > 0 ? "legitUp" : "legitDown");
   legitPulsePending += actual;
   if (legitPulseTimer) return;
   var tick = function () {

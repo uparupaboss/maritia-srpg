@@ -106,6 +106,47 @@ var SE = (function () {
     },
     wait: function () { tone(240, 180, 0.08, "sine", 0.2); },
     reinforce: function () { arp([392, 494, 587, 784], 0.18, "triangle", 0.2, 0.055); },
+    /* 兵科ごとの移動音 */
+    gallop: function () {   /* 騎馬：蹄の3連 */
+      [0, 0.09, 0.15, 0.3, 0.39, 0.45].forEach(function (d) {
+        noise(0.045, 700, 260, "bandpass", 0.2, d, 3.0);
+        tone(130, 70, 0.04, "sine", 0.14, d);
+      });
+    },
+    march: function () {    /* 歩兵：そろった足音 */
+      [0, 0.15, 0.3].forEach(function (d) {
+        noise(0.07, 500, 200, "lowpass", 0.18, d, 1.2);
+      });
+    },
+    heavy: function () {    /* 重装・巨人：地響き＋金具 */
+      [0, 0.22].forEach(function (d) {
+        tone(75, 38, 0.16, "sine", 0.32, d);
+        noise(0.05, 3000, 1800, "bandpass", 0.08, d + 0.03, 5.0);
+      });
+    },
+    hoof: function () { noise(0.04, 800, 300, "bandpass", 0.16, 0, 3.0); },
+    foot: function () { noise(0.05, 450, 200, "lowpass", 0.15, 0, 1.2); },
+    stomp: function () { tone(80, 40, 0.1, "sine", 0.24); },
+    /* 部隊の選択（兵科の持ち物の音） */
+    pickBlade: function () { noise(0.07, 4200, 6000, "bandpass", 0.12, 0.04, 8.0); },
+    pickBow: function () { tone(300, 420, 0.07, "triangle", 0.12, 0.04); },
+    pickMagic: function () { arp([1319, 1760], 0.12, "sine", 0.09, 0.05); },
+    /* 陣形・戦況 */
+    zoc: function () {      /* 敵の封鎖に接した：盾がぶつかる */
+      tone(880, 620, 0.09, "square", 0.08, 0.05);
+      noise(0.1, 2500, 1200, "bandpass", 0.2, 0.05, 6.0);
+    },
+    supplyLow: function () { arp([220, 220, 220], 0.09, "square", 0.08, 0.16); },
+    legitUp: function () { arp([988, 1319], 0.16, "sine", 0.14, 0.08); },
+    legitDown: function () { arp([330, 247], 0.18, "sine", 0.16, 0.1); },
+    type: function () { tone(1200, 1100, 0.018, "square", 0.025); },
+    marchDrum: function () {
+      [0, 0.18, 0.36, 0.45, 0.54].forEach(function (d) {
+        tone(105, 55, 0.12, "triangle", 0.3, d);
+      });
+    },
+    rest: function () { arp([392, 523, 659], 0.4, "sine", 0.14, 0.14); },
+
     /* 戦闘 */
     attack: function () {   /* 近接：風切り＋鉄の衝突＋重低音 */
       noise(0.09, 2400, 700, "bandpass", 0.28, 0, 2.5);
@@ -215,6 +256,15 @@ function se(kind, opts) {
     return;
   }
   sePlayOne(SE_ALIAS[kind] || kind, o);
+}
+/* 兵科から移動音・足音・選択音の名前を引く */
+function moveSeName(u, tick) {
+  if (u.kind === "騎") return tick ? "hoof" : "gallop";
+  if (u.kind === "重" || u.kind === "巨") return tick ? "stomp" : "heavy";
+  return tick ? "foot" : "march";
+}
+function pickSeName(u) {
+  return u.kind === "弓" ? "pickBow" : u.kind === "術" ? "pickMagic" : "pickBlade";
 }
 /* ============================================================
    BGMエンジン（<audio>要素ベース・実データ再生）

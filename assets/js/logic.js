@@ -1430,6 +1430,7 @@ function animateMove(u, dest, follow) {
       draw(); resolve(); return;
     }
     var dur = Math.min(650, 180 + d * 2.4), t0 = performance.now();
+    se(moveSeName(u));
     (function step(now) {
       var t = Math.min(1, (now - t0) / dur);
       u.x = from.x + (dest.x - from.x) * t;
@@ -1498,6 +1499,7 @@ function enemyPhase() {
       bgmSetScene(battleNode && battleNode.id === 7 ? "boss" : "field");
       se("turnAlly");
       var c = computeSupply(0), tl = turnsLeft(0);
+      if (tl <= 3) setTimeout(function () { se("supplyLow"); }, 500);
       say("ターン " + turn + "：物資" + supply.ally.food + "（収支" +
           (c.net >= 0 ? "+" : "") + c.net + "/T" +
           (tl === Infinity ? "" : "・約" + tl + "T分") + "）／拠点 マリティア" +
