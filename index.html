@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>第一章 裏切りの同盟 — 戦術SRPG試作（部隊制）</title>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<div id="wrap">
+  <section id="strategyScreen">
+    <header>
+      <div class="row">
+        <span class="turn" id="campTurn">ターン 1</span>
+        <span class="side" id="campSupply"></span>
+        <span class="spacer"></span>
+        <button class="iconbtn" id="campDetailBtn" aria-label="詳細を表示" aria-pressed="false">詳細</button>
+        <button class="iconbtn helpOpenBtn" aria-label="ヘルプ">？</button>
+      </div>
+      <div class="row detailRow" id="campDetail">
+        <span id="campGoal" style="font-weight:800">目標：エストリア城</span>
+        <span class="side" id="campArmy"></span>
+        <span class="side" id="campBases"></span>
+      </div>
+    </header>
+    <div id="legitBar" aria-label="LEGITIMACY 正統性ゲージ">
+      <span id="legitLabel">第一章 LEGITIMACY 正統性 <span class="val" id="legitVal">45</span>/100<span id="legitDelta" aria-live="polite"></span></span>
+      <div id="legitTrack"><div id="legitFill"></div></div>
+    </div>
+    <div id="stratStage">
+      <canvas id="stratCv" width="780" height="1440"></canvas>
+      <div id="nodeInfo" role="button" aria-label="拠点の詳細を表示"></div>
+      <div id="marchOverlay" hidden role="button" aria-label="行軍アニメをスキップ"><div id="marchLabel"></div></div>
+    </div>
+    <div id="stratCmd">
+      <button class="cmdbtn primary" id="attackBtn">進軍</button>
+      <button class="cmdbtn" id="formationBtn">編成</button>
+      <button class="cmdbtn warn" id="restBtn">補給-4</button>
+      <button class="cmdbtn" id="saveBtn">セーブ</button>
+      <button class="cmdbtn" id="loadBtn">ロード</button>
+    </div>
+  </section>
+  <section id="tacticalScreen" hidden>
+    <header>
+      <div class="row">
+        <span class="turn" id="turnLabel">ターン 1</span>
+        <span class="side" id="allySupply"></span>
+        <span class="spacer"></span>
+        <button class="iconbtn" id="enemyInfoBtn" aria-label="敵の詳細を表示" aria-pressed="false">敵</button>
+        <button class="iconbtn" id="retreatBtn" aria-label="撤退して戦略マップへ戻る">撤退</button>
+        <button class="iconbtn helpOpenBtn" aria-label="ヘルプ">？</button>
+      </div>
+      <div class="row detailRow" id="enemyDetail">
+        <span class="side" id="enemySupply"></span>
+        <span class="side" id="reserveInfo"></span>
+      </div>
+    </header>
+    <div id="stage">
+      <canvas id="cv" width="780" height="1440"></canvas>
+      <button id="infoToggle" aria-label="拠点収入と地形ラベルを表示" aria-pressed="false">情報</button>
+    </div>
+    <div id="selInfo"><div class="row1">部隊をタップで選択</div></div>
+    <div id="cmd">
+      <button class="cmdbtn warn" id="reinforceBtn" disabled hidden>補充</button>
+      <button class="cmdbtn" id="undoBtn" disabled>取消</button>
+      <button class="cmdbtn" id="waitBtn" disabled>待機</button>
+      <button class="cmdbtn primary" id="endBtn">終了</button>
+    </div>
+  </section>
+</div>
+<div id="toast" aria-live="polite"></div>
+<div class="overlay" id="formationOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1>編成</h1><span class="spacer"></span>
+      <button class="iconbtn helpOpenBtn" data-help-cat="formation" aria-label="ヘルプ">？</button></div>
+    <div id="formationSummary"></div>
+    <div id="deployFlags" aria-label="出撃枠"></div>
+    <div id="formationMsg" aria-live="polite"></div>
+    <div id="formationMain">
+      <div id="formationHero"></div>
+      <div class="scroll" id="formationScroll">
+        <div id="formationList"></div>
+        <h2>斥候</h2>
+        <div id="scoutList"></div>
+      </div>
+    </div>
+    <div class="formFoot">
+      <button id="formationSaveBtn">セーブ</button>
+      <button class="sub" id="formationCloseBtn">戻る</button>
+    </div>
+    <div id="saveStatus"></div>
+    <button class="sub" id="resetCampaignBtn">最初から</button>
+  </div>
+</div>
+<div class="overlay" id="skillOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1 id="skillTitle">スキル</h1><span class="spacer"></span>
+      <button class="iconbtn helpOpenBtn" data-help-cat="skill" aria-label="ヘルプ">？</button></div>
+    <div id="skillHead"></div>
+    <div id="skillMsg" aria-live="polite"></div>
+    <div class="scroll" id="skillScroll"><div id="skillList"></div></div>
+    <div class="formFoot">
+      <button class="sub" id="skillResetBtn">振り直す</button>
+      <button id="skillCloseBtn">戻る</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="classOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1 id="classTitle">クラスチェンジ</h1><span class="spacer"></span>
+      <button class="iconbtn helpOpenBtn" data-help-cat="class" aria-label="ヘルプ">？</button></div>
+    <div id="classHead"></div>
+    <div id="classMsg" aria-live="polite"></div>
+    <div class="scroll" id="classScroll"><div id="classList"></div></div>
+    <button id="classCloseBtn">戻る</button>
+  </div>
+</div>
+<div class="overlay" id="skillChoiceOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1 id="skillChoiceTitle">スキル</h1><span class="spacer"></span>
+      <button class="iconbtn helpOpenBtn" data-help-cat="skill" aria-label="ヘルプ">？</button></div>
+    <div id="skillChoiceHead"></div>
+    <div id="skillChoiceCards"></div>
+    <div id="skillChoiceMsg" aria-live="polite"></div>
+    <div class="formFoot">
+      <button class="sub" id="skillChoiceListBtn">一覧から選ぶ</button>
+      <button id="skillChoiceCloseBtn">あとで選ぶ</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="levelUpOverlay" hidden>
+  <div class="card">
+    <img id="levelUpClassBg" src="assets/class-icons/cavalry-ally.webp" alt="" aria-hidden="true">
+    <div id="levelUpKicker">LEVEL UP</div>
+    <div id="levelUpFaceWrap">
+      <span id="levelUpRing" aria-hidden="true"></span>
+      <span id="levelUpRing2" aria-hidden="true"></span>
+      <img id="levelUpFace" src="assets/faces/allen.webp" alt="">
+      <img id="levelUpClassIcon" src="assets/class-icons/cavalry-ally.webp" alt="" aria-hidden="true">
+    </div>
+    <div id="levelUpTitle"></div>
+    <div id="levelUpLv"><span id="levelUpLvOld"></span><span class="luArrow">▶</span><span id="levelUpLvNum"></span></div>
+    <div id="levelUpRows"></div>
+    <div id="levelUpText"></div>
+    <button id="levelUpSkillBtn">スキル取得</button>
+    <button class="sub" id="levelUpCloseBtn">あとで</button>
+    <div id="levelUpHint">タップで全表示</div>
+  </div>
+</div>
+<div class="overlay" id="recruitOverlay" hidden>
+  <div class="card">
+    <div id="recruitKicker">新しい仲間</div>
+    <img id="recruitFace" src="assets/faces/gusto.webp" alt="ガスト">
+    <div id="recruitTitle">ガストが仲間になった！</div>
+    <div id="recruitText"></div>
+    <button id="recruitFormationBtn">編成で出撃させる</button>
+    <button class="sub" id="recruitCloseBtn">戦略マップへ</button>
+  </div>
+</div>
+<div id="cutinOverlay" hidden aria-live="polite">
+  <div id="cutinBand">
+    <img id="cutinFlag" src="assets/flag-ally.webp" alt="">
+    <div id="cutinKicker"></div>
+    <div id="cutinTitle"></div>
+    <div id="cutinSub"></div>
+    <div id="cutinSkip">タップで進む</div>
+  </div>
+</div>
+<div class="overlay" id="guideBar" hidden role="button" aria-label="案内を閉じる">
+  <div class="card">
+    <div id="guideTitle"></div>
+    <div id="guideText"></div>
+    <div id="guideClose">詳しくはヘルプへ　／　タップで閉じる</div>
+  </div>
+</div>
+<div class="overlay" id="storyOverlay" hidden role="button" aria-label="あらすじを進める">
+  <div class="card">
+    <div id="storyChapter">第一章</div>
+    <div id="storyTitle">裏切りの同盟</div>
+    <div id="storyText"></div>
+    <div id="storyFoot"><span id="storyDots"></span><span class="spacer"></span><span id="storyNext">タップで進む</span></div>
+    <button class="dbgEntry" id="storyDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
+  </div>
+</div>
+<div class="overlay" id="helpOverlay" hidden>
+  <div class="card">
+    <div class="scroll"><div id="briefingContent"></div></div>
+    <button id="startBtn">開始</button>
+    <div class="footRow">
+      <button class="sub helpOpenBtn" aria-label="ヘルプを開く">ヘルプ</button>
+      <button class="sub" id="seBtn">SEオン</button>
+      <button class="sub" id="bgmBtn">BGMオン</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="manualOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1>ヘルプ</h1><span class="spacer"></span>
+      <button class="iconbtn" id="guideReplayBtn">あらすじ・案内</button>
+      <button class="iconbtn" id="manualDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
+      <button class="iconbtn" id="manualCloseBtn" aria-label="ヘルプを閉じる">×</button></div>
+    <div id="helpNow"></div>
+    <div id="helpChips"></div>
+    <div class="scroll" id="helpScroll"><div id="helpContent"></div></div>
+    <button id="manualCloseBtn2">閉じる</button>
+  </div>
+</div>
+<div class="overlay" id="endOverlay" hidden>
+  <div class="card">
+    <img class="emblem" id="endEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
+    <div class="big" id="endTitle"></div>
+    <p class="center" id="endText"></p>
+    <button id="retryBtn">戻る</button>
+  </div>
+</div>
+<div class="overlay" id="campaignEnd" hidden>
+  <div class="card">
+    <img class="emblem" id="campaignEmblem" src="assets/emblem-maritia.webp" alt="マリティア紋章">
+    <div class="big" id="campaignEndTitle"></div>
+    <p class="center" id="campaignEndText"></p>
+    <div id="campaignEval"></div>
+    <button id="campaignRetryBtn">最初から</button>
+  </div>
+</div>
+
+<!-- デバッグモード: ?debug=1 のときだけ入口・チップ・パネルが出る（assets/js/debug.js） -->
+<button id="debugChip" hidden aria-label="デバッグパネルを開閉">DEBUG</button>
+<aside id="debugPanel" hidden aria-label="デバッグパネル">
+  <div class="dbgHead"><b>DEBUG</b><span id="debugSaveState"></span>
+    <span class="spacer"></span>
+    <button data-dbg="close">閉じる</button></div>
+  <div id="debugStatus"></div>
+  <details open>
+    <summary>ステージ（即移動・制圧切替）</summary>
+    <div id="debugNodes"></div>
+    <div class="dbgRow">
+      <button data-dbg="own-all">全制圧</button>
+      <button data-dbg="own-reset">制圧リセット</button>
+      <button data-dbg="to-strategy">戦略へ（戦闘破棄）</button>
+    </div>
+  </details>
+  <details open>
+    <summary>部隊</summary>
+    <div class="dbgRow">
+      <select id="debugLv" aria-label="全員のレベル"></select>
+      <button data-dbg="lv-apply">全員Lv適用</button>
+      <button data-dbg="lv-quick" data-lv="1">Lv1</button>
+      <button data-dbg="lv-quick" data-lv="3">Lv3</button>
+      <button data-dbg="lv-quick" data-lv="5">Lv5</button>
+      <button data-dbg="lv-quick" data-lv="10">Lv10</button>
+      <button data-dbg="lv-quick" data-lv="20">Lv20</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="heal">兵力全回復</button>
+      <button data-dbg="gusto" id="debugGustoBtn">ガスト加入</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="sp-grant">スキル枠+1（全員）</button>
+      <button data-dbg="cc-enable">CC可にして編成へ</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="class-reset">クラス解除（全員）</button>
+      <button data-dbg="formation">編成を開く</button>
+    </div>
+  </details>
+  <details>
+    <summary>物資・予備兵・LEGITIMACY</summary>
+    <div class="dbgVals" id="debugRes"></div>
+    <div class="dbgRow">
+      <button data-dbg="res" data-kind="food" data-delta="100">物資+100</button>
+      <button data-dbg="res" data-kind="food" data-delta="-100">物資−100</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="res" data-kind="men" data-delta="50">予備+50</button>
+      <button data-dbg="res" data-kind="men" data-delta="-50">予備−50</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="res" data-kind="legit" data-delta="10">LEGIT+10</button>
+      <button data-dbg="res" data-kind="legit" data-delta="-10">LEGIT−10</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="res" data-kind="turn" data-delta="1">戦略T+1</button>
+      <button data-dbg="res" data-kind="turn" data-delta="-1">戦略T−1</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="res-max">物資・予備・LEGIT最大</button>
+    </div>
+    <p class="dbgNote">戦闘中は自軍の持ち込み物資・予備兵にも同時に効きます。</p>
+  </details>
+  <details>
+    <summary>戦闘中</summary>
+    <div class="dbgRow">
+      <button data-dbg="annihilate" data-battle="1">敵全滅</button>
+      <button data-dbg="win" data-battle="1">即勝利（制圧）</button>
+      <button data-dbg="lose" data-battle="1">即敗北（陥落）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="turn-next" data-battle="1">次ターンへ即時</button>
+      <button data-dbg="turn-enemy" data-battle="1">敵ターン実行</button>
+      <button data-dbg="act-reset" data-battle="1">行動回復</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="reinf" data-battle="1">補充即到着</button>
+      <button data-dbg="enemy-hp1" data-battle="1">敵兵力1</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ally-half" data-battle="1">自軍兵力半減</button>
+      <button data-dbg="ally-heal" data-battle="1">自軍全回復</button>
+    </div>
+  </details>
+  <details>
+    <summary>演出テスト（単体再生）</summary>
+    <div class="dbgRow">
+      <button data-dbg="fx-cutin-capture">制圧カットイン</button>
+      <button data-dbg="fx-cutin-fall">陥落カットイン</button>
+      <button data-dbg="fx-cutin-reinf">増援ミニ帯</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-march">進軍・行軍線</button>
+      <button data-dbg="fx-march-back">帰還・行軍線</button>
+      <button data-dbg="fx-legit" data-delta="5">LEGIT+5強調</button>
+      <button data-dbg="fx-legit" data-delta="-5">LEGIT−5強調</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-end" data-win="1">勝利画面</button>
+      <button data-dbg="fx-end" data-win="0">敗北画面</button>
+      <button data-dbg="fx-toast">トースト</button>
+      <button data-dbg="fx-toast" data-urgent="1">重要トースト</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-recruit">仲間加入</button>
+      <button data-dbg="fx-levelup">レベルアップ</button>
+      <button data-dbg="fx-skillchoice">スキル3択</button>
+      <button data-dbg="fx-story">あらすじ</button>
+      <button data-dbg="fx-briefing">ブリーフィング</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-attack" data-kind="騎">攻撃・騎</button>
+      <button data-dbg="fx-attack" data-kind="弓">弓</button>
+      <button data-dbg="fx-attack" data-kind="術">術</button>
+      <button data-dbg="fx-attack" data-kind="槍">槍</button>
+      <button data-dbg="fx-attack" data-kind="重">重</button>
+      <button data-dbg="fx-attack" data-kind="騎" data-ko="1">撃破</button>
+    </div>
+    <p class="dbgNote">攻撃演出は兵力を変えずに見た目だけ再生します。戦場外では選択中ステージへ移動して再生します。</p>
+  </details>
+  <details>
+    <summary>SE単体再生（Web Audio）</summary>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="select">選択 select</button>
+      <button data-dbg="fx-se" data-se="confirm">決定 confirm</button>
+      <button data-dbg="fx-se" data-se="cancel">取消 cancel</button>
+      <button data-dbg="fx-se" data-se="error">エラー error</button>
+      <button data-dbg="fx-se" data-se="info">情報 info</button>
+      <button data-dbg="fx-se" data-se="save">セーブ save</button>
+      <button data-dbg="fx-se" data-se="load">ロード load</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="step">移動確定 step</button>
+      <button data-dbg="fx-se" data-se="wait">待機 wait</button>
+      <button data-dbg="fx-se" data-se="reinforce">補充 reinforce</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="attack">近接攻撃 attack</button>
+      <button data-dbg="fx-se" data-se="bow">弓 bow</button>
+      <button data-dbg="fx-se" data-se="magic">術 magic</button>
+      <button data-dbg="fx-se" data-se="hit">被弾 hit</button>
+      <button data-dbg="fx-se" data-se="crit">会心 crit</button>
+      <button data-dbg="fx-se" data-se="defeat">撃破 defeat</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-se" data-se="turnAlly">自軍ターン turnAlly</button>
+      <button data-dbg="fx-se" data-se="turnEnemy">敵ターン turnEnemy</button>
+      <button data-dbg="fx-se" data-se="cutin">カットイン cutin</button>
+      <button data-dbg="fx-se" data-se="capture">制圧 capture</button>
+      <button data-dbg="fx-se" data-se="loseBase">陥落 loseBase</button>
+      <button data-dbg="fx-se" data-se="levelUp">レベルアップ levelUp</button>
+      <button data-dbg="fx-se" data-se="classChange">クラスチェンジ classChange</button>
+      <button data-dbg="fx-se" data-se="skillGet">スキル取得 skillGet</button>
+      <button data-dbg="fx-se" data-se="recruit">仲間加入 recruit</button>
+      <button data-dbg="fx-se" data-se="victory">勝利 victory</button>
+      <button data-dbg="fx-se" data-se="defeatEnd">敗北 defeatEnd</button>
+    </div>
+    <p class="dbgNote">押した音だけを鳴らします（パネルは開いたまま）。SEオフ設定のときは無音です。ブリーフィング画面の「SEオン／SEオフ」で切り替えます。</p>
+  </details>
+  <details>
+    <summary>BGM単体再生（場面切替）</summary>
+    <div class="dbgRow">
+      <button data-dbg="fx-bgm" data-bgm="title">あらすじ title（新曲0-16秒）</button>
+      <button data-dbg="fx-bgm" data-bgm="strategy">戦略マップ strategy（新曲16-48秒）</button>
+      <button data-dbg="fx-bgm" data-bgm="prep">編成 prep（Banners 16-48秒）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-bgm" data-bgm="field">自軍ターン field（Beyond 16-48秒）</button>
+      <button data-dbg="fx-bgm" data-bgm="enemy">敵軍 enemy（新曲80-112秒）</button>
+      <button data-dbg="fx-bgm" data-bgm="boss">エストリア城 boss（新曲48-80秒）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-bgm" data-bgm="ending">勝利 ending（新曲144-178秒・1回）</button>
+      <button data-dbg="fx-bgm" data-bgm="defeat">敗北 defeat（新曲112-128秒・1回）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-jingle" data-jingle="recruit">加入ジングル recruit（Banners 0-8秒）</button>
+      <button data-dbg="fx-jingle" data-jingle="levelUp">Lvアップジングル levelUp（Banners 8-16秒）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-bgm" data-bgm="none">停止</button>
+      <button data-dbg="fx-bgm" data-bgm="auto">場面に戻す</button>
+    </div>
+    <p class="dbgNote">選んだ曲に固定して再生します（約0.6秒クロスフェード、ending／defeatは1回再生）。加入・Lvアップのジングルは8秒で、再生中のBGMを約8秒下げて鳴らします（もう一方を押すと切り替わります）。「場面に戻す」で通常の場面追随に戻ります。BGMオフ設定のときは無音です。ブリーフィング画面の「BGMオン／BGMオフ」で切り替えます。</p>
+  </details>
+  <details>
+    <summary>セーブ・終了</summary>
+    <div class="dbgVals" id="debugSaveInfo"></div>
+    <div class="dbgRow">
+      <button class="danger" data-dbg="save-clear">セーブデータ初期化</button>
+      <button data-dbg="debug-off">デバッグ終了</button>
+    </div>
+    <p class="dbgNote">デバッグ中（変更後も含む）は通常セーブへ書きません。ロード・最初から・再読み込みで通常セーブに戻れます。</p>
+  </details>
+</aside>
+<!-- 読み込み順: 音声 → 状態 → 描画 → ロジック → UI → デバッグ → 起動 -->
+<script src="assets/js/audio.js"></script>
+<script src="assets/js/state.js"></script>
+<script src="assets/js/render.js"></script>
+<script src="assets/js/logic.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/debug.js"></script>
+<script src="assets/js/main.js"></script>
+</body>
+</html>

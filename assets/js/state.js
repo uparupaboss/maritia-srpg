@@ -1,0 +1,1358 @@
+/* ============================================================
+   state.js — 状態管理・データ: マップ／地形／スキル／クラス定義、ゲーム状態、レイアウト状態、キャンペーン状態
+   読み込み順は index.html の <script> 順（audio → state →
+   render → logic → ui → debug → main）。全ファイルで
+   グローバルを共有する classic script。
+   ============================================================ */
+"use strict";
+/* ============================================================
+   第一章 裏切りの同盟 — 戦術SRPG試作（部隊制）
+   基本設計の約束（基準390x844）:
+   - 戦場は画面幅いっぱい・左右余白ゼロ・高さは画面の8割以上、上部2行・下部1段
+   - ユニット直径56px（Lvで少しだけ拡大し最大68px・フォートレス72px・
+     増援48px）、タップ判定半径40px、
+     名前ラベルは常時出さず、兵数は丸枠の中。名前・Lvは選択時の情報欄、
+     初期配置は両軍最大12隊
+   - 戦術マップは1画面完結（スクロールなし）。拠点幅110px以上、道幅48px、
+     橋は広路190px（2隊で封鎖）／狭路90px（1隊）、ZOC半径=ユニット半径+22px、
+     地形は直径100px以上を目安に大きく少なめ
+   - 戦略マップのノード直径52px以上、名前14px、全8ノードが1画面
+   - 案内・ブリーフィングは画面いっぱいの大きなウインドウを出し、タップで消す
+   世界座標は表示pxそのもの（幅390）。高さは画面に合わせて伸縮し、
+   設計高さ700に対する比率YSで地形・拠点・配置のyを換算する。
+   ============================================================ */
+
+var W = 390, H = 720;          // 戦場サイズ（表示px。Hは画面高で決まる）
+var DESIGN_H = 700;            // 設計高さ
+var YS = H / DESIGN_H;         // y方向の換算率
+var VW = 390, VH = H;          // 表示ビューポート＝戦場そのもの（1画面完結）
+var S = 5;                     // 経路探索グリッド（px）
+var GW = Math.ceil(W / S), GH = Math.ceil(H / S);
+var TAP_R = 40;                // タップ判定半径
+function zocR(u) {
+  /* ZOC半径＝ユニット半径+22。円を小さくした分（旧+18）だけ封鎖範囲を
+     補い、狭路90pxは1隊・広路190pxは2隊の封鎖を維持する。
+     橋・狭路の地の利は橋の上で封鎖をさらに広げる */
+  var bonus = (TERRAIN.length && terrainAt(u.x, u.y) === "bridge") ?
+    6 * unitSkill(u, "bridge") : 0;
+  return u.r + 22 + bonus + (unitFx(u).zoc || 0);
+}
+var REINF_MAX = 60;           // 増援1隊の最大兵数
+var REINF_MV = 118;
+
+/* ---------- 戦術マップの拠点・地形（シナリオごとに差し替え） ---------- */
+/* owner: 0=マリティア / 1=エストリア / 2=中立。拠点は幅110px以上・高さ80px前後 */
+var BASES = [], TERRAIN = [], SCEN_LABELS = [];
+var allyHomeId = 0, enemyHomeId = 6;
+/* 戦場の一枚絵背景: ノードに fieldBg（assets/ のWebP、設計390x700の
+   2倍780x1400で地形判定に合わせて描いた絵）があるマップだけ、背景を
+   その絵に差し替える。地形判定・移動・封鎖は従来のポリゴンのまま。
+   絵のないマップと、絵の読み込み前・失敗時は従来の地形ベタ塗り。
+   今後マップごとに絵を足す時は、そのノードに fieldBg を書くだけでよい */
+var fieldBgSrc = null;        /* 現在の戦場の背景絵（null=ベタ塗り） */
+var fieldBgImgs = {};         /* src -> Image（先読みキャッシュ） */
+function fieldBgImg(src) {
+  if (!src) return null;
+  if (!fieldBgImgs[src]) {
+    var im = new Image();
+    im.onload = function () {
+      /* 戦闘中に読み終わったらベタ塗りから絵へ差し替える */
+      if (fieldBgSrc === src && BASES.length) {
+        renderBG();
+        if (screenMode === "tactical") draw();
+      }
+    };
+    im.src = src;
+    fieldBgImgs[src] = im;
+  }
+  return fieldBgImgs[src];
+}
+/* 背景絵が実際に描ける状態か（読み込み前・失敗時はベタ塗りに落とす） */
+function paintedFieldImg() {
+  var im = fieldBgSrc ? fieldBgImg(fieldBgSrc) : null;
+  return (im && im.complete && im.naturalWidth > 0) ? im : null;
+}
+function hasPaintedField() { return !!paintedFieldImg(); }
+function baseById(id) { return BASES[id]; }
+function rectPoly(x, y, w, h) { return [x, y, x + w, y, x + w, y + h, x, y + h]; }
+/* 設計座標（390x700）: 南=マリティア本陣、北=目標。左右に街、中央に中立の宿場 */
+var BASE_COORDS7 = [
+  { poly:rectPoly(128, 620, 134, 80), cx:195, cy:660 },   // 0 マリティア本陣（城）
+  { poly:rectPoly(0,   508, 112, 82), cx:56,  cy:549 },   // 1 南西の街
+  { poly:rectPoly(278, 508, 112, 82), cx:334, cy:549 },   // 2 南東の街
+  { poly:rectPoly(139, 310, 112, 82), cx:195, cy:351 },   // 3 中央の宿場（中立）
+  { poly:rectPoly(0,   110, 112, 82), cx:56,  cy:151 },   // 4 北西の街
+  { poly:rectPoly(278, 110, 112, 82), cx:334, cy:151 },   // 5 北東の街
+  { poly:rectPoly(128, 0,   134, 80), cx:195, cy:40 }     // 6 目標（城）
+];
+/* 川の戦場は中央が渡河帯になるため中央拠点なし（6拠点） */
+var BASE_COORDS6 = [
+  { poly:rectPoly(128, 620, 134, 80), cx:195, cy:660 },
+  { poly:rectPoly(0,   508, 112, 82), cx:56,  cy:549 },
+  { poly:rectPoly(278, 508, 112, 82), cx:334, cy:549 },
+  { poly:rectPoly(0,   110, 112, 82), cx:56,  cy:151 },
+  { poly:rectPoly(278, 110, 112, 82), cx:334, cy:151 },
+  { poly:rectPoly(128, 0,   134, 80), cx:195, cy:40 }
+];
+function scalePolyY(p, ys) {
+  var out = [];
+  for (var i = 0; i < p.length; i += 2) out.push(p[i], p[i + 1] * ys);
+  return out;
+}
+function makeBases(names, kinds, owners, coords) {
+  return coords.map(function (c, i) {
+    var kind = kinds[i];
+    return { id:i, name:names[i], short:names[i],
+      kind:kind, initOwner:owners[i], owner:owners[i],
+      poly:scalePolyY(c.poly, YS), cx:c.cx, cy:c.cy * YS,
+      food: kind === "castle" ? 26 : 16, men: kind === "castle" ? 3 : 1 };
+  });
+}
+
+/* 地形テンプレート（設計座標390x700。多角形マスク、後に書いたものが上書き）
+   道幅48px／橋は広路190px・狭路90px／森・池・岩は直径100px以上を大きく少なめに */
+function blob(cx, cy, rx, ry) {
+  var f = [1, 0.92, 1.05, 0.95, 1, 0.9, 1.04, 0.96], p = [];
+  for (var i = 0; i < 8; i++) {
+    var a = i * Math.PI / 4 + 0.39;
+    p.push(Math.round(cx + Math.cos(a) * rx * f[i]),
+           Math.round(cy + Math.sin(a) * ry * f[i]));
+  }
+  return p;
+}
+function riverBand(y0, y1) {
+  var p = [], x;
+  for (x = 0; x <= 390; x += 65) p.push(x, y0 + Math.round(Math.sin(x / 57) * 6));
+  for (x = 390; x >= 0; x -= 65) p.push(x, y1 + Math.round(Math.cos(x / 63) * 6));
+  return p;
+}
+/* 共通の街道（幅48）: 縦3本（x=56/195/334）・横3本（y=151/351/549） */
+function roads(opts) {
+  var o = opts || {}, t = [];
+  if (o.left !== false)  t.push(["road", rectPoly(32, 151, 48, 398)]);
+  if (o.right !== false) t.push(["road", rectPoly(310, 151, 48, 398)]);
+  if (o.center !== false) t.push(["road", rectPoly(171, 80, 48, 540)]);
+  if (o.top !== false)    t.push(["road", rectPoly(56, 127, 278, 48)]);
+  if (o.mid !== false)    t.push(["road", rectPoly(56, 327, 278, 48)]);
+  if (o.bottom !== false) t.push(["road", rectPoly(56, 525, 278, 48)]);
+  return t;
+}
+function terrainRoad() {
+  return { labels:[["街道",195,296],["池",56,351],["森 守+10",334,351]],
+  terrain: roads().concat([
+    ["water", blob(56, 351, 58, 54)],
+    ["forest", blob(334, 351, 58, 54)],
+    ["forest", blob(195, 151, 56, 40)],
+    ["forest", blob(195, 549, 52, 38)]
+  ])};
+}
+function terrainPlain() {
+  return { labels:[["森 守+10",56,351],["森 守+10",334,351],["平原",195,296]],
+  terrain: roads().concat([
+    ["forest", blob(56, 351, 58, 54)],
+    ["forest", blob(334, 351, 58, 54)],
+    ["forest", blob(195, 151, 56, 40)],
+    ["forest", blob(195, 549, 52, 38)]
+  ])};
+}
+function terrainForest() {
+  return { labels:[["森林 守+10",195,296]],
+  terrain: roads({ left:false, right:false }).concat([
+    ["forest", blob(92, 255, 74, 58)], ["forest", blob(298, 255, 74, 58)],
+    ["forest", blob(92, 448, 74, 58)], ["forest", blob(298, 448, 74, 58)]
+  ])};
+}
+function terrainMountain() {
+  /* 岩の帯（y232-300）に幅90の峠道が2つ。1隊ずつで封鎖できる */
+  return { labels:[["峠道：1隊で封鎖",56,266],["山地",195,266],["峠道：1隊で封鎖",334,266]],
+  terrain: roads({ center:false }).concat([
+    ["road", rectPoly(171, 80, 48, 152)],
+    ["road", rectPoly(171, 300, 48, 320)],
+    ["rock", rectPoly(0, 232, 11, 68)],
+    ["rock", rectPoly(101, 232, 188, 68)],
+    ["rock", rectPoly(379, 232, 11, 68)],
+    ["forest", blob(56, 448, 54, 46)],
+    ["forest", blob(334, 448, 54, 46)]
+  ])};
+}
+function terrainRiver() {
+  /* 川（y300-368）: 広い橋190px（2隊で封鎖）・浅瀬70px・狭い橋90px（1隊） */
+  return { labels:[["広路：2隊で封鎖",95,334],["浅瀬",230,334],["狭路：1隊で封鎖",334,334]],
+  terrain: roads({ mid:false }).concat([
+    ["water", riverBand(300, 368)],
+    ["bridge", rectPoly(0, 292, 190, 84)],
+    ["ford", rectPoly(195, 292, 70, 84)],
+    ["bridge", rectPoly(289, 292, 90, 84)],
+    ["forest", blob(56, 448, 52, 44)],
+    ["forest", blob(334, 448, 52, 44)]
+  ])};
+}
+function terrainWetland() {
+  return { labels:[["湿地：移動が遅い",195,296],["池",56,351],["池",334,351]],
+  terrain: roads({ left:false, right:false }).concat([
+    ["ford", blob(92, 255, 74, 56)], ["ford", blob(298, 255, 74, 56)],
+    ["ford", blob(92, 448, 74, 56)], ["ford", blob(298, 448, 74, 56)],
+    ["water", blob(56, 351, 52, 46)], ["water", blob(334, 351, 52, 46)]
+  ])};
+}
+function terrainFinal() {
+  /* 川（y205-273）: 広い橋190pxと狭い橋90px。中央の宿場は南岸 */
+  return { labels:[["広路：2隊で封鎖",95,239],["狭路：1隊で封鎖",334,239]],
+  terrain: roads({ center:false }).concat([
+    ["road", rectPoly(171, 80, 48, 125)],
+    ["road", rectPoly(171, 273, 48, 347)],
+    ["water", riverBand(205, 273)],
+    ["bridge", rectPoly(0, 197, 190, 84)],
+    ["bridge", rectPoly(289, 197, 90, 84)],
+    ["forest", blob(56, 448, 52, 44)],
+    ["forest", blob(334, 448, 52, 44)],
+    ["forest", blob(195, 549, 52, 38)]
+  ])};
+}
+function terrainCanyon() {
+  return { labels:[["峡谷の橋：1隊で封鎖",195,239]],
+  terrain: roads({ left:false, right:false }).concat([
+    ["water", riverBand(205, 273)],
+    ["bridge", rectPoly(150, 197, 90, 84)],
+    ["rock", blob(78, 351, 64, 52)],
+    ["rock", blob(312, 351, 64, 52)]
+  ])};
+}
+var TEMPLATES = { river:terrainRiver, road:terrainRoad, mountain:terrainMountain,
+                  plain:terrainPlain, final:terrainFinal, forest:terrainForest,
+                  wetland:terrainWetland, canyon:terrainCanyon };
+
+/* ---------- 戦略マップの拠点（第一章 裏切りの同盟：全8ノード） ---------- */
+/* 主ルート: 遠征軍野営地→川辺の村→石橋の関→円形要塞→（見張り塔／北の農地）→エストリア城。
+   南東の沼地は見張り塔からの寄り道。要素は段階解放（unlock）。 */
+var NODES = [
+  { id:0, name:"遠征軍野営地", icon:"街", x:82, y:438, route:"出発地点", template:null,
+    incomeFood:35, incomeMen:16,
+    trait:"同行していたエストリア軍に裏切られ、包囲されたマリティア遠征軍の野営地。退路は断たれた。包囲を突破し、北東のエストリア城を目指す。" },
+  { id:1, name:"川辺の村", icon:"街", x:142, y:316, route:"第1段階・基本", template:"road", tier:1, deployMax:7,
+    fieldBg:"assets/field-village.webp",
+    enemyCount:3, enemyFood:240, enemyMen:50, rewardFood:120, rewardMen:50, par:6,
+    incomeFood:25, incomeMen:9, objName:"川辺の村", capFood:320, capMen:150,
+    baseNames:["マリティア軍本陣","西の畑小屋","東の畑小屋","街道の宿場","エストリア前哨","エストリア倉庫","川辺の村"],
+    learn:["味方をドラッグして移動し、指を離すと移動確定",
+           "部隊を選ぶと敵に▲有利／▼不利が表示される（相性有利は攻撃+30%）",
+           "戦うと経験値が入り、レベルアップで指揮兵数上限が増え、Lv3とLv5でスキルを1つ覚える（編成の「スキル」）",
+           "村に入ると制圧でき、物資収入と増援の出撃地点になる"],
+    guide:["第1段階：基本操作",
+           "味方部隊をドラッグで動かし、射程内の敵をタップして攻撃（接していれば移動せず攻撃できます）。部隊を選ぶと敵に▲有利／▼不利が出ます。北の村に入れば制圧できます。"],
+    trait:"川と道の近くの村。まず移動・攻撃・拠点制圧と物資収入を覚える戦い。",
+    story:"アレン「同盟軍だったはずのエストリアが、なぜ……。まず川辺の村を押さえ、包囲の一点を破る」<br>" +
+           "リーナ「村の人たちも戸惑っています。傷つけずに制圧しましょう」" },
+  { id:2, name:"石橋の関", icon:"橋", x:80, y:254, route:"第2段階・封鎖", template:"river", tier:1, deployMax:7,
+    fieldBg:"assets/field-bridge.webp",
+    enemyCount:4, enemyFood:260, enemyMen:70, rewardFood:80, rewardMen:50, par:7,
+    incomeFood:15, incomeMen:7, objName:"石橋の砦", capFood:320, capMen:150, unlock:"intent",
+    baseNames:["マリティア軍本陣","川辺の村","東の集落","エストリア前哨","エストリア倉庫","石橋の砦"],
+    learn:["敵の赤い破線の円（ZOC）に入ると移動が止まる",
+           "橋の出口に部隊を置くと封鎖線になり、敵を足止めできる",
+           "敵をタップすると次の狙い（進路・攻撃対象）が矢印で見える"],
+    guide:["第2段階：ZOC封鎖と敵の狙い",
+           "敵をタップすると次の狙いが橙の矢印で表示されます。橋の出口に部隊を置いて、赤い破線の円（ZOC）で敵を止めましょう。ZOCと相性は部隊を選んだときだけ出ます。"],
+    trait:"川に架かる石橋が唯一の渡河路。狭い橋は1隊、広い橋は2隊で封鎖できる。",
+    story:"バルド「橋の向こうにエストリア軍だ。俺たちの退路を断った部隊だな」<br>" +
+           "アレン「橋を封鎖して渡り切る。エストリア城への道を開け」" },
+  { id:3, name:"円形要塞", icon:"砦", x:212, y:212, route:"第3段階・補充", template:"plain", tier:2, deployMax:7,
+    fieldBg:"assets/field-fortress.webp",
+    enemyCount:5, enemyFood:240, enemyMen:100, rewardFood:100, rewardMen:70, par:7,
+    incomeFood:20, incomeMen:12, objName:"円形要塞", capFood:320, capMen:150,
+    unlock:"reinforce", pressure:8,
+    baseNames:["マリティア軍本陣","西の集落","東の集落","街道の宿場","エストリア前哨","エストリア倉庫","円形要塞"],
+    learn:["補充コマンドで最寄り拠点から増援部隊が出撃し、合流で兵数が回復する",
+           "増援は弱く敵に狙われるので、合流まで守る",
+           "物資は毎ターン減る。収支と残りターンを見て、尽きる前に決着をつける"],
+    guide:["第3段階：補充と物資タイマー",
+           "傷ついた部隊を選んで「補充」。拠点から増援が出て合流すれば兵数が回復します。物資の残りターンにも注意。"],
+    trait:"包囲網の中央の円形要塞。補充コマンドが解放され、物資の減りも速い（維持費+8/T）。",
+    story:"セオ「要塞を落とせば東西どちらへも進めます。ですが、裏切りの理由はまだ何も……」<br>" +
+           "アレン「真意は城で聞く。今は包囲を破ることに集中だ」" },
+  { id:4, name:"東の見張り塔", icon:"塔", x:328, y:206, route:"寄り道・地形", template:"mountain", tier:2, deployMax:7, detour:true, recruit:"gusto",
+    fieldBg:"assets/field-watchtower.webp",
+    enemyCount:5, enemyFood:240, enemyMen:90, rewardFood:90, rewardMen:60, par:9,
+    incomeFood:15, incomeMen:9, objName:"見張り塔", capFood:340, capMen:150,
+    baseNames:["マリティア軍本陣","西の集落","峠の小屋","山小屋","エストリア前哨","エストリア倉庫","見張り塔"],
+    learn:["森は守+10、城は守+15。地形に乗ると打たれ強い",
+           "山地・川には入れず、峠道のような狭路は1隊で封鎖できる",
+           "相性：騎は弓・術に、槍は騎に、弓は巨人に、術は重装・槍・巨人に有利（▲表示）"],
+    guide:["寄り道：地形効果",
+           "森（守+10）や城（守+15）に乗ると防御が上がります。狭い峠道は1隊で封鎖できます。"],
+    trait:"岩山脈の見張り塔（赤い円錐屋根）。地形防御と狭路封鎖が活きる東回りの道。",
+    story:"リーナ「見張り塔からエストリア城が見えます。あそこに答えが……」<br>" +
+           "アレン「東の道を開こう。地形を味方につける」" },
+  { id:5, name:"北の農地", icon:"街", x:152, y:138, route:"寄り道・補給", template:"plain", tier:2, deployMax:7, detour:true, recruit:"gusto",
+    fieldBg:"assets/field-farm.webp",
+    enemyCount:4, enemyFood:240, enemyMen:90, rewardFood:180, rewardMen:40, par:6,
+    incomeFood:35, incomeMen:7, objName:"農地の村", capFood:340, capMen:150,
+    baseNames:["マリティア軍本陣","西の農家","東の農家","街道の宿場","エストリア前哨","エストリア倉庫","農地の村"],
+    learn:["街や農地を制圧すると物資収入が増え、物資タイマーが延びる",
+           "駐留・補給で物資と予備兵を回復できるが、戦略ターンを消費する",
+           "ルート選択：補給重視の北回りか、地形重視の東回りか"],
+    guide:["寄り道：補給とルート選択",
+           "農地を押さえると物資収入が大きく増えます。補給を厚くしてからエストリア城へ向かう北回りの道です。"],
+    trait:"北部の農地。制圧報酬と駐留収入（物資）が大きく、補給を厚くできる北回りの道。",
+    story:"バルド「農地を押さえれば物資に余裕ができる。長引く包囲戦に備えよう」<br>" +
+           "セオ「民の畑です。徴発しすぎれば支持を失います」" },
+  { id:6, name:"南東の沼地", icon:"沼", x:284, y:514, route:"寄り道・沼地", template:"wetland", tier:3, deployMax:7, detour:true, recruit:"gusto",
+    fieldBg:"assets/field-swamp.webp",
+    enemyCount:4, enemyFood:260, enemyMen:80, rewardFood:70, rewardMen:70, par:8,
+    incomeFood:8, incomeMen:6, objName:"沼地の砦", capFood:280, capMen:130,
+    baseNames:["マリティア軍本陣","西の集落","沼辺の小屋","渡し場の宿","エストリア前哨","エストリア倉庫","沼地の砦"],
+    learn:["浅瀬・湿地は移動コストが大きく、進みが遅くなる",
+           "持ち込み物資に上限がある戦場では短期決戦が必須",
+           "寄り道の報酬（予備兵）で最終戦に備える"],
+    guide:["寄り道：沼地",
+           "湿地は移動が遅く、持ち込める物資も少なめ。短期決戦で予備兵の報酬を稼ぎましょう。"],
+    trait:"南東の沼地。移動困難・補給困難（持ち込み物資上限280）だが、予備兵の報酬が大きい。",
+    story:"ルグナー「沼地は寄り道だ。だが予備兵を集めれば、城攻めが楽になる」<br>" +
+           "アレン「短期決戦で切り抜ける」" },
+  { id:7, name:"エストリア城", icon:"城", x:312, y:80, route:"最終段階・総合戦", template:"final", tier:3, deployMax:7,
+    fieldBg:"assets/field-castle.webp",
+    enemyCount:5, enemyFood:290, enemyMen:100, rewardFood:0, rewardMen:0, par:10,
+    guard:true, general:"both", incomeFood:40, incomeMen:20, objName:"エストリア城",
+    capFood:380, capMen:170, pressure:6, mod:{ allyAtk:1, allyDef:2 },
+    baseNames:["マリティア軍本陣","西の集落","東の集落","街道の宿場","エストリア前哨","エストリア倉庫","エストリア城"],
+    learn:["封鎖・敵の狙い・補充・物資管理・地形、すべてを使う総合戦",
+           "橋を渡り、守備隊を崩して城に入れば制圧でクリア"],
+    guide:["最終段階：総合戦",
+           "橋の封鎖、敵の狙い確認、補充、物資管理を総動員。エストリア城を制圧すればクリアです。"],
+    trait:"北東のエストリア城（赤橙の屋根・赤い旗）。川と橋の向こうでヴォルネイとジャルクが最後の防衛線を張る。制圧で第一章クリア。",
+    story:"アレン「エストリア城だ。ヴォルネイ、ジャルク——なぜ同盟を裏切った」<br>" +
+           "リーナ「答えは城の中に。制圧して、真意を確かめましょう」" }
+];
+var EDGES = [[0,1],[1,2],[2,3],[3,4],[3,5],[4,7],[5,7],[4,6]];
+/* 検証の基準ルート: 川辺の村(1) → 石橋の関(2) → 円形要塞(3) → エストリア城(7)。
+   各戦の初期物資（capFood/capMen・enemyFood/enemyMen）・目安ターン（par）・
+   敵Lv（tier）はこのルートで通しクリアできる値を崩さないこと。
+   なお接続上、円形要塞からエストリア城へは見張り塔(4)か北の農地(5)を経由する。 */
+var BASELINE_ROUTE = [1, 2, 3, 7];
+/* 戦術マップの拠点名・種類・所有をノードから補完 */
+NODES.forEach(function (n) {
+  if (!n.template) return;
+  var homeKind = (n.icon === "城" || n.icon === "砦" || n.icon === "関") ? "castle" : "town";
+  if (!n.baseNames) n.baseNames = ["マリティア軍本陣","西の集落","東の集落","街道の宿場","エストリア前哨","エストリア倉庫", n.objName || n.name];
+  if (n.template === "river") {
+    n.baseKinds = ["castle","town","town","town","town", homeKind];
+    n.baseOwners = [0,0,0,1,1,1];
+  } else {
+    n.baseKinds = ["castle","town","town","town","town","town", homeKind];
+    n.baseOwners = [0,0,0,2,1,1,1];
+  }
+});
+function nodeAdj(id) {
+  var out = [];
+  EDGES.forEach(function (e) {
+    if (e[0] === id) out.push(e[1]);
+    if (e[1] === id) out.push(e[0]);
+  });
+  return out;
+}
+/* 戦場背景絵は先読みしておき、出撃直後から絵で表示する */
+NODES.forEach(function (n) { if (n.fieldBg) fieldBgImg(n.fieldBg); });
+
+var TERRAIN_DEF = { plain:0, road:0, bridge:0, ford:0, forest:10, town:5, castle:15, water:0, rock:0 };
+var TERRAIN_NAME = { plain:"平地", road:"街道", bridge:"橋", ford:"浅瀬", forest:"森",
+                     town:"街", castle:"城", water:"川", rock:"山地" };
+var TERRAIN_COST = { forest:1.8, ford:1.7, road:0.72 };
+
+function inPoly(x, y, p) {
+  var r = false;
+  for (var i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    if ((p[i+1] > y) !== (p[j+1] > y) &&
+        x < (p[j] - p[i]) * (y - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) r = !r;
+  }
+  return r;
+}
+function terrainAt(x, y) {
+  var t = "plain";
+  for (var i = 0; i < TERRAIN.length; i++)
+    if (inPoly(x, y, TERRAIN[i][1])) t = TERRAIN[i][0];
+  return t;
+}
+function baseAt(x, y) {
+  for (var i = 0; i < BASES.length; i++)
+    if (inPoly(x, y, BASES[i].poly)) return BASES[i];
+  return null;
+}
+
+/* グリッド構築：地形と「進入可否（川・山地から一定距離）」 */
+var grid = [], clear = [], cellBase = [], clearRad = [];
+function buildGrid() {
+  grid = []; clear = []; cellBase = []; clearRad = [];
+  for (var j = 0; j < GH; j++) for (var i = 0; i < GW; i++) {
+    var x = i * S + S / 2, y = j * S + S / 2;
+    grid.push(terrainAt(x, y));
+    var b = baseAt(x, y);
+    cellBase.push(b ? b.id : -1);
+  }
+  function at(x, y) {
+    var i = Math.max(0, Math.min(GW - 1, Math.floor(x / S)));
+    var j = Math.max(0, Math.min(GH - 1, Math.floor(y / S)));
+    return grid[j * GW + i];
+  }
+  function solid(t) { return t === "water" || t === "rock"; }
+  for (var k = 0; k < GW * GH; k++) {
+    var x = (k % GW) * S + S / 2, y = Math.floor(k / GW) * S + S / 2, r = 20;
+    var ok = x >= 24 && x <= W - 24 && y >= 24 && y <= H - 24 && !solid(grid[k]);
+    for (var a = 0; ok && a < 8; a++)
+      ok = !solid(at(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4)));
+    clear.push(ok);
+  }
+  /* 各セルから川・山地までの距離。大きい部隊（高レベル）は
+     狭い橋・峠道の中央しか通れなくなる */
+  var offs = [];
+  for (var oj = -10; oj <= 10; oj++) for (var oi = -10; oi <= 10; oi++)
+    offs.push([Math.hypot(oi, oj) * S, oi, oj]);
+  offs.sort(function (a, b) { return a[0] - b[0]; });
+  for (var k2 = 0; k2 < GW * GH; k2++) {
+    var ci = k2 % GW, cj = Math.floor(k2 / GW), rad = 50;
+    for (var n = 0; n < offs.length; n++) {
+      var x2 = ci + offs[n][1], y2 = cj + offs[n][2];
+      if (x2 < 0 || y2 < 0 || x2 >= GW || y2 >= GH) continue;
+      if (solid(grid[y2 * GW + x2])) { rad = offs[n][0]; break; }
+    }
+    clearRad.push(rad);
+  }
+}
+function cellPos(k) { return { x: (k % GW) * S + S / 2, y: Math.floor(k / GW) * S + S / 2 }; }
+function cellOf(x, y) {
+  var i = Math.max(0, Math.min(GW - 1, Math.floor(x / S)));
+  var j = Math.max(0, Math.min(GH - 1, Math.floor(y / S)));
+  return j * GW + i;
+}
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+/* ---------- 経路探索（Dijkstra。地形コスト、ZOC内は進入で停止） ---------- */
+function field(starts, maxCost, unit, useZoc) {
+  var d = new Float64Array(GW * GH).fill(1e9);
+  var q = [];
+  function push(k, v) {
+    q.push([v, k]); var i = q.length - 1;
+    while (i > 0) { var p = (i - 1) >> 1; if (q[p][0] <= q[i][0]) break;
+      var t = q[p]; q[p] = q[i]; q[i] = t; i = p; }
+  }
+  function pop() {
+    var top = q[0], last = q.pop();
+    if (q.length) {
+      q[0] = last; var i = 0;
+      for (;;) {
+        var m = i * 2 + 1; if (m >= q.length) break;
+        if (m + 1 < q.length && q[m + 1][0] < q[m][0]) m++;
+        if (q[i][0] <= q[m][0]) break;
+        var t = q[i]; q[i] = q[m]; q[m] = t; i = m;
+      }
+    }
+    return top;
+  }
+  var startSet = {};
+  starts.forEach(function (k) { d[k] = 0; startSet[k] = true; push(k, 0); });
+  /* スキル「敵陣突破」（コスト4・装備枠使用）装備中は敵のZOC足止めと
+     敵部隊の衝突を受けずに通過できる。味方の衝突は別途受ける。 */
+  var pierce = !!(useZoc && unit && unitSkill(unit, "breakthrough"));
+  var foes = useZoc ? units.filter(function (e) {
+    return e.team !== unit.team && e.hp > 0 &&
+      (!pierce || hasLastStand(e));   /* 絶対死守は敵陣突破を無効化 */
+  }) : [];
+  /* ZOC（半径=ユニット半径+22）に入ると移動停止。ZOC内側は通り抜け不可で、
+     狭路90pxは1隊、広路190pxは2隊で封鎖できる */
+  var zocGrid = null, blockGrid = null, allyBlock = null;
+  if (useZoc) {
+    /* 味方部隊も移動を塞ぐ（中心近くは通れない）。スキル
+       「すり抜け」装備中だけ味方を通過できる。敵は常時すり抜け不可
+       （ZOC＋下のblockGrid）。増援隊は合流のため塞がず・塞がれない。
+       半径は半径の平均+10: 前列の間隔96pxなら円の隙間（直径64で32px）を
+       すり抜けて傷ついた部隊と入れ替えられるが、狭路90の中央に立つ
+       味方は通れない（「すり抜け」の価値は残る）。止まれる場所は
+       freeSpot（半径の和+4）が別に保証するので重なって止まることはない。
+       救済: 開始時点で既に味方と重なっている（円が交わる）場合は、
+       この移動では味方同士の重なりは移動を妨げない（味方の封鎖を
+       全て外す）。重なったまま止まることは endDrag の freeSpot が防ぎ、
+       完全には離れられない場合も endDrag が最も離れた到達セルへ置く。
+       重なっていない通常時は従来どおり味方が移動を塞ぐ。 */
+    var overlappedAlly = !!(unit && !unit.reinf && units.some(function (o) {
+      return o !== unit && o.team === unit.team && !o.reinf && o.hp > 0 &&
+        dist(unit, o) < o.r + unit.r;
+    }));
+    if (unit && !unit.reinf && !unitSkill(unit, "ghost") && !overlappedAlly) {
+      allyBlock = new Uint8Array(GW * GH);
+      units.forEach(function (o) {
+        if (o === unit || o.team !== unit.team || o.reinf || o.hp <= 0) return;
+        var r = (o.r + unit.r) / 2 + 10;
+        var i0 = Math.max(0, Math.floor((o.x - r) / S)),
+            i1 = Math.min(GW - 1, Math.floor((o.x + r) / S));
+        var j0 = Math.max(0, Math.floor((o.y - r) / S)),
+            j1 = Math.min(GH - 1, Math.floor((o.y + r) / S));
+        for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+          var k = j * GW + i;
+          if (dist(cellPos(k), o) < r) allyBlock[k] = 1;
+        }
+      });
+    }
+    zocGrid = new Uint8Array(GW * GH); blockGrid = new Uint8Array(GW * GH);
+    foes.forEach(function (e) {
+      var r = zocR(e);
+      var i0 = Math.max(0, Math.floor((e.x - r) / S)), i1 = Math.min(GW - 1, Math.floor((e.x + r) / S));
+      var j0 = Math.max(0, Math.floor((e.y - r) / S)), j1 = Math.min(GH - 1, Math.floor((e.y + r) / S));
+      for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+        var k = j * GW + i, d = dist(cellPos(k), e);
+        if (d <= r) zocGrid[k] = 1;
+        if (d < r - 1) blockGrid[k] = 1;
+      }
+    });
+  }
+  var DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  while (q.length) {
+    var cur = pop(), v = cur[0], k = cur[1];
+    if (v > d[k]) continue;
+    if (useZoc && !startSet[k] && zocGrid[k]) continue; // ZOCに入ったら停止
+    var i = k % GW, j = Math.floor(k / GW);
+    for (var n = 0; n < 8; n++) {
+      var x = i + DIRS[n][0], y = j + DIRS[n][1];
+      if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+      var nk = y * GW + x;
+      if (!clear[nk]) continue;
+      if (unit && !startSet[nk] && clearRad[nk] < Math.min(unit.r - 6, 34)) continue;
+      if (useZoc && !startSet[nk] && blockGrid[nk]) continue;
+      if (allyBlock && !startSet[nk] && allyBlock[nk]) continue;
+      var nv = v + S * Math.hypot(DIRS[n][0], DIRS[n][1]) * terrainCostFor(unit, grid[nk]);
+      if (nv < d[nk] && nv <= maxCost) { d[nk] = nv; push(nk, nv); }
+    }
+  }
+  return d;
+}
+function distFieldTo(goals) { return field(goals, 1e8, null, false); }
+/* 各拠点までの距離場（AIの進路用。シナリオ読込時に再構築） */
+var TO_BASE = [];
+
+function freeSpot(p, self) {
+  return units.every(function (o) {
+    return o === self || o.hp <= 0 || dist(p, o) >= (o.r + (self ? self.r : 20) + 4);
+  });
+}
+
+/* ---------- 部隊データ ---------- */
+/* 兵数 / 攻撃 / 防御 / 移動 / 射程（兵数は従来の1/10表示）
+   大きさは兵種・コストでは決まらない。レベル（指揮兵数）で決まる */
+var TYPE = {
+  "騎": { hp:150, atk:55, def:17, mv:130, rg:78,  label:"騎馬隊" },
+  "歩": { hp:170, atk:48, def:23, mv:92,  rg:78,  label:"歩兵隊" },
+  "槍": { hp:160, atk:47, def:26, mv:88,  rg:78,  label:"槍兵隊" },
+  "弓": { hp:115, atk:51, def:10, mv:92,  rg:150, label:"弓兵隊" },
+  "重": { hp:195, atk:45, def:34, mv:76,  rg:82,  label:"重装隊" },
+  "術": { hp:108, atk:64, def:8,  mv:84,  rg:132, label:"魔導隊" },
+  "巨": { hp:215, atk:62, def:26, mv:80,  rg:86,  label:"巨人隊" },
+  "増": { hp:60,  atk:27, def:5,  mv:REINF_MV, rg:70, label:"増援隊" }
+};
+/* レベル・指揮能力: Lvが上がると扱える兵数上限+30。円はLvごとに
+   半径+1だけ大きくなり上限34（直径56→最大68。フォートレス+2で72）。
+   7隊並んでも傷ついた部隊を下げ・入れ替える余地を残すため、Lv差は
+   円の大きさではなく顔リングの太さ・Lvバッジ・兵力で分かるようにする。
+   大きいほどZOC・封鎖に少し強いが、場所を取り狭路を通りにくい */
+var LV_STEP = 30;
+function radiusForLv(lv) { return Math.min(34, 28 + (lv - 1)); }
+function expNeed(lv) { return 100; }   /* 約5戦でLv6 */
+/* 相性: 有利な相手には攻撃+30%（術は防御半分無視で重・槍・巨に有利）。
+   逆の組み合わせは不利。歩兵は全て互角 */
+var MATCH_STRONG = { "騎":["弓","術"], "槍":["騎"], "弓":["巨"], "術":["重","槍","巨"] };
+function matchOf(a, b) {
+  if (!a || !b || a.reinf || b.reinf) return 0;
+  if ((MATCH_STRONG[a.kind] || []).indexOf(b.kind) >= 0) return 1;
+  if ((MATCH_STRONG[b.kind] || []).indexOf(a.kind) >= 0) return -1;
+  return 0;
+}
+/* 射程判定はここ1か所（自軍タップ・反撃・敵AI・意図表示・ハイライト共通）。
+   中心間距離<=rgだけだと、接触距離（半径の和+4。Lv5同士で68）に
+   対して近接兵種のrg78〜86では余裕が小さく、
+   敵と接しているのに攻撃できない。接敵保証として、円同士が接する
+   〜隙間20pxまでは兵種・Lvを問わず必ず届く。弓・術はrgが大きいので
+   従来どおりrgが効く。移動しなくても射程内なら攻撃できる。 */
+var CONTACT_GAP = 20;
+function attackReach(a, b) { return Math.max(a.rg, a.r + b.r + CONTACT_GAP); }
+function inAttackRange(a, b) { return dist(a, b) <= attackReach(a, b); }
+function inAttackRangeFrom(a, p, b) { return dist(p, b) <= attackReach(a, b); }
+/* ---------- スキル（スキルポイント制＋装備枠） ----------
+   レベルアップで指揮値（兵数上限+30）の他にスキルポイント+3。
+   編成画面から好きに取得でき、効果が高いものほどコストが重い。
+   ただし装備できるのは1つだけ（クラスチェンジで2つ）。効果は装備中のみ有効で、
+   編成画面で付け替えできる。振り直しは編成中いつでも可能。
+   効果は攻撃・防御・移動・サイズ・射程・増援・地形判定すべてに反映する。 */
+var SP_PER_LV = 1;
+var LV_MAX = 20;
+var LEARN_LVS = [3, 5, 10];   /* このレベルでスキルを1つ覚える（10はクラスチェンジ後の専用技用） */
+var SKILL_CATS = ["基本強化", "機動・射程・サイズ", "補給", "地の利", "特殊", "クラス専用"];
+/* クラスチェンジ: Lv3で兵種ごとに2分岐。装備枠1→2になり、
+   クラス特有の技（常時効果）を獲得し、専用スキルが取得可能になる。
+   fxは常時効果／専用スキル（段階ごと）の共通効果定義 */
+var CLASS_CHANGE_LV = 10;
+var CLASSES = {
+  "騎": [
+    { id:"paladin", name:"パラディン", icon:"聖",
+      desc:"常時効果「守護」：防御+4、軍の物資消費−2",
+      fx:{ def:4, upkeep:2 },
+      excl:{ id:"cc_paladin", name:"聖盾の加護", short:"聖盾",
+        desc:"防御+3／段階、城・街でさらに防御+4／段階",
+        fx:{ def:3, terrainDef:{ castle:4, town:4 } } } },
+    { id:"lancer", name:"ランサー", icon:"突",
+      desc:"常時効果「突撃」：移動力+6、大きく動いたターンは攻撃+6",
+      fx:{ mv:6, charge:6 },
+      excl:{ id:"cc_lancer", name:"突撃槍", short:"突槍",
+        desc:"攻撃+2／段階、突撃ボーナス+4／段階",
+        fx:{ atk:2, charge:4 } } }
+  ],
+  "歩": [
+    { id:"hero", name:"ヒーロー", icon:"勇",
+      desc:"常時効果「勇猛」：攻撃+4、経験値+25%",
+      fx:{ atk:4, expPct:0.25 },
+      excl:{ id:"cc_hero", name:"英雄の一撃", short:"英雄",
+        desc:"攻撃+3／段階、相性有利ボーナス+10%／段階",
+        fx:{ atk:3, match:0.1 } } },
+    { id:"guard", name:"ガード", icon:"盾",
+      desc:"常時効果「鉄壁」：防御+5、封鎖（ZOC）+6",
+      fx:{ def:5, zoc:6 },
+      excl:{ id:"cc_guard", name:"不動の構え", short:"不動",
+        desc:"防御+3／段階、封鎖（ZOC）+4／段階",
+        fx:{ def:3, zoc:4 } } }
+  ],
+  "弓": [
+    { id:"sniper", name:"スナイパー", icon:"狙",
+      desc:"常時効果「狙撃」：射程+15、攻撃+2",
+      fx:{ rg:15, atk:2 },
+      excl:{ id:"cc_sniper", name:"必中の矢", short:"必中",
+        desc:"攻撃+3／段階、巨人・魔導への攻撃さらに+4／段階",
+        fx:{ atk:3, vsAtk:{ "巨":4, "術":4 } } } },
+    { id:"ranger", name:"レンジャー", icon:"森",
+      desc:"常時効果「森歩き」：移動力+8、森の移動が速い",
+      fx:{ mv:8, cost:{ forest:-0.5 } },
+      excl:{ id:"cc_ranger", name:"森の射手", short:"森射",
+        desc:"森で攻撃+5・防御+4／段階",
+        fx:{ terrainAtk:{ forest:5 }, terrainDef:{ forest:4 } } } }
+  ],
+  "重": [
+    { id:"general", name:"ジェネラル", icon:"将",
+      desc:"常時効果「大将軍」：指揮兵数上限+30、軍の物資消費−3",
+      fx:{ max:30, upkeep:3 },
+      excl:{ id:"cc_general", name:"大将軍の指揮", short:"指揮",
+        desc:"指揮兵数上限+20・攻撃+2・防御+2／段階",
+        fx:{ max:20, atk:2, def:2 } },
+      excl2:{ id:"cc_laststand_general", name:"絶対死守", short:"絶守",
+        max:1, costs:[3],
+        desc:"この部隊の封鎖（ZOC）はスキル「敵陣突破」でもすり抜けられない" } },
+    { id:"fortress", name:"フォートレス", icon:"城",
+      desc:"常時効果「要塞」：防御+6、部隊が少し大きく封鎖に強い",
+      fx:{ def:6, r:2 },
+      excl:{ id:"cc_fortress", name:"不落の城壁", short:"不落",
+        desc:"防御+2／段階、城で防御+6・街で防御+4／段階",
+        fx:{ def:2, terrainDef:{ castle:6, town:4 } } },
+      excl2:{ id:"cc_laststand_fortress", name:"絶対死守", short:"絶守",
+        max:1, costs:[3],
+        desc:"この部隊の封鎖（ZOC）はスキル「敵陣突破」でもすり抜けられない" } }
+  ],
+  "術": [
+    { id:"sage", name:"セージ", icon:"賢",
+      desc:"常時効果「賢者」：射程+10、経験値+25%",
+      fx:{ rg:10, expPct:0.25 },
+      excl:{ id:"cc_sage", name:"大魔導", short:"大魔",
+        desc:"攻撃+5・射程+5／段階",
+        fx:{ atk:5, rg:5 } } },
+    { id:"warlock", name:"ウォーロック", icon:"呪",
+      desc:"常時効果「吸収」：攻撃+5、与えたダメージの15%を自部隊が回復",
+      fx:{ atk:5, lifesteal:0.15 },
+      excl:{ id:"cc_warlock", name:"生命吸収", short:"吸収",
+        desc:"攻撃+2／段階、吸収率+15%／段階",
+        fx:{ atk:2, lifesteal:0.15 } } }
+  ],
+  "槍": [
+    { id:"dragoon", name:"ドラグーン", icon:"竜",
+      desc:"常時効果「竜騎」：移動力+12、騎馬への攻撃+6",
+      fx:{ mv:12, vsAtk:{ "騎":6 } },
+      excl:{ id:"cc_dragoon", name:"竜槍", short:"竜槍",
+        desc:"騎馬への攻撃+6／段階、相性有利ボーナス+10%／段階",
+        fx:{ vsAtk:{ "騎":6 }, match:0.1 } } },
+    { id:"pike", name:"パイク", icon:"壁",
+      desc:"常時効果「槍壁」：防御+4、封鎖（ZOC）+6、騎馬からの防御+6",
+      fx:{ def:4, zoc:6, vsDef:{ "騎":6 } },
+      excl:{ id:"cc_pike", name:"方陣", short:"方陣",
+        desc:"防御+3／段階、橋の上で防御+5／段階",
+        fx:{ def:3, terrainDef:{ bridge:5 } } } }
+  ],
+  "巨": [
+    { id:"titan", name:"タイタン", icon:"山",
+      desc:"常時効果「巨躯」：防御+4、封鎖（ZOC）+6",
+      fx:{ def:4, zoc:6 },
+      excl:{ id:"cc_titan", name:"大地砕き", short:"大地",
+        desc:"攻撃+3／段階、封鎖（ZOC）+4／段階",
+        fx:{ atk:3, zoc:4 } } },
+    { id:"behemoth", name:"ベヒーモス", icon:"獣",
+      desc:"常時効果「猛進」：移動力+8、大きく動いたターンは攻撃+6",
+      fx:{ mv:8, charge:6 },
+      excl:{ id:"cc_behemoth", name:"突進", short:"突進",
+        desc:"攻撃+2／段階、突撃ボーナス+4／段階",
+        fx:{ atk:2, charge:4 } } }
+  ]
+};
+var CLASS_BY_ID = {};
+Object.keys(CLASSES).forEach(function (kind) {
+  CLASSES[kind].forEach(function (cl) { cl.kind = kind; CLASS_BY_ID[cl.id] = cl; });
+});
+function classOf(u) { return u && u.classId ? CLASS_BY_ID[u.classId] : null; }
+/* クラス常時効果＋装備中専用スキルの効果を合算 */
+function fxFor(classId, skills) {
+  var out = {};
+  function add(fx, mult) {
+    if (!fx) return;
+    Object.keys(fx).forEach(function (k) {
+      var v = fx[k];
+      if (typeof v === "object") {
+        out[k] = out[k] || {};
+        Object.keys(v).forEach(function (kk) {
+          out[k][kk] = (out[k][kk] || 0) + v[kk] * mult;
+        });
+      } else {
+        out[k] = (out[k] || 0) + v * mult;
+      }
+    });
+  }
+  var cl = classId ? CLASS_BY_ID[classId] : null;
+  if (cl) add(cl.fx, 1);
+  if (skills) SKILLS.forEach(function (sk) {
+    if (sk.fx) add(sk.fx, skillRankOf(skills, sk.id));
+  });
+  return out;
+}
+function unitFx(u) { return u ? (u._fx || fxFor(u.classId, u.skills)) : {}; }
+var SKILLS = [
+  { id:"atk", icon:"攻", name:"攻撃強化", short:"攻", cat:"基本強化", max:3,
+    costs:[1,2,3], desc:"攻撃+4／段階" },
+  { id:"def", icon:"守", name:"防御強化", short:"守", cat:"基本強化", max:3,
+    costs:[1,2,3], desc:"防御+3／段階" },
+  { id:"command", icon:"指", name:"指揮拡張", short:"指", cat:"基本強化", max:2,
+    costs:[2,3], desc:"指揮兵数上限+20／段階（部隊は大きくならない）" },
+  { id:"move", icon:"速", name:"機動強化", short:"速", cat:"機動・射程・サイズ", max:3,
+    costs:[1,2,3], desc:"移動力+10／段階" },
+  { id:"range", icon:"射", name:"射程延伸", short:"射", cat:"機動・射程・サイズ", max:3,
+    costs:[2,3,4], desc:"攻撃の届く範囲+10／段階" },
+  { id:"compact", icon:"小", name:"小回り", short:"小", cat:"機動・射程・サイズ", max:3,
+    costs:[2,2,3],
+    desc:"部隊の大きさ−1段階／段階。狭い橋・峠道を通りやすく場所を取らないが、封鎖（ZOC）は狭くなる" },
+  { id:"ghost", icon:"抜", name:"すり抜け", short:"抜",
+    cat:"機動・射程・サイズ", max:1, costs:[2],
+    desc:"味方部隊をすり抜けて移動できる（敵はすり抜けられない。味方と重なって止まることはできない）" },
+  { id:"breakthrough", icon:"破", name:"敵陣突破", short:"破",
+    cat:"機動・射程・サイズ", max:1, costs:[4],
+    desc:"敵部隊とその封鎖（ZOC）をすり抜けて移動できる（味方はすり抜けられない。敵と重なって止まることはできない）" },
+  { id:"supply", icon:"補", name:"補給連携", short:"補", cat:"補給", max:3,
+    costs:[1,2,2], desc:"補給部隊（増援）の移動速度+24／段階、合流できる距離も広がる" },
+  { id:"frugal", icon:"節", name:"節約", short:"節", cat:"補給", max:2,
+    costs:[1,2], desc:"出撃中、軍の物資消費（維持費）−3／段階" },
+  { id:"forest", icon:"森", name:"森の地の利", short:"森", cat:"地の利", max:2,
+    costs:[1,2], desc:"森で防御+6／段階、森の移動が速くなる" },
+  { id:"bridge", icon:"橋", name:"橋・狭路の地の利", short:"橋", cat:"地の利", max:2,
+    costs:[1,2], desc:"橋の上で攻撃+4・防御+6／段階、封鎖（ZOC）が広がり橋の移動も速い" },
+  { id:"plain", icon:"原", name:"平原の地の利", short:"原", cat:"地の利", max:2,
+    costs:[1,2], desc:"平原・街道で攻撃+3／段階、平原・街道の移動が速くなる" },
+  { id:"waterside", icon:"沼", name:"湿地・浅瀬の地の利", short:"沼", cat:"地の利", max:2,
+    costs:[1,2], desc:"浅瀬・湿地で防御+6／段階、浅瀬・湿地の移動が速くなる" },
+  { id:"match", icon:"相", name:"相性強化", short:"相", cat:"特殊", max:2,
+    costs:[2,3], desc:"相性有利（▲）の攻撃ボーナスが+30%→+45%→+60%になる" },
+  { id:"exp", icon:"経", name:"経験値アップ", short:"経", cat:"特殊", max:2,
+    costs:[1,2], desc:"得る経験値+25%／段階（早くレベルアップする）" }
+];
+/* クラス専用スキル（クラスチェンジ後に取得可能。装備中のみ有効）。
+   重装の両クラスは2つ目に「絶対死守」（敵陣突破を無効化）を持つ。 */
+Object.keys(CLASSES).forEach(function (kind) {
+  CLASSES[kind].forEach(function (cl) {
+    [cl.excl, cl.excl2].forEach(function (ex) {
+      if (!ex) return;
+      SKILLS.push({
+        id: ex.id, icon: cl.icon, name: ex.name, short: ex.short,
+        cat: "クラス専用", max: ex.max || 2, costs: ex.costs || [2, 3],
+        desc: ex.desc, classId: cl.id, fx: ex.fx
+      });
+    });
+  });
+});
+var SKILL_BY_ID = {};
+SKILLS.forEach(function (sk) { SKILL_BY_ID[sk.id] = sk; });
+function skillRankOf(skills, id) {
+  if (!skills) return 0;
+  var sk = SKILL_BY_ID[id];
+  return Math.max(0, Math.min(sk ? sk.max : 0, skills[id] || 0));
+}
+function unitSkill(u, id) { return u ? skillRankOf(u.skills, id) : 0; }
+/* 絶対死守（重装クラス専用・装備中のみ）: この部隊のZOC/封鎖は
+   スキル「敵陣突破」でもすり抜けられない */
+function hasLastStand(u) {
+  return !!(u && (unitSkill(u, "cc_laststand_general") ||
+                  unitSkill(u, "cc_laststand_fortress")));
+}
+function skillSpent(skills) {
+  var sum = 0;
+  SKILLS.forEach(function (sk) {
+    if (skillRankOf(skills, sk.id) > 0) sum += 1;
+  });
+  return sum;
+}
+function spTotalForLv(lv) { return LEARN_LVS.filter(function (x) { return lv >= x; }).length; }
+function spRemainingFor(lv, skills) {
+  return Math.max(0, spTotalForLv(lv) - skillSpent(skills));
+}
+function rosterSkills(i) {
+  if (!campaign.rosterSkills) campaign.rosterSkills = [];
+  if (!campaign.rosterSkills[i]) campaign.rosterSkills[i] = {};
+  return campaign.rosterSkills[i];
+}
+/* 装備枠: 通常1つ、クラスチェンジで2つ。効果は装備中のみ有効 */
+function rosterClass(i) {
+  return campaign.rosterClass && campaign.rosterClass[i] ?
+    CLASS_BY_ID[campaign.rosterClass[i]] : null;
+}
+function equipSlots(i) { return rosterClass(i) ? 2 : 1; }
+function rosterEquipped(i) {
+  if (!campaign.rosterEquipped) campaign.rosterEquipped = [];
+  if (!Array.isArray(campaign.rosterEquipped[i])) campaign.rosterEquipped[i] = [];
+  return campaign.rosterEquipped[i];
+}
+/* 装備中スキルだけを {id:段階} で返す（戦闘・表示の実効値） */
+function equippedSkills(i) {
+  var acquired = rosterSkills(i), out = {};
+  rosterEquipped(i).slice(0, equipSlots(i)).forEach(function (id) {
+    var r = skillRankOf(acquired, id);
+    if (r > 0) out[id] = r;
+  });
+  return out;
+}
+/* デバッグで付与した習得枠（通常プレイでは常に0。セーブにも書かない） */
+function spBonusOf(i) {
+  return campaign && campaign.spBonus ?
+    Math.max(0, Math.min(9, campaign.spBonus[i] || 0)) : 0;
+}
+function rosterSpRemaining(i) {
+  return Math.max(0, spTotalForLv(campaign.rosterLv[i]) + spBonusOf(i) -
+    skillSpent(rosterSkills(i)));
+}
+function totalSpRemaining() {
+  return availableRosterIndices().reduce(function (a, i) {
+    return a + rosterSpRemaining(i);
+  }, 0);
+}
+/* ---------- LEGITIMACY（正統性）ゲージ 0〜100、初期45 ----------
+   上昇: 街・城の開放（制圧）／拠点の開放（勝利）／最短制圧ボーナス
+   下降: 駐留・補給／兵力配分の徴発／補充要請／敵全滅／敗北・撤退
+   クリア時の高さでエンディングと評価ランクが変わる */
+var LEGIT_INIT = 45;
+var battleLegitDelta = 0, battleCapturedBases = {};
+function legitStats() {
+  if (!campaign.legitStats) campaign.legitStats = {};
+  var st = campaign.legitStats;
+  ["liberations","baseCaptures","fastClears","rests","levyMen","levyPenalty",
+   "reinforcements","annihilations","defeats","gained","lost"].forEach(function (k) {
+    if (typeof st[k] !== "number") st[k] = 0;
+  });
+  return st;
+}
+function changeLegitimacy(delta, reason) {
+  if (!campaign || !delta) return 0;
+  var before = campaign.legitimacy;
+  campaign.legitimacy = Math.max(0, Math.min(100, before + delta));
+  var actual = campaign.legitimacy - before;
+  var st = legitStats();
+  if (actual > 0) st.gained += actual; else st.lost += -actual;
+  if (screenMode === "tactical") battleLegitDelta += actual;
+  updateLegitUI();
+  pulseLegitimacy(actual);
+  return actual;
+}
+function legitNote(actual, reason) {
+  if (!actual) return "";
+  return "LEGITIMACY" + (actual > 0 ? "+" : "") + actual +
+    "（" + reason + "・現在" + campaign.legitimacy + "）";
+}
+function updateLegitUI() {
+  if (!campaign) return;
+  var v = document.getElementById("legitVal");
+  var f = document.getElementById("legitFill");
+  if (v) v.textContent = campaign.legitimacy;
+  if (f) f.style.width = campaign.legitimacy + "%";
+}
+/* LEGITIMACY変動の強調。ゲージが見えない場面（戦闘中・窓表示中）では
+   増減を溜めて、戦略マップが見えるようになってからまとめて出す */
+var legitPulsePending = 0, legitPulseTimer = null, legitPulseClearTimer = null;
+function legitBarCovered() {
+  if (screenMode !== "strategy") return true;
+  var ids = ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay",
+             "endOverlay", "campaignEnd", "recruitOverlay", "levelUpOverlay",
+             "formationOverlay", "skillOverlay", "classOverlay", "debugPanel"];
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (el && !el.hidden) return true;
+  }
+  return false;
+}
+function pulseLegitimacy(actual) {
+  if (!actual) return;
+  legitPulsePending += actual;
+  if (legitPulseTimer) return;
+  var tick = function () {
+    legitPulseTimer = null;
+    if (!legitPulsePending) return;
+    if (legitBarCovered()) {
+      legitPulseTimer = setTimeout(tick, 320);
+      return;
+    }
+    var delta = legitPulsePending;
+    legitPulsePending = 0;
+    var bar = document.getElementById("legitBar");
+    var val = document.getElementById("legitVal");
+    var dEl = document.getElementById("legitDelta");
+    if (!bar || !val || !dEl) return;
+    var up = delta > 0;
+    dEl.textContent = (up ? "+" : "") + delta;
+    dEl.className = up ? "up" : "down";
+    val.classList.remove("pop-up", "pop-down");
+    bar.classList.remove("glow-up", "glow-down");
+    void val.offsetWidth;   /* アニメーションを最初から再生する */
+    val.classList.add(up ? "pop-up" : "pop-down");
+    bar.classList.add(up ? "glow-up" : "glow-down");
+    if (legitPulseClearTimer) clearTimeout(legitPulseClearTimer);
+    legitPulseClearTimer = setTimeout(function () {
+      dEl.textContent = ""; dEl.className = "";
+      val.classList.remove("pop-up", "pop-down");
+      bar.classList.remove("glow-up", "glow-down");
+    }, 2400);
+  };
+  legitPulseTimer = setTimeout(tick, 30);
+}
+function legitimacyEnding() {
+  var v = campaign.legitimacy;
+  var rank = v >= 85 ? "S" : v >= 70 ? "A" : v >= 55 ? "B" : v >= 40 ? "C" : "D";
+  var kind = v >= 70 ? "high" : v >= 40 ? "mid" : "low";
+  var title = kind === "high" ? "解放者エンド" :
+              kind === "mid" ? "通常エンド" : "征服者エンド";
+  var text = kind === "high" ?
+    "エストリアの民に支持された解放者として迎えられた。だが裏切りの真意は、まだ城の奥に隠されている。" :
+    kind === "mid" ?
+    "エストリア城は制圧したが、民衆の支持は半ば。裏切りの真意も、まだ分からない。" :
+    "力で城を押さえた征服者として恐れられ、反乱の火種が残った。裏切りの真意は闇の中だ。";
+  return { value: v, rank: rank, kind: kind, title: title, text: text };
+}
+function skillSummary(skills, full) {
+  var parts = [];
+  SKILLS.forEach(function (sk) {
+    var r = skillRankOf(skills, sk.id);
+    if (r > 0) parts.push((full ? sk.name : sk.short) + r);
+  });
+  return parts.join(full ? "・" : " ");
+}
+function radiusForUnit(lv, skills) {
+  /* 小回り: 大きさを段階で下げて小回りを効かす（-3/段階、最小半径24） */
+  return Math.max(24, radiusForLv(lv) - 3 * skillRankOf(skills, "compact"));
+}
+/* 地形防御（地の利込み） */
+function terrainDefFor(u, t) {
+  var d = TERRAIN_DEF[t] || 0;
+  if (t === "forest") d += 6 * unitSkill(u, "forest");
+  if (t === "bridge") d += 6 * unitSkill(u, "bridge");
+  if (t === "ford") d += 6 * unitSkill(u, "waterside");
+  var fx = unitFx(u);
+  if (fx.terrainDef && fx.terrainDef[t]) d += fx.terrainDef[t];
+  return d;
+}
+/* 地形移動コスト（地の利込み。fieldの経路探索で使う） */
+function terrainCostFor(u, t) {
+  var c = TERRAIN_COST[t] || 1;
+  if (!u) return c;
+  if (t === "forest") c = Math.max(1.0, 1.8 - 0.4 * unitSkill(u, "forest"));
+  else if (t === "ford") c = Math.max(0.9, 1.7 - 0.4 * unitSkill(u, "waterside"));
+  else if (t === "bridge") c = 1 - 0.15 * unitSkill(u, "bridge");
+  else if (t === "plain") c = 1 - 0.15 * unitSkill(u, "plain");
+  else if (t === "road") c = Math.max(0.55, 0.72 - 0.08 * unitSkill(u, "plain"));
+  var fx = unitFx(u);
+  if (fx.cost && fx.cost[t]) c = Math.max(0.55, c + fx.cost[t]);
+  return c;
+}
+/* ステータス算出の集約: TYPE・lv・装備スキル・クラス効果（fx）の足し込みは
+   ここ1か所だけ。戦闘実値（mkUnit）とUI表示（rosterStats/rosterMax）は
+   どちらもこれを通すので、表示と実値がズレない。
+   optsは個体補正 {hp, atk, def}（rosterの個体値／敵の補正／node.mod込み）。
+   増援（増）の半径24固定（直径48。本隊より一回り小さい）。 */
+function computeUnitStats(kind, lv, skills, classId, opts) {
+  var t = TYPE[kind], o = opts || {};
+  var fx = fxFor(classId, skills);
+  var maxHp = t.hp + (o.hp || 0) + (lv - 1) * LV_STEP +
+    20 * skillRankOf(skills, "command") + (fx.max || 0);
+  return {
+    fx: fx,
+    maxHp: maxHp,
+    atk: t.atk + (o.atk || 0) + 4 * skillRankOf(skills, "atk") + (fx.atk || 0),
+    def: t.def + (o.def || 0) + 3 * skillRankOf(skills, "def") + (fx.def || 0),
+    mv:  t.mv + 10 * skillRankOf(skills, "move") + (fx.mv || 0),
+    rg:  t.rg + 10 * skillRankOf(skills, "range") + (fx.rg || 0),
+    r:   kind === "増" ? 24 : radiusForUnit(lv, skills) + (fx.r || 0)
+  };
+}
+var uid = 1;
+function mkUnit(team, kind, name, x, y, opts) {
+  var o = opts || {};
+  var lv = o.lv || 1;
+  var skills = {};
+  SKILLS.forEach(function (sk) {
+    var r = skillRankOf(o.skills, sk.id);
+    if (r > 0) skills[sk.id] = r;
+  });
+  var st = computeUnitStats(kind, lv, skills, o.classId, o);
+  var max = st.maxHp;
+  var hp = Math.max(1, max + (o.hpStart || 0));
+  var unit = {
+    id: uid++, team: team, kind: kind, name: name, x: x, y: y,
+    hp: hp, max: max,
+    atk: st.atk,
+    def: st.def,
+    lv: lv, exp: o.exp || 0, skills: skills, mergeBonus: 0,
+    classId: o.classId || null, turnStart: { x: x, y: y },
+    mv: st.mv,
+    rg: st.rg,
+    r: st.r,
+    done: false, moved: false, reinf: kind === "増", targetId: null, flash: -1e9,
+    coinAngle: 0, coinTarget: 0, coinLast: 0,   /* 0=クラスアイコン面 / π=顔グラ面 */
+    objective: (o.objective != null ? o.objective : null),
+    guardBase: (o.guardBase != null ? o.guardBase : null)
+  };
+  unit._fx = st.fx;
+  return unit;
+}
+function unitTitle(u) {
+  if (u.reinf) return (u.team ? "エストリア" : "マリティア") + "増援隊";
+  return u.name + TYPE[u.kind].label;
+}
+
+/* ---------- ゲーム状態 ---------- */
+var units = [], turn = 1, sel = null, reach = null, over = null;
+var busy = false;
+var intentEnemy = null, intentCache = null, stateVer = 0;
+var drag = null;
+/* UI整理: 詳細表示の状態（常時表示は最小限、詳細は選択・トグルで出す） */
+var mapInfoOn = false, selectedBaseId = null;
+var enemyDetailOn = false, campDetailOn = false;
+var effects = [];
+var supply = null;              // {ally:{food,men}, enemy:{food,men}}
+/* 画面レイアウト: 戦場・戦略マップとも1画面完結（スクロール・拡大なし）。
+   キャンバスはステージいっぱいに広げ、世界座標の幅390がそのまま表示幅になる。
+   高さはステージのアスペクトで決まり、地形・配置のyをYS/SYで換算する。 */
+var overview = true, cam = { x: 0, y: 0, scale: 1 };
+function setZoom() { /* 1画面完結のため拡大切替なし */ }
+function centerCamOn() { /* スクロールなし */ }
+var SW = 390, SH = 720, SY = SH / 640;   /* 戦略マップ（設計390x640） */
+function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function fitCanvas(cvEl, designW, designH, stageW, stageH) {
+  /* 横幅優先でステージいっぱいに広げる（左右余白ゼロ）。
+     高さは横スケール換算で、ステージ高を超える分だけ詰める。
+     タップ判定は表示矩形との比率換算なので、詰めてもずれない */
+  var scale = stageW / designW;
+  cvEl.style.width = stageW + "px";
+  cvEl.style.height = Math.min(stageH, Math.round(designH * scale)) + "px";
+  var bw = designW * 2, bh = Math.round(designH * 2);
+  if (cvEl.width !== bw) cvEl.width = bw;
+  if (cvEl.height !== bh) cvEl.height = bh;
+  return scale;
+}
+/* 両対応レイアウトの切替判定（CSSのメディアクエリと同一条件）。
+   横画面ではヘルプ・撤退を右パネル（操作ボタン列）へ、拠点情報を
+   左パネルへ移し、縦画面では元の位置へ戻す。要素の移動だけなので
+   リスナーやゲーム状態はそのまま保たれる。 */
+var LANDSCAPE_MQ = "(min-width: 860px) and (min-height: 540px) and (min-aspect-ratio: 5/4)";
+var landscapeMode = null;
+function applyOrientationLayout() {
+  var land = !!(window.matchMedia && window.matchMedia(LANDSCAPE_MQ).matches);
+  if (land === landscapeMode) return;
+  landscapeMode = land;
+  var stratHelp = document.querySelector("#strategyScreen .helpOpenBtn");
+  var tacHelp = document.querySelector("#tacticalScreen .helpOpenBtn");
+  var retreat = document.getElementById("retreatBtn");
+  var nodeInfo = document.getElementById("nodeInfo");
+  if (land) {
+    document.getElementById("stratCmd").appendChild(stratHelp);
+    stratHelp.textContent = "ヘルプ";
+    var cmd = document.getElementById("cmd");
+    cmd.appendChild(retreat);
+    cmd.appendChild(tacHelp);
+    tacHelp.textContent = "ヘルプ";
+    document.getElementById("strategyScreen").appendChild(nodeInfo);
+  } else {
+    document.querySelector("#strategyScreen header .row").appendChild(stratHelp);
+    stratHelp.textContent = "？";
+    var tacRow = document.querySelector("#tacticalScreen header .row");
+    tacRow.appendChild(retreat);
+    tacRow.appendChild(tacHelp);
+    tacHelp.textContent = "？";
+    document.getElementById("stratStage").appendChild(nodeInfo);
+  }
+}
+function layout() {
+  applyOrientationLayout();
+  var wrap = document.getElementById("wrap");
+  var st1 = document.getElementById("stage"), st2 = document.getElementById("stratStage");
+  /* 表示中ステージの実寸だけを使う（推定値で大きくするとキャンバスが
+     はみ出して下部操作バーを覆う） */
+  var stageW = Math.max(st1.clientWidth || 0, st2.clientWidth || 0) || wrap.clientWidth || 390;
+  var stageH = Math.max(st1.clientHeight || 0, st2.clientHeight || 0) ||
+               Math.max(320, (wrap.clientHeight || 844) - 128);
+  var oldH = H;
+  /* 世界座標の高さはステージの縦横比そのままにする。下限を560にすると
+     表示高が低い端末でキャンバスが横に縮んで左右に余白が出たため、
+     下限は極端な潰れ防止の260まで下げる（地形・ノード・背景のyは
+     YS/SY換算で追随するので、絵とノード・タップ判定はずれない） */
+  H = Math.round(clampNum(stageH / (stageW / W), 260, 760));
+  VH = H; YS = H / DESIGN_H; GH = Math.ceil(H / S);
+  SH = Math.round(clampNum(stageH / (stageW / SW), 260, 780));
+  SY = SH / 640;
+  fitCanvas(document.getElementById("cv"), W, H, stageW, stageH);
+  fitCanvas(document.getElementById("stratCv"), SW, SH, stageW, stageH);
+  /* 戦闘中に画面高が変わったら、地形・拠点・部隊のyを比率で追随させる */
+  if (BASES.length && Math.abs(H - oldH) > 2) {
+    var ratio = H / oldH;
+    TERRAIN.forEach(function (pair) { pair[1] = scalePolyY(pair[1], ratio); });
+    BASES.forEach(function (b) { b.poly = scalePolyY(b.poly, ratio); b.cy *= ratio; });
+    SCEN_LABELS.forEach(function (l) { l[2] *= ratio; });
+    units.forEach(function (u) {
+      u.y *= ratio;
+      if (u.prevPos) u.prevPos.y *= ratio;
+    });
+    effects.forEach(function (ef) { ef.y *= ratio; });
+    if (drag) drag.startY *= ratio;
+    buildGrid();
+    TO_BASE = BASES.map(function (b) {
+      var cells = [];
+      for (var k = 0; k < GW * GH; k++)
+        if (clear[k] && cellBase[k] === b.id) cells.push(k);
+      return distFieldTo(cells);
+    });
+    if (sel && !sel.moved) reach = field([cellOf(sel.x, sel.y)], sel.mv, sel, true);
+    renderBG();
+  }
+  /* 画面高が変わるとノードのy位置も変わるのでカード配置を追随させる */
+  if (typeof positionNodeInfo === "function") positionNodeInfo();
+}
+function relayout() {
+  layout();
+  if (screenMode === "tactical") draw(); else drawStrategy();
+}
+
+/* ---------- キャンペーン（戦略マップ進軍） ---------- */
+/* 仲間は全員顔ありの8人（モブの一般部隊は置かない）。
+   並びは旧ロスターの先頭5人を保ち、ドルガンが旧モブ槍の位置、
+   ノア・カイが1つずつ繰り上がる（旧セーブ移行は normalizeCampaign 参照）。
+   末尾のガストは遠回りマップ（見張り塔・北の農地・南東の沼地）の
+   敵隊長で、クリアすると仲間になる加入キャラ（仮名。名前を変える時は
+   ここと FACE_BY_NAME のキーを合わせる）。加入前は編成・出撃・集計から
+   外し、加入後は青リングの自軍として出撃選択できる（出撃上限7は維持） */
+var ALLY_ROSTER = [
+  { kind:"騎", name:"アレン",   atk:3 },
+  { kind:"重", name:"ルグナー", def:4, hp:15 },
+  { kind:"弓", name:"リーナ",   atk:3 },
+  { kind:"歩", name:"バルド",   def:3 },
+  { kind:"術", name:"セオ",     atk:4 },
+  { kind:"巨", name:"ドルガン" },
+  { kind:"槍", name:"ノア",   def:2 },
+  { kind:"騎", name:"カイ",   atk:2 },
+  { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" }
+];
+var RECRUIT_ID = "gusto";
+function recruitIndex() {
+  for (var i = 0; i < ALLY_ROSTER.length; i++)
+    if (ALLY_ROSTER[i].recruit === RECRUIT_ID) return i;
+  return -1;
+}
+function recruitName() { return ALLY_ROSTER[recruitIndex()].name; }
+function isRecruited() {
+  return !!(campaign && campaign.recruited && campaign.recruited[RECRUIT_ID]);
+}
+/* 加入前キャラはロスターに存在しても使えない（編成・出撃・集計の対象外） */
+function rosterAvailable(i) {
+  var r = ALLY_ROSTER[i];
+  return !!r && (!r.recruit || isRecruited());
+}
+function availableRosterIndices() {
+  var out = [];
+  ALLY_ROSTER.forEach(function (_, i) { if (rosterAvailable(i)) out.push(i); });
+  return out;
+}
+function availableRosterCount() { return availableRosterIndices().length; }
+/* このノードをクリアすると仲間が増えるか（加入済みなら二重加入しない） */
+function nodeHasRecruit(node) {
+  return !!(node && node.recruit === RECRUIT_ID && !isRecruited());
+}
+/* 顔グラ: 資料シート（senjyutsu-srpg/prototypes/characters）の通常顔・兜を
+   assets/faces/ に切り出したもの。USE_FACES=falseで従来の漢字表示に戻る。
+   自軍は全員本人、敵モブは兵種別の兜/フード/仮面、巨人は顔あり、
+   ボス（ヴォルネイ・ジャルク）は近衛騎士。ガストは加入前は敵隊長として
+   赤リング、加入後は自軍として青リング（陣営は team で決まる）。 */
+var USE_FACES = true;
+var FACE_BY_NAME = {
+  "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
+  "セオ":"theo", "ドルガン":"dorgan", "ノア":"noa", "カイ":"kai",
+  "ガスト":"gusto",
+  "ヴォルネイ":"estria-knight", "ジャルク":"estria-knight"
+};
+var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armor",
+  "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant" };
+/* ブリーフィング会話の話者の陣営（顔リング・名前色用）。載っていない話者は自軍 */
+var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true };
+var faceImgs = {};
+function faceImg(key) {
+  if (!key) return null;
+  if (!faceImgs[key]) {
+    var im = new Image();
+    im.onload = function () { if (screenMode === "tactical") draw(); };
+    im.src = "assets/faces/" + key + ".webp";
+    faceImgs[key] = im;
+  }
+  return faceImgs[key];
+}
+function faceKeyForUnit(u) {
+  if (!USE_FACES || u.reinf) return null;
+  if (FACE_BY_NAME[u.name]) return FACE_BY_NAME[u.name];
+  if (u.team) return FACE_ENEMY_KIND[u.kind] || null;
+  return null;
+}
+function faceKeyForRoster(r) {
+  if (!USE_FACES) return null;
+  return FACE_BY_NAME[r.name] || null;
+}
+function faceImgHTML(key, name, cls) {
+  return "<img src='assets/faces/" + key + ".webp' alt='" + name + "'" +
+    (cls ? " class='" + cls + "'" : "") + ">";
+}
+/* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける */
+function storyHTML(story) {
+  return story.split("<br>").map(function (line) {
+    var m = line.match(/^([^「]+)「(.*)」$/);
+    if (!m || !USE_FACES || !FACE_BY_NAME[m[1]]) return "<p>" + line + "</p>";
+    return "<div class='talkRow" + (ENEMY_SPEAKERS[m[1]] ? " enemy" : "") + "'>" +
+      faceImgHTML(FACE_BY_NAME[m[1]], m[1]) +
+      "<div class='talkBody'><span class='talkName'>" + m[1] + "</span><br>「" +
+      m[2] + "」</div></div>";
+  }).join("");
+}
+Object.keys(FACE_BY_NAME).forEach(function (n) { faceImg(FACE_BY_NAME[n]); });
+Object.keys(FACE_ENEMY_KIND).forEach(function (k) { faceImg(FACE_ENEMY_KIND[k]); });
+
+/* 基本クラスアイコン（コインの裏面）。資料シート class-icons.jpg の7個を
+   assets/class-icons/ に切り出したもの。味方は紺地のまま、敵は紺地だけを
+   赤地へ色変換した版を使う（金の絵柄・縁は共通）。
+   戦術マップでは未選択・行動済み＝このアイコン、選択中（ドラッグ中含む）や
+   敵の意図表示中＝顔グラへ、コインが裏返るように切り替える。 */
+var CLASS_ICON_BY_KIND = { "騎":"cavalry", "歩":"infantry", "弓":"archer",
+  "重":"armor", "術":"mage", "槍":"spear", "巨":"giant" };
+var classIconImgs = {};
+function classIconImg(kind, team) {
+  var key = CLASS_ICON_BY_KIND[kind];
+  if (!key) return null;
+  var id = key + (team ? "-enemy" : "-ally");
+  if (!classIconImgs[id]) {
+    var im = new Image();
+    im.onload = function () { if (screenMode === "tactical") draw(); };
+    im.src = "assets/class-icons/" + id + ".webp";
+    classIconImgs[id] = im;
+  }
+  return classIconImgs[id];
+}
+function classIconHTML(kind) {
+  var key = CLASS_ICON_BY_KIND[kind];
+  return key ? "<img class='classIcon' src='assets/class-icons/" + key +
+    "-ally.webp' alt='' aria-hidden='true'>" : "";
+}
+Object.keys(CLASS_ICON_BY_KIND).forEach(function (k) {
+  classIconImg(k, 0); classIconImg(k, 1);
+});
+/* コインの表裏: 選択中（ドラッグ中含む）と意図表示中の敵は顔グラ、
+   未選択・行動済みはクラスアイコン。増援は従来どおり漢字表示 */
+var COIN_FLIP_MS = 280;
+var coinReduceMotion = !!(window.matchMedia &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function coinWantsFace(u) {
+  return !u.reinf && !u.done &&
+    (u === sel || u === intentEnemy || !!(drag && drag.unit === u));
+}
+/* 裏返しアニメーションの角度を進める。戻り値は目標角度（0 or π） */
+function updateCoin(u, now) {
+  var target = coinWantsFace(u) ? Math.PI : 0;
+  if (u.coinAngle == null) {
+    u.coinAngle = target; u.coinTarget = target; u.coinLast = now; return target;
+  }
+  if (u.coinTarget !== target) {
+    /* 表裏の目標が変わった瞬間から数え直し、角度が跳ばないようにする */
+    u.coinTarget = target; u.coinLast = now;
+    if (coinReduceMotion) u.coinAngle = target;
+    return target;
+  }
+  var dt = Math.min(50, Math.max(0, now - (u.coinLast || now)));
+  u.coinLast = now;
+  if (coinReduceMotion) u.coinAngle = target;
+  else if (u.coinAngle !== target) {
+    var step = dt / COIN_FLIP_MS * Math.PI;
+    u.coinAngle = target > u.coinAngle ?
+      Math.min(target, u.coinAngle + step) :
+      Math.max(target, u.coinAngle - step);
+  }
+  return target;
+}
+
+/* 編成: 加入済み全隊から出撃は最大7隊（最低1隊）。兵数は予備兵と配分できる。
+   最大出撃数はステージごと（node.deployMax）にも持つ。初期配置スロットは
+   最大半径（Lv7以上34・フォートレス36）でも重ならない間隔で全ステージ
+   7隊置けるため現行は全ステージ7隊。配置しきれないステージが出たら
+   そのノードの deployMax を下げれば、編成表示・ブリーフィング・実際の
+   出撃隊数（startBattleで切り詰め）まで一貫して効く。 */
+var DEPLOY_MAX = 7, ALLOC_STEP = 10;
+function deployMaxFor(node) {
+  if (!node || !node.template) return DEPLOY_MAX;
+  var n = Math.floor(node.deployMax || DEPLOY_MAX);
+  return Math.max(1, Math.min(DEPLOY_MAX, n));
+}
+var SCOUT_COST = 30;            /* 斥候1回分の物資 */
+var SAVE_KEY = "hex-island-srpg-save-v2";
+var battleDeployed = [];        /* 今の戦闘に出撃している roster index */
+function rosterMax(i) {
+  var lv = campaign && campaign.rosterLv ? campaign.rosterLv[i] : 1;
+  var eq = campaign && campaign.rosterSkills ? equippedSkills(i) : {};
+  return computeUnitStats(ALLY_ROSTER[i].kind, lv, eq,
+    campaign && campaign.rosterClass ? campaign.rosterClass[i] : null,
+    ALLY_ROSTER[i]).maxHp;
+}
+function rosterStats(i) {
+  var r = ALLY_ROSTER[i];
+  return computeUnitStats(r.kind, campaign.rosterLv[i], equippedSkills(i),
+    campaign.rosterClass ? campaign.rosterClass[i] : null, r);
+}
+/* テスト固定化: UI表示（rosterStats）と戦闘実値（mkUnit）の値一致を確認する。
+   node.mod（最終戦の味方補正など戦場固有の補正）は含めない素の値で比べる。
+   戻り値 {ok, rows:[{index,name,ok,diffs,ui,battle}]}。状態は変えない。 */
+function verifyUnitStats() {
+  var savedUid = uid;
+  var rows = ALLY_ROSTER.map(function (r, i) {
+    var classId = campaign.rosterClass ? campaign.rosterClass[i] : null;
+    var ui = rosterStats(i);
+    var battle = mkUnit(0, r.kind, r.name, 0, 0,
+      { atk: r.atk || 0, def: r.def || 0, hp: r.hp || 0,
+        lv: campaign.rosterLv[i], skills: equippedSkills(i), classId: classId });
+    var pairs = [["maxHp", ui.maxHp, battle.max], ["atk", ui.atk, battle.atk],
+      ["def", ui.def, battle.def], ["mv", ui.mv, battle.mv],
+      ["rg", ui.rg, battle.rg], ["r", ui.r, battle.r]];
+    var diffs = pairs.filter(function (pr) { return pr[1] !== pr[2]; })
+      .map(function (pr) { return pr[0] + ": UI" + pr[1] + " != 戦闘" + pr[2]; });
+    return { index: i, name: r.name + TYPE[r.kind].label, ok: !diffs.length,
+      diffs: diffs,
+      ui: { maxHp: ui.maxHp, atk: ui.atk, def: ui.def, mv: ui.mv, rg: ui.rg, r: ui.r },
+      battle: { maxHp: battle.max, atk: battle.atk, def: battle.def,
+        mv: battle.mv, rg: battle.rg, r: battle.r } };
+  });
+  uid = savedUid;
+  return { ok: rows.every(function (row) { return row.ok; }), rows: rows };
+}
+var campaign = null, battleNode = null, battleConcluded = false, screenMode = "strategy";
+var broughtFood = 0, broughtMen = 0;
+var battleStarted = false;
+var campaignMsg = "", campaignMsgUrgent = false;

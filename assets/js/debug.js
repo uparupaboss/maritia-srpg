@@ -1,0 +1,699 @@
+/* ============================================================
+   debug.js — デバッグ隔離: ?debug=1 のときだけ有効になる開発用パネル（通常表示には出ない）
+   読み込み順は index.html の <script> 順（audio → state →
+   render → logic → ui → debug → main）。全ファイルで
+   グローバルを共有する classic script。
+   ============================================================ */
+"use strict";
+/* ============================================================
+   デバッグモード: 変更をすぐチェックするための開発用パネル。
+   入口は ?debug=1 のみ。通常表示ではあらすじ／ヘルプのDEBUG
+   ボタン・チップ・パネルはすべて出ず、有効化もできない。
+   ?debug=1 のときだけ入口ボタンが現れ、チップ表示で開始する。
+   判定・数値の通常仕様には触れず、状態を直接いじるだけ。
+   デバッグ中と変更後は通常セーブへ書かない（saveGame側で停止）ので、
+   ロード・最初から・再読み込みで通常プレイにそのまま戻れる。
+   ============================================================ */
+var DEBUG_ALLOWED = false;
+try {
+  DEBUG_ALLOWED = /[?&]debug=1(?:&|$)/.test(window.location.search);
+} catch (e) { /* クエリが読めない環境では通常表示のまま */ }
+var debugMode = false, debugTainted = false, debugPanelOpen = false;
+var debugMsg = "", debugTimer = null;
+function debugSaveBlocked() { return debugMode || debugTainted; }
+function debugTouch() { debugTainted = true; }
+function debugInBattle() {
+  return screenMode === "tactical" && !!battleNode && !!supply && BASES.length > 0;
+}
+function debugHideOverlays() {
+  ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay",
+   "campaignEnd", "recruitOverlay", "levelUpOverlay", "formationOverlay",
+   "skillOverlay", "skillChoiceOverlay", "classOverlay"].forEach(function (id) {
+    document.getElementById(id).hidden = true;
+  });
+  currentGuideKey = null; pendingGuides = [];
+  clearLevelUpTimers(); levelUpQueue = []; levelUpCurrent = null;
+  skillChoiceIndex = null; skillChoiceFlipped = null;
+  cutinQueue = []; dismissCutin();
+  cancelMarch();
+  bgmSyncScene();
+}
+function debugSyncAll() {
+  updateLegitUI();
+  if (screenMode === "tactical" && supply) { syncUI(); draw(); }
+  else { updateStrategyUI(); drawStrategy(); }
+  if (!document.getElementById("formationOverlay").hidden) renderFormation();
+  debugRefresh(true);
+}
+function debugRefresh(full) {
+  if (!campaign) return;
+  var st = document.getElementById("debugStatus");
+  var ownedCount = Object.keys(campaign.owned).length;
+  var head;
+  if (debugInBattle()) {
+    head = "戦闘：" + battleNode.name + "　T" + turn +
+      "　自軍" + units.filter(function (u) { return !u.team && !u.reinf; }).length +
+      "隊／敵" + units.filter(function (u) { return u.team && !u.reinf; }).length + "隊" +
+      (over ? "（" + (over.win ? "勝利" : "敗北") + "確定・戻る待ち）" : "") +
+      (busy ? "（敵ターン中）" : "");
+  } else {
+    head = "戦略 T" + campaign.turn + "/" + campaign.limit +
+      "　制圧" + ownedCount + "/" + NODES.length +
+      "　選択：" + NODES[campaign.selected].name;
+  }
+  st.innerHTML = head + (debugMsg ? "<br><b>" + debugMsg + "</b>" : "");
+  document.getElementById("debugSaveState").textContent =
+    debugSaveBlocked() ? "セーブ書込停止中" : "";
+  document.getElementById("debugRes").textContent =
+    "物資" + campaign.food + "　予備" + campaign.men +
+    "　LEGITIMACY " + campaign.legitimacy + "/100" +
+    (debugInBattle() ? "　戦闘内 物資" + supply.ally.food + "・予備" + supply.ally.men : "");
+  document.getElementById("debugGustoBtn").textContent =
+    isRecruited() ? "ガスト加入済み（解除）" : "ガスト加入させる";
+  var data = readSave();
+  document.getElementById("debugSaveInfo").textContent = data ?
+    "通常セーブ：戦略ターン" + (data.campaign.turn || 1) + "／制圧" +
+      Object.keys(data.campaign.owned || {}).length + "拠点" :
+    "通常セーブ：まだありません";
+  var battleOff = !debugInBattle() || busy || !!over;
+  document.querySelectorAll("#debugPanel [data-battle]").forEach(function (b) {
+    b.disabled = battleOff;
+  });
+  if (!full) return;
+  document.getElementById("debugNodes").innerHTML = NODES.filter(function (n) {
+    return n.template;
+  }).map(function (n) {
+    var owned = !!campaign.owned[n.id];
+    return "<div class='dbgNode'><span class='nm'>" + n.id + " " + n.name +
+      "<span class='st" + (owned ? " owned" : "") + "'>" +
+      (owned ? "制圧済み" : "未制圧") + "・" + n.route + "</span></span>" +
+      "<button data-dbg='battle' data-id='" + n.id + "'>戦闘へ</button>" +
+      "<button data-dbg='own' data-id='" + n.id + "'>" +
+      (owned ? "解除" : "制圧する") + "</button></div>";
+  }).join("");
+}
+function toggleDebugPanel(force) {
+  if (!DEBUG_ALLOWED) return;
+  debugPanelOpen = force != null ? !!force : !debugPanelOpen;
+  if (debugPanelOpen && !debugMode) debugMode = true;
+  document.getElementById("debugPanel").hidden = !debugPanelOpen;
+  document.body.classList.toggle("debug-on", debugMode);
+  var chip = document.getElementById("debugChip");
+  chip.hidden = !debugMode;
+  chip.classList.toggle("on", debugPanelOpen);
+  if (debugTimer) { clearInterval(debugTimer); debugTimer = null; }
+  if (debugPanelOpen) {
+    debugRefresh(true);
+    /* 敵ターン終了などで状態が変わっても表示とボタン可否を追随させる */
+    debugTimer = setInterval(function () { debugRefresh(false); }, 700);
+  }
+}
+function setDebugMode(on, openPanel) {
+  if (!DEBUG_ALLOWED) return;
+  debugMode = !!on;
+  if (!debugMode) {
+    toggleDebugPanel(false);
+    BGM.clearOverride();
+    bgmSyncScene();
+  }
+  else if (openPanel) toggleDebugPanel(true);
+  else {
+    document.getElementById("debugChip").hidden = false;
+    document.body.classList.add("debug-on");
+    debugRefresh(true);
+  }
+}
+/* 戦闘中の自軍ユニットへロスター側の変更（Lv・クラス・兵力）を反映 */
+function debugSyncBattleUnits() {
+  if (!debugInBattle()) return;
+  var mod = battleNode.mod || {};
+  units.forEach(function (u) {
+    if (u.team || u.reinf || u.rosterIndex == null) return;
+    var i = u.rosterIndex, st = rosterStats(i);
+    u.lv = campaign.rosterLv[i]; u.exp = campaign.rosterExp[i];
+    u.skills = equippedSkills(i); u.classId = campaign.rosterClass[i];
+    u._fx = st.fx; u.max = st.maxHp;
+    u.atk = st.atk + (mod.allyAtk || 0);
+    u.def = st.def + (mod.allyDef || 0);
+    u.mv = st.mv; u.rg = st.rg; u.r = st.r;
+    u.hp = Math.max(1, Math.min(u.max, campaign.rosterHp[i]));
+  });
+}
+function debugTrimSkills(i) {
+  var limit = spTotalForLv(campaign.rosterLv[i]) + spBonusOf(i);
+  var sk = rosterSkills(i);
+  while (skillSpent(sk) > limit) {
+    var trimmed = false;
+    for (var k = SKILLS.length - 1; k >= 0; k--) {
+      if (sk[SKILLS[k].id] > 0) {
+        sk[SKILLS[k].id]--;
+        if (!sk[SKILLS[k].id]) delete sk[SKILLS[k].id];
+        trimmed = true; break;
+      }
+    }
+    if (!trimmed) break;
+  }
+  campaign.rosterEquipped[i] = rosterEquipped(i).filter(function (id) {
+    return sk[id] > 0;
+  });
+}
+function debugSetLv(lv) {
+  lv = clampNum(Math.floor(lv) || 1, 1, LV_MAX);
+  debugTouch();
+  ALLY_ROSTER.forEach(function (r, i) {
+    campaign.rosterLv[i] = lv;
+    campaign.rosterExp[i] = 0;
+    debugTrimSkills(i);
+    campaign.rosterHp[i] = rosterMax(i);
+  });
+  document.getElementById("debugLv").value = String(lv);
+  debugMsg = "全員Lv" + lv + "・兵力全回復にした（習得枠の残り合計" +
+    totalSpRemaining() + "）。";
+  debugSyncBattleUnits();
+  debugSyncAll();
+}
+function debugStartBattle(id) {
+  var node = NODES[id];
+  if (!node || !node.template) return false;
+  if (busy) { debugMsg = "敵ターン中は移動できません。終わるまで待ってください。"; debugRefresh(false); return false; }
+  debugTouch();
+  campaign.over = null;
+  campaign.selected = id;
+  /* どのステージでも全コマンドをチェックできるよう解放しておく */
+  campaign.unlocked.intent = true;
+  campaign.unlocked.reinforce = true;
+  debugHideOverlays();
+  busy = false; over = null;
+  var ok = startBattle(id, true);
+  if (ok) {
+    /* ブリーフィングは飛ばして即戦場へ（演出テストから再表示できる） */
+    battleStarted = true;
+    document.getElementById("helpOverlay").hidden = true;
+    debugMsg = node.name + "へ即移動した。";
+  }
+  debugSyncAll();
+  return ok;
+}
+function debugBattleGuard() {
+  if (!debugInBattle()) { debugMsg = "戦闘中だけ使えます。ステージの「戦闘へ」から入ってください。"; return false; }
+  if (busy) { debugMsg = "敵ターン中は使えません。終わるまで待ってください。"; return false; }
+  if (over) { debugMsg = "勝敗確定済みです。「戻る」かステージ移動で次へ。"; return false; }
+  return true;
+}
+function debugPlayAttackFx(kind, ko) {
+  var ally = units.filter(function (u) { return !u.team && !u.reinf; })[0];
+  var enemy = units.filter(function (u) { return u.team && !u.reinf; })[0];
+  var a = ally || { x: 120, y: H * 0.62, r: 30, kind: kind, team: 0 };
+  var b = enemy || { x: 240, y: H * 0.3, r: 30, kind: "歩", team: 1 };
+  var origKind = a.kind;
+  a.kind = kind;
+  spawnCombatFx(a, b, ko, false);
+  a.kind = origKind;
+  addEffect(b.x, b.y - b.r - 8, ko ? "-999" : "-42",
+            "#ffd166", false, { pop: true, ko: ko, delay: 70 });
+  if (ko) addEffect(b.x, b.y - 6, "撃破", "#ffffff", true,
+                    { pop: true, ko: true, delay: 120 });
+  se("hit", { kind: kind, ko: ko });
+  draw();
+}
+function debugAction(act, btn) {
+  debugMsg = "";
+  var id = parseInt(btn.getAttribute("data-id"), 10);
+  if (act === "fx-bgm") {
+    var bgmName = btn.getAttribute("data-bgm");
+    if (bgmName === "auto") {
+      BGM.clearOverride();
+      bgmSyncScene();
+      debugMsg = "BGMを場面追随に戻した（現在: " + bgmSceneForState() + "）。";
+    } else if (bgmName === "none") {
+      BGM.playOverride("none");
+      debugMsg = "BGMを停止した（「場面に戻す」で再開）。";
+    } else {
+      BGM.playOverride(bgmName);
+      debugMsg = bgmOn ?
+        "BGM「" + bgmName + "」を再生した（「場面に戻す」まで固定）。" :
+        "BGMオフのため無音（BGM「" + bgmName + "」）。ブリーフィングの「BGMオン」で鳴ります。";
+    }
+    debugRefresh(false);
+    return;
+  }
+  if (act === "fx-jingle") {
+    var jingleName = btn.getAttribute("data-jingle");
+    BGM.unlock();
+    debugMsg = BGM.jingle(jingleName) ?
+      "ジングル「" + jingleName + "」を再生した（8秒・BGMダッキング付き）。" :
+      "BGMオフのため無音（ジングル「" + jingleName +
+      "」）。ブリーフィングの「BGMオン」で鳴ります。";
+    debugRefresh(false);
+    return;
+  }
+  if (act === "fx-se") {
+    var seName = btn.getAttribute("data-se");
+    SE.unlock();
+    se(seName);
+    debugMsg = seOn ? "SE「" + seName + "」を再生した。" :
+                      "SEオフのため無音（SE「" + seName + "」）。";
+    debugRefresh(false);
+    return;
+  }
+  if (act === "close") { toggleDebugPanel(false); return; }
+  if (act === "debug-off") {
+    setDebugMode(false);
+    say(debugTainted ?
+      "デバッグ終了。変更済みのためセーブ書込は停止したままです（ロード・最初から・再読み込みで解除）。" :
+      "デバッグモードを終了しました。", true);
+    return;
+  }
+  if (act === "battle") { debugStartBattle(id); return; }
+  if (act === "own") {
+    debugTouch();
+    if (campaign.owned[id]) {
+      delete campaign.owned[id];
+      if (campaign.current === id) {
+        var rest = NODES.filter(function (n) { return campaign.owned[n.id]; });
+        campaign.current = rest.length ? rest[rest.length - 1].id : 0;
+      }
+      if (id === 7) campaign.over = null;
+      debugMsg = NODES[id].name + "を未制圧に戻した。";
+    } else {
+      campaign.owned[id] = true;
+      campaign.current = id;
+      debugMsg = NODES[id].name + "を制圧済みにした。";
+    }
+    campaign.selected = id;
+    debugSyncAll(); return;
+  }
+  if (act === "own-all" || act === "own-reset") {
+    debugTouch();
+    if (act === "own-all") {
+      NODES.forEach(function (n) { campaign.owned[n.id] = true; });
+      campaign.current = 7; campaign.selected = 7;
+      debugMsg = "全ノードを制圧済みにした（クリア画面は出ません）。";
+    } else {
+      campaign.owned = { 0: true };
+      campaign.current = 0; campaign.selected = 1;
+      debugMsg = "制圧状態を初期（野営地のみ）に戻した。";
+    }
+    campaign.over = null;
+    debugSyncAll(); return;
+  }
+  if (act === "to-strategy") {
+    if (busy) { debugMsg = "敵ターン中は戻れません。終わるまで待ってください。"; debugRefresh(false); return; }
+    debugTouch();
+    debugHideOverlays();
+    battleNode = null; battleDeployed = []; over = null; busy = false;
+    campaign.over = null;
+    showStrategy();
+    debugMsg = "戦略マップへ戻った（戦闘の結果は破棄）。";
+    debugSyncAll(); return;
+  }
+  if (act === "lv-apply") {
+    debugSetLv(parseInt(document.getElementById("debugLv").value, 10)); return;
+  }
+  if (act === "lv-quick") { debugSetLv(parseInt(btn.getAttribute("data-lv"), 10)); return; }
+  if (act === "heal" || act === "ally-heal") {
+    debugTouch();
+    ALLY_ROSTER.forEach(function (r, i) { campaign.rosterHp[i] = rosterMax(i); });
+    units.forEach(function (u) { if (!u.team && !u.reinf) u.hp = u.max; });
+    debugMsg = "全部隊の兵力を全回復した。";
+    debugSyncAll(); return;
+  }
+  if (act === "gusto") {
+    debugTouch();
+    if (isRecruited()) {
+      campaign.recruited[RECRUIT_ID] = false;
+      campaign.recruitPending = false;
+      campaign.deployed = deployedIndices();
+      debugMsg = "ガストを未加入に戻した（戦闘中のガストはその戦闘だけ残ります）。";
+    } else {
+      grantRecruit(null);
+      debugMsg = "ガストを加入済みにした。編成で出撃させられます。";
+    }
+    debugSyncAll(); return;
+  }
+  if (act === "sp-grant") {
+    debugTouch();
+    if (!campaign.spBonus) campaign.spBonus = ALLY_ROSTER.map(function () { return 0; });
+    ALLY_ROSTER.forEach(function (r, i) {
+      campaign.spBonus[i] = Math.min(9, (campaign.spBonus[i] || 0) + 1);
+    });
+    debugMsg = "全員にスキル習得枠+1（残り合計" + totalSpRemaining() +
+      "）。編成の「スキル」で取得できます。";
+    debugSyncAll(); return;
+  }
+  if (act === "cc-enable") {
+    debugTouch();
+    ALLY_ROSTER.forEach(function (r, i) {
+      if (campaign.rosterLv[i] < CLASS_CHANGE_LV) {
+        campaign.rosterLv[i] = CLASS_CHANGE_LV;
+        campaign.rosterExp[i] = 0;
+      }
+      campaign.rosterHp[i] = rosterMax(i);
+    });
+    debugSyncBattleUnits();
+    if (debugInBattle()) {
+      debugMsg = "全員Lv" + CLASS_CHANGE_LV + "以上にした。クラスチェンジは戦略画面の編成で。";
+      debugSyncAll();
+    } else {
+      toggleDebugPanel(false);
+      openFormation();
+      say("全員クラスチェンジ可能にした。「チェンジ可」から選べます。", true);
+    }
+    return;
+  }
+  if (act === "class-reset") {
+    debugTouch();
+    ALLY_ROSTER.forEach(function (r, i) {
+      campaign.rosterClass[i] = null;
+      var sk = rosterSkills(i);
+      SKILLS.forEach(function (def) { if (def.classId) delete sk[def.id]; });
+      campaign.rosterEquipped[i] = rosterEquipped(i).filter(function (sid) {
+        return sk[sid] > 0;
+      }).slice(0, 1);
+      campaign.rosterHp[i] = Math.min(rosterMax(i), campaign.rosterHp[i]);
+    });
+    debugSyncBattleUnits();
+    debugMsg = "全員のクラスを解除した（専用スキルも外した）。";
+    debugSyncAll(); return;
+  }
+  if (act === "formation") {
+    if (debugInBattle()) {
+      debugMsg = "編成は戦略画面で開いてください（「戦略へ」で戻れます）。";
+      debugRefresh(false); return;
+    }
+    toggleDebugPanel(false);
+    openFormation();
+    return;
+  }
+  if (act === "res" || act === "res-max") {
+    debugTouch();
+    if (act === "res-max") {
+      var legitBeforeMax = campaign.legitimacy;
+      campaign.food = 850; campaign.men = 420; campaign.legitimacy = 100;
+      pulseLegitimacy(100 - legitBeforeMax);
+      if (debugInBattle()) { supply.ally.food = 650; supply.ally.men = 240; }
+      debugMsg = "物資・予備兵・LEGITIMACYを最大にした。";
+    } else {
+      var kind = btn.getAttribute("data-kind");
+      var delta = parseInt(btn.getAttribute("data-delta"), 10);
+      if (kind === "food") {
+        campaign.food = clampNum(campaign.food + delta, 0, 850);
+        if (debugInBattle()) supply.ally.food = clampNum(supply.ally.food + delta, 0, 650);
+      } else if (kind === "men") {
+        campaign.men = clampNum(campaign.men + delta, 0, 420);
+        if (debugInBattle()) supply.ally.men = clampNum(supply.ally.men + delta, 0, 240);
+      } else if (kind === "legit") {
+        var legitBefore = campaign.legitimacy;
+        campaign.legitimacy = clampNum(campaign.legitimacy + delta, 0, 100);
+        pulseLegitimacy(campaign.legitimacy - legitBefore);
+      } else if (kind === "turn") {
+        campaign.turn = Math.max(1, campaign.turn + delta);
+        if (campaign.turn <= campaign.limit && campaign.over && !campaign.over.win)
+          campaign.over = null;
+      }
+      debugMsg = "調整した。";
+    }
+    debugSyncAll(); return;
+  }
+  if (act === "annihilate" || act === "win" || act === "lose") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    if (act === "annihilate") units = units.filter(function (u) { return !u.team; });
+    if (act === "win") baseById(enemyHomeId).owner = 0;
+    if (act === "lose") baseById(allyHomeId).owner = 1;
+    sel = null; reach = null; intentEnemy = null;
+    stateVer++;
+    checkEnd();
+    debugMsg = act === "annihilate" ? "敵を全滅させた（全滅勝利）。" :
+      act === "win" ? "敵本拠を制圧扱いにした（制圧勝利）。" : "自軍本陣を陥落扱いにした。";
+    debugSyncAll(); return;
+  }
+  if (act === "turn-next") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    applySupply(1);
+    turn++;
+    units.forEach(function (u) {
+      u.done = false; u.moved = false; u.prevPos = null;
+      u.turnStart = { x: u.x, y: u.y };
+    });
+    applySupply(0);
+    sel = null; reach = null; intentEnemy = null;
+    checkEnd();
+    if (!over) se("turnAlly");
+    debugMsg = "敵行動を飛ばしてターン" + turn + "にした（物資収支は1ターン分適用）。";
+    debugSyncAll(); return;
+  }
+  if (act === "turn-enemy") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    toggleDebugPanel(false);
+    endPlayerPhase();
+    return;
+  }
+  if (act === "act-reset") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    units.forEach(function (u) {
+      if (!u.team && !u.reinf) { u.done = false; u.moved = false; u.prevPos = null; }
+    });
+    debugMsg = "自軍全員の行動を回復した。";
+    debugSyncAll(); return;
+  }
+  if (act === "reinf") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    var pend = units.filter(function (u) { return u.reinf && !u.team; });
+    if (pend.length) {
+      pend.slice().forEach(function (r) {
+        var t = reinfTarget(r);
+        if (t) { r.x = t.x; r.y = t.y; tryMerge(r); }
+        else units = units.filter(function (u) { return u !== r; });
+      });
+      debugMsg = "増援隊を即合流させた。";
+    } else {
+      var hurt = units.filter(function (u) { return !u.team && !u.reinf && u.hp < u.max; })
+        .sort(function (a, b) { return a.hp / a.max - b.hp / b.max; })[0];
+      if (!hurt) {
+        debugMsg = "傷ついた自軍がいません（補充先なし）。敵兵力1や攻撃で減らしてから。";
+      } else {
+        campaign.unlocked.reinforce = true;
+        if (supply.ally.men <= 0) supply.ally.men = 60;
+        var r2 = callReinforcement(hurt);
+        if (r2) {
+          r2.x = hurt.x; r2.y = hurt.y; tryMerge(r2);
+          debugMsg = unitTitle(hurt) + "へ補充を即到着・合流させた。";
+        } else debugMsg = "補充を出せませんでした（自軍拠点を確認）。";
+      }
+    }
+    debugSyncAll(); return;
+  }
+  if (act === "ally-half") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    units.forEach(function (u) {
+      if (!u.team && !u.reinf) {
+        u.hp = Math.max(1, Math.floor(u.max / 2));
+        if (u.rosterIndex != null) campaign.rosterHp[u.rosterIndex] = u.hp;
+      }
+    });
+    debugMsg = "自軍全隊の兵力を半分にした（補充・回復の確認用）。";
+    debugSyncAll(); return;
+  }
+  if (act === "enemy-hp1") {
+    if (!debugBattleGuard()) { debugRefresh(false); return; }
+    debugTouch();
+    units.forEach(function (u) { if (u.team && !u.reinf) u.hp = 1; });
+    debugMsg = "敵全隊の兵力を1にした（撃破演出の確認用）。";
+    debugSyncAll(); return;
+  }
+  if (act === "fx-cutin-capture" || act === "fx-cutin-fall" || act === "fx-cutin-reinf") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (act === "fx-cutin-capture") {
+      showCutin({ team: 0, kicker: "拠点制圧",
+        title: debugInBattle() ? baseById(enemyHomeId).name : NODES[campaign.selected].name,
+        sub: "物資+20/ターン・予備+8/ターン　LEGITIMACY +1" });
+      se("capture");
+    } else if (act === "fx-cutin-fall") {
+      showCutin({ team: 1, kicker: "拠点陥落",
+        title: debugInBattle() ? baseById(allyHomeId).name : "マリティア軍本陣",
+        sub: "エストリア軍の手に落ちた。取り返せ。" });
+      se("loseBase");
+    } else {
+      showCutin({ mini: true, team: 0, kicker: "増援到着",
+        title: "街道の宿場から増援出撃", sub: "マリティア増援隊 兵40　合流先: アレン騎兵隊" });
+      se("reinforce");
+    }
+    return;
+  }
+  if (act === "fx-march" || act === "fx-march-back") {
+    if (screenMode !== "strategy") {
+      debugMsg = "行軍線は戦略画面で再生します。「戦略へ」で戻ってください。";
+      debugRefresh(false); return;
+    }
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    var selId = campaign.selected;
+    var destId = selId !== campaign.current ? selId :
+      (NODES.filter(function (n) { return canAttack(n); })[0] || NODES[1]).id;
+    if (act === "fx-march")
+      playMarch(campaign.current, destId,
+        "進軍 — " + NODES[destId].name + "へ", null);
+    else
+      playMarch(destId, campaign.current,
+        "帰還 — " + NODES[campaign.current].name + "へ戻る", null);
+    se("select");
+    return;
+  }
+  if (act === "fx-legit") {
+    debugTouch();
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (screenMode !== "strategy") showStrategy();
+    var fxDelta = parseInt(btn.getAttribute("data-delta"), 10) || 5;
+    changeLegitimacy(fxDelta, "デバッグ");
+    debugSyncAll();
+    return;
+  }
+  if (act === "fx-end") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    var fxWin = btn.getAttribute("data-win") === "1";
+    setEmblem("endEmblem", fxWin);
+    document.getElementById("endTitle").textContent = fxWin ? "勝利" : "敗北";
+    document.getElementById("endText").textContent = fxWin ?
+      "エストリア城を制圧しました。（演出テスト）" :
+      "マリティア軍本陣が陥落しました。（演出テスト）";
+    document.getElementById("retryBtn").textContent = "戻る";
+    presentEndOverlay();
+    bgmSetScene(fxWin ? "ending" : "defeat");
+    se(fxWin ? "victory" : "defeatEnd");
+    return;
+  }
+  if (act === "fx-toast") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (btn.getAttribute("data-urgent") === "1")
+      say("重要通知：拠点を制圧しました。報酬とLEGITIMACYの変動を確認してください。", true);
+    else
+      say("部隊をタップで選択。ドラッグで移動できます。");
+    return;
+  }
+  if (act === "fx-recruit") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (!isRecruited()) { debugTouch(); grantRecruit(null); }
+    showRecruit();
+    return;
+  }
+  if (act === "fx-levelup") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    /* 習得枠の行も見えるよう、次に習得が開くLvで再生する */
+    var fxLv = campaign.rosterLv[0] < 3 ? 3 :
+      campaign.rosterLv[0] < 5 ? 5 : campaign.rosterLv[0] + 1;
+    queueLevelUp({ rosterIndex: 0, name: ALLY_ROSTER[0].name,
+                   kind: ALLY_ROSTER[0].kind, lv: Math.min(LV_MAX, fxLv) });
+    return;
+  }
+  if (act === "fx-skillchoice") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (screenMode !== "strategy") showStrategy();
+    var choiceI = availableRosterIndices().filter(function (i) {
+      return rosterSpRemaining(i) > 0;
+    })[0];
+    if (choiceI == null) {
+      debugTouch();
+      if (!campaign.spBonus)
+        campaign.spBonus = ALLY_ROSTER.map(function () { return 0; });
+      choiceI = 0;
+      campaign.spBonus[choiceI] =
+        Math.min(9, (campaign.spBonus[choiceI] || 0) + 1);
+    }
+    formationSelIndex = choiceI;
+    openFormation(true);
+    openSkillChoice(choiceI, "formation");
+    return;
+  }
+  if (act === "fx-story") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    showStory();
+    return;
+  }
+  if (act === "fx-briefing") {
+    if (!battleNode) {
+      debugMsg = "ブリーフィングは戦闘中だけ出せます。先に「戦闘へ」。";
+      debugRefresh(false); return;
+    }
+    toggleDebugPanel(false);
+    fillBriefing();
+    document.getElementById("helpOverlay").hidden = false;
+    return;
+  }
+  if (act === "fx-attack") {
+    var kind2 = btn.getAttribute("data-kind");
+    var ko = btn.getAttribute("data-ko") === "1";
+    toggleDebugPanel(false);
+    if (!debugInBattle()) {
+      var selNode = NODES[campaign.selected];
+      if (!debugStartBattle(selNode && selNode.template ? selNode.id : 1)) return;
+      setTimeout(function () { debugPlayAttackFx(kind2, ko); }, 350);
+    } else {
+      debugHideOverlays();
+      debugPlayAttackFx(kind2, ko);
+    }
+    return;
+  }
+  if (act === "save-clear") {
+    confirmTwice("debugSaveClear", btn, "初期化？",
+      "通常セーブデータを消します。もう一度「初期化？」を押してください。",
+      function () {
+        try { window.localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        updateSaveUI();
+        debugMsg = "セーブデータを初期化した。";
+        debugRefresh(true);
+        say("セーブデータを初期化しました。", true);
+      });
+    return;
+  }
+}
+document.getElementById("debugPanel").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-dbg]") : null;
+  if (!btn || btn.disabled) return;
+  debugAction(btn.getAttribute("data-dbg"), btn);
+});
+document.getElementById("debugChip").addEventListener("click", function () {
+  toggleDebugPanel();
+});
+document.getElementById("storyDebugBtn").addEventListener("click", function (ev) {
+  ev.stopPropagation();   /* あらすじ送りと重ねない */
+  setDebugMode(true, true);
+});
+document.getElementById("manualDebugBtn").addEventListener("click", function () {
+  document.getElementById("manualOverlay").hidden = true;
+  setDebugMode(true, true);
+});
+document.addEventListener("keydown", function (ev) {
+  if (!debugMode || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  var tag = ev.target && ev.target.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  if (ev.key === "d" || ev.key === "D") toggleDebugPanel();
+});
+(function initDebug() {
+  var sel = document.getElementById("debugLv");
+  for (var lv = 1; lv <= LV_MAX; lv++) {
+    var opt = document.createElement("option");
+    opt.value = String(lv); opt.textContent = "Lv" + lv;
+    sel.appendChild(opt);
+  }
+  sel.value = "10";
+  if (DEBUG_ALLOWED) {
+    /* 入口ボタンは ?debug=1 のときだけ出す（通常表示では hidden のまま） */
+    document.getElementById("storyDebugBtn").hidden = false;
+    document.getElementById("manualDebugBtn").hidden = false;
+    setDebugMode(true, false);
+  }
+})();

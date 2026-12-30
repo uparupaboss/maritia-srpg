@@ -1,0 +1,609 @@
+/* ============================================================
+   audio.js — 音声再生: SE合成エンジン＋BGM（<audio>クロスフェード／ジングルダッキング）
+   読み込み順は index.html の <script> 順（audio → state →
+   render → logic → ui → debug → main）。全ファイルで
+   グローバルを共有する classic script。
+   ============================================================ */
+"use strict";
+/* ============================================================
+   効果音エンジン（Web Audio API合成・外部ファイルなし）
+   AudioContext → DynamicsCompressor → master gain → destination。
+   コンプレッサーで音圧を底上げしつつ割れを防ぐので、iPhoneの
+   スピーカーでも弱い音から存在感のある音になる。
+   SE.play(name) で鳴らし、SE.unlock() で初回解禁（iOS対策）、
+   SE.setEnabled(bool) が音オン/オフ。ゲーム側は下の se() 経由で
+   呼び、seLog に実際に鳴らした名前を記録する（検証用・直近100件）。
+   ============================================================ */
+var SE = (function () {
+  var ctx = null, master = null, dest = null, noiseBuf = null;
+  var enabled = true;
+  function ensure() {
+    if (!enabled) return null;
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.12;
+      master = ctx.createGain();
+      master.gain.value = 0.85;
+      comp.connect(master);
+      master.connect(ctx.destination);
+      dest = comp;
+      /* 共通ノイズバッファ（1.2秒） */
+      var len = Math.floor(ctx.sampleRate * 1.2);
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === "suspended") {
+      var p = ctx.resume();
+      if (p && p.catch) p.catch(function () {});
+    }
+    return ctx;
+  }
+  function tone(freq, endFreq, dur, type, vol, delay) {
+    var c = ensure(); if (!c) return;
+    var t = c.currentTime + (delay || 0);
+    var osc = c.createOscillator(), g = c.createGain();
+    osc.type = type || "triangle";
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq && endFreq !== freq)
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol == null ? 0.25 : vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  function noise(dur, filterFreq, endFreq, type, vol, delay, q) {
+    var c = ensure(); if (!c) return;
+    var t = c.currentTime + (delay || 0);
+    var src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    var f = c.createBiquadFilter();
+    f.type = type || "bandpass";
+    f.frequency.setValueAtTime(filterFreq, t);
+    if (endFreq && endFreq !== filterFreq)
+      f.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+    f.Q.value = q == null ? 2.0 : q;
+    var g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol == null ? 0.25 : vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(dest);
+    src.start(t); src.stop(t + dur + 0.02);
+  }
+  function arp(freqs, dur, type, vol, step, lastDur) {
+    freqs.forEach(function (fr, i) {
+      tone(fr, fr, (lastDur && i === freqs.length - 1) ? lastDur : dur,
+           type, vol, i * step);
+    });
+  }
+  var sfx = {
+    /* UI */
+    select: function () { tone(560, 740, 0.055, "triangle", 0.22); },
+    confirm: function () {
+      tone(523, 523, 0.07, "triangle", 0.24);
+      tone(784, 784, 0.14, "triangle", 0.28, 0.055);
+    },
+    cancel: function () { tone(380, 260, 0.08, "triangle", 0.2); },
+    error: function () {
+      tone(190, 140, 0.11, "sawtooth", 0.16);
+      tone(150, 110, 0.13, "sawtooth", 0.16, 0.09);
+    },
+    info: function () { tone(660, 880, 0.05, "sine", 0.16); },
+    save: function () { arp([523, 659, 784, 1047], 0.11, "triangle", 0.18, 0.045); },
+    load: function () { arp([784, 659, 523], 0.11, "triangle", 0.18, 0.045); },
+    /* 移動・行動 */
+    step: function () {
+      noise(0.06, 420, 180, "lowpass", 0.22, 0, 1.2);
+      tone(110, 55, 0.06, "sine", 0.18);
+    },
+    wait: function () { tone(240, 180, 0.08, "sine", 0.2); },
+    reinforce: function () { arp([392, 494, 587, 784], 0.18, "triangle", 0.2, 0.055); },
+    /* 戦闘 */
+    attack: function () {   /* 近接：風切り＋鉄の衝突＋重低音 */
+      noise(0.09, 2400, 700, "bandpass", 0.28, 0, 2.5);
+      tone(150, 48, 0.14, "triangle", 0.42, 0.03);
+      noise(0.14, 1800, 420, "highpass", 0.25, 0.03, 1.0);
+    },
+    bow: function () {      /* 弓：弦＋風切り */
+      tone(420, 190, 0.08, "triangle", 0.24);
+      noise(0.12, 3200, 1100, "bandpass", 0.22, 0.02, 3.0);
+    },
+    magic: function () {    /* 術：閃き＋魔力炸裂 */
+      [660, 880, 1320].forEach(function (fr, i) {
+        tone(fr, fr * 1.12, 0.16, "sine", 0.16, i * 0.035);
+      });
+      noise(0.28, 1200, 280, "bandpass", 0.28, 0.08, 1.8);
+      tone(180, 60, 0.22, "sawtooth", 0.18, 0.08);
+    },
+    hit: function () {      /* 通常被弾 */
+      tone(130, 45, 0.15, "triangle", 0.38);
+      noise(0.1, 900, 250, "lowpass", 0.3, 0, 1.2);
+    },
+    crit: function () {     /* 会心・有利相性 */
+      tone(160, 42, 0.24, "sawtooth", 0.36);
+      noise(0.2, 2600, 500, "bandpass", 0.35, 0, 1.5);
+      tone(1046, 1318, 0.16, "triangle", 0.22, 0.04);
+    },
+    defeat: function () {   /* 部隊撃破 */
+      tone(140, 34, 0.36, "sawtooth", 0.34);
+      noise(0.32, 800, 140, "lowpass", 0.34, 0, 1.0);
+      tone(98, 49, 0.42, "triangle", 0.28, 0.08);
+    },
+    /* 演出・進行 */
+    turnAlly: function () {
+      tone(110, 82, 0.14, "triangle", 0.28);
+      tone(392, 392, 0.16, "triangle", 0.2, 0.06);
+      tone(523, 523, 0.24, "triangle", 0.24, 0.14);
+    },
+    turnEnemy: function () {
+      tone(98, 70, 0.18, "sawtooth", 0.2);
+      tone(233, 220, 0.28, "sawtooth", 0.16, 0.08);
+    },
+    cutin: function () {    /* カットイン出現（帯＋陣太鼓） */
+      noise(0.22, 400, 2200, "bandpass", 0.26, 0, 2.0);
+      tone(110, 45, 0.32, "triangle", 0.42, 0.04);
+    },
+    capture: function () {
+      arp([392, 523, 659, 784], 0.24, "triangle", 0.26, 0.09);
+      tone(1047, 1047, 0.45, "triangle", 0.28, 0.38);
+    },
+    loseBase: function () {
+      [311, 277, 233, 196].forEach(function (fr, i) {
+        tone(fr, fr * 0.98, 0.28, "sawtooth", 0.2, i * 0.1);
+      });
+    },
+    levelUp: function () { arp([523, 659, 784, 1047, 1319], 0.18, "triangle", 0.24, 0.07); },
+    classChange: function () {
+      arp([262, 330, 392, 523, 659, 784], 0.32, "triangle", 0.22, 0.065);
+      tone(1047, 1047, 0.55, "sine", 0.26, 0.42);
+    },
+    skillGet: function () { arp([880, 1175, 1568], 0.22, "sine", 0.22, 0.06); },
+    recruit: function () { arp([392, 523, 659, 523, 784, 1047], 0.26, "triangle", 0.24, 0.085); },
+    victory: function () {
+      [392, 392, 392, 523, 659, 784].forEach(function (fr, i) {
+        tone(fr, fr, i === 5 ? 0.6 : 0.16, "triangle", 0.28,
+             [0, 0.12, 0.24, 0.38, 0.52, 0.68][i]);
+      });
+    },
+    defeatEnd: function () {
+      [294, 277, 262, 220].forEach(function (fr, i) {
+        tone(fr, fr * 0.96, 0.42, "sawtooth", 0.2, i * 0.2);
+      });
+    }
+  };
+  return {
+    play: function (name) {
+      if (!enabled || !sfx[name]) return false;
+      try { sfx[name](); } catch (e) { return false; }
+      return true;
+    },
+    setEnabled: function (v) { enabled = !!v; },
+    isEnabled: function () { return enabled; },
+    unlock: function () { try { ensure(); } catch (e) {} },
+    names: function () { return Object.keys(sfx); }
+  };
+})();
+/* ゲーム側の呼び口。se("hit", {kind:兵種, advantage:相性有利, ko:撃破}) は
+   兵科別の攻撃音＋crit／defeat の重ね鳴らしに展開する。旧名（place等）は
+   互換のため新しい音へ読み替える。音オフでは記録も再生もしない。 */
+var seOn = true, seLog = [];
+var SE_ALIAS = { place: "step", warn: "error", hurt: "hit", spawn: "reinforce",
+                 merge: "confirm", turn: "turnAlly", win: "victory",
+                 lose: "defeatEnd", heal: "confirm" };
+function sePlayOne(name, opts) {
+  if (SE.names().indexOf(name) < 0) return false;
+  seLog.push({ kind: name, opts: opts || {} });
+  if (seLog.length > 100) seLog.shift();
+  SE.play(name);
+  return true;
+}
+function se(kind, opts) {
+  if (!seOn || !SE.isEnabled()) return;
+  var o = opts || {};
+  if (kind === "hit" && (o.kind || o.advantage || o.ko)) {
+    sePlayOne(o.kind === "弓" ? "bow" : o.kind === "術" ? "magic" : "attack", o);
+    if (o.advantage) sePlayOne("crit", o);
+    if (o.ko) sePlayOne("defeat", o);
+    return;
+  }
+  sePlayOne(SE_ALIAS[kind] || kind, o);
+}
+/* ============================================================
+   BGMエンジン（<audio>要素ベース・実データ再生）
+   全曲をAudio要素で管理し、場面切替は約0.6秒クロスフェード、
+   ジングルはBGMをダッキング（0.25倍）して単発再生する。
+   音量 = baseVol × masterVol(0.7) × duckFactor × fade。
+   曲目: 新曲「March Upon the Iron Gate」のカット6種
+   （title 0-16秒／strategy 16-48秒／boss 48-80秒／enemy
+   80-112秒はMP3ループ、defeat 112-128秒／ending 144-178
+   秒はMP3単発）、前作「Beyond the Sacred Gate」のカット
+   （field 16-48秒はMP3ループ）、新曲「Banners
+   at the Gate」のカット3種（recruitジングル 0-8秒／
+   levelUpジングル 8-16秒はMP3単発、prep 16-48秒は
+   MP3ループ。いずれも末尾1秒フェード済み）。
+   MP3はbaseVol 0.5で従来の0.35相当（実測ラウドネスが
+   旧曲とほぼ同水準）。titleはイントロで約4.5LU静かな
+   ため0.65に持ち上げ、Bannersのジングルは平均音量の差
+   （recruit -15.5dB／levelUp -17.1dB）を均して
+   recruit 0.55／levelUp 0.65、prepは他場面と同等の0.5。
+   ジングルは8秒あるため、ダッキングは末尾フェードに
+   合わせて7.6秒で戻し始め約8秒で復帰する。
+   preloadはtitleとジングルだけauto、他は通信量を抑えて
+   metadata（再生時に読み込む）。SEとは別にオン/オフでき、
+   設定はlocalStorageに保存する。初回タップで解禁し（iOS
+   対策）、画面を離れたら止めて戻ったら再開する。デバッグ
+   単体再生は override で場面追随を一時的に上書きする。
+   ============================================================ */
+var AUDIO_SETTINGS_KEY = "hex-island-srpg-audio-v1";
+var bgmOn = true;
+try {
+  var _audioSettings = JSON.parse(
+    window.localStorage.getItem(AUDIO_SETTINGS_KEY) || "null");
+  if (_audioSettings) {
+    if (typeof _audioSettings.se === "boolean") seOn = _audioSettings.se;
+    if (typeof _audioSettings.bgm === "boolean") bgmOn = _audioSettings.bgm;
+  }
+} catch (e) { /* 読めない環境では初期値オン */ }
+SE.setEnabled(seOn);
+function saveAudioSettings() {
+  try {
+    window.localStorage.setItem(AUDIO_SETTINGS_KEY,
+      JSON.stringify({ se: seOn, bgm: bgmOn }));
+  } catch (e) { /* 保存できない環境ではその場限り */ }
+}
+var enemyTurnActive = false;   /* 敵軍ターン中（BGM場面判定用） */
+var BGM = (function () {
+  var tracks = {};
+  var jingles = {};
+  var currentName = null;
+  var currentEl = null;
+  var masterVol = 0.7;
+  var duckFactor = 1.0;
+  var enabled = bgmOn;
+  var fadeTimer = null;
+  var duckTimer = null;
+  var duckRaf = null;
+  var scene = null;        /* ゲーム側が指定する場面 */
+  var override = null;     /* デバッグ固定（曲名 or "none"） */
+  var unlocked = false;    /* 初回タップ解禁済みか */
+  var suspended = false;   /* 画面離脱で止めているか */
+  var currentEnded = false; /* 単発曲（ending/defeat）再生終了 */
+
+  function desired() {
+    return override ? (override === "none" ? null : override) : scene;
+  }
+  function applyVol(el) {
+    if (!el) return;
+    var base = el._baseVol == null ? 1.0 : el._baseVol;
+    var fade = el._fade == null ? 1.0 : el._fade;
+    /* ジングル自体はダッキング対象外（BGMだけ下げる） */
+    var duck = el._isJingle ? 1.0 : duckFactor;
+    el.volume = Math.max(0, Math.min(1, base * masterVol * duck * fade));
+  }
+  function refreshAllVolumes() {
+    Object.keys(tracks).forEach(function (k) { applyVol(tracks[k]); });
+    Object.keys(jingles).forEach(function (k) { applyVol(jingles[k]); });
+  }
+  function makeAudio(src, opts) {
+    opts = opts || {};
+    var el = new Audio(src);
+    el.loop = opts.loop !== false;
+    el.preload = opts.preload || "metadata";
+    el.playsInline = true;
+    el._baseVol = opts.vol == null ? 1.0 : opts.vol;
+    el._isJingle = !!opts.jingle;
+    el._duckRatio = opts.duckRatio == null ? 0.25 : opts.duckRatio;
+    el._duckHoldMs = opts.holdMs == null ? 1200 : opts.holdMs;
+    el._fade = el.loop ? 0 : 1;
+    el._fadeRaf = null;
+    applyVol(el);
+    return el;
+  }
+  function register(map, name, src, opts) {
+    if (map[name]) {
+      map[name].pause();
+      map[name].removeAttribute("src");
+    }
+    var el = makeAudio(src, opts);
+    if (map === tracks) {
+      el.addEventListener("ended", function () {
+        if (el === currentEl) currentEnded = true;
+      });
+    }
+    map[name] = el;
+  }
+  /* 要素ごとにフェードを進める（クロスフェードで両曲同時に動かす） */
+  function fade(el, to, ms, onDone) {
+    if (!el) return;
+    if (el._fadeRaf) cancelAnimationFrame(el._fadeRaf);
+    var start = el._fade == null ? 0 : el._fade;
+    var t0 = performance.now();
+    var step = function (now) {
+      var p = Math.min(1, (now - t0) / Math.max(1, ms));
+      el._fade = start + (to - start) * p;
+      applyVol(el);
+      if (p < 1) {
+        el._fadeRaf = requestAnimationFrame(step);
+        fadeTimer = el._fadeRaf;
+      } else {
+        el._fadeRaf = null;
+        if (onDone) onDone();
+      }
+    };
+    el._fadeRaf = requestAnimationFrame(step);
+    fadeTimer = el._fadeRaf;
+  }
+  function animateDuck(to, ms, onDone) {
+    if (duckRaf) cancelAnimationFrame(duckRaf);
+    var start = duckFactor, t0 = performance.now();
+    var step = function (now) {
+      var p = Math.min(1, (now - t0) / Math.max(1, ms));
+      duckFactor = start + (to - start) * p;
+      refreshAllVolumes();
+      if (p < 1) duckRaf = requestAnimationFrame(step);
+      else { duckRaf = null; if (onDone) onDone(); }
+    };
+    duckRaf = requestAnimationFrame(step);
+  }
+  function duck(ratio, holdMs) {
+    if (ratio == null) ratio = 0.25;
+    if (holdMs == null) holdMs = 1200;
+    clearTimeout(duckTimer);
+    animateDuck(ratio, 40);
+    duckTimer = setTimeout(function () { animateDuck(1.0, 350); }, holdMs);
+  }
+  function tryPlay(el) {
+    var p = el.play();
+    if (p && p.catch) p.catch(function () { /* 解禁前・読込失敗は無音のまま */ });
+  }
+  function fadeOutEl(el, ms) {
+    fade(el, 0, ms, function () {
+      if (el !== currentEl) { el.pause(); el.currentTime = 0; }
+    });
+  }
+  /* 曲を頭から再生し、他の曲はすべてフェードアウトして止める */
+  function playTrack(name, crossfadeMs) {
+    var next = tracks[name];
+    if (!next) return;
+    var prev = currentEl;
+    currentName = name;
+    currentEl = next;
+    currentEnded = false;
+    next._fade = 0;
+    applyVol(next);
+    try { next.currentTime = 0; } catch (e) { /* 読込前でも再生で頭から */ }
+    tryPlay(next);
+    fade(next, 1, crossfadeMs);
+    Object.keys(tracks).forEach(function (k) {
+      var el = tracks[k];
+      if (el !== next && !el.paused) fadeOutEl(el, crossfadeMs);
+    });
+    if (prev && prev !== next && prev.paused) { prev._fade = 0; applyVol(prev); }
+  }
+  function stopCurrent(fadeMs) {
+    if (!currentEl) return;
+    var prev = currentEl;
+    currentName = null;
+    currentEl = null;
+    currentEnded = false;
+    fade(prev, 0, fadeMs, function () {
+      if (prev !== currentEl) { prev.pause(); prev.currentTime = 0; }
+    });
+  }
+  /* 場面（またはデバッグ固定）に再生状態を合わせる。
+     同じ曲は鳴らし直さない（単発曲の終了後も場面が同じ間は無音）。
+     force時は同じ曲でも頭から再生する（デバッグ単体再生・再開用）。 */
+  function sync(force) {
+    if (!unlocked || !enabled || suspended) return;
+    var name = desired();
+    if (!name) { stopCurrent(600); return; }
+    if (currentName === name && currentEl && !force) {
+      if (!currentEnded && currentEl.paused) {
+        currentEl._fade = 1;
+        applyVol(currentEl);
+        tryPlay(currentEl);
+      }
+      return;
+    }
+    playTrack(name, 600);
+  }
+  function pauseAll() {
+    Object.keys(tracks).forEach(function (k) {
+      var el = tracks[k];
+      if (el._fadeRaf) { cancelAnimationFrame(el._fadeRaf); el._fadeRaf = null; }
+      el.pause();
+      el._fade = 0;
+      applyVol(el);
+    });
+    Object.keys(jingles).forEach(function (k) { jingles[k].pause(); });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (currentEl && !currentEl.paused) {
+        suspended = true;
+        currentEl.pause();
+      }
+      Object.keys(jingles).forEach(function (k) { jingles[k].pause(); });
+    } else if (suspended) {
+      suspended = false;
+      sync(false);
+    }
+  });
+  window.addEventListener("pagehide", function () {
+    if (currentEl && !currentEl.paused) {
+      suspended = true;
+      currentEl.pause();
+    }
+  });
+  return {
+    /* ループBGM登録（mp3 / wav）。optsで単発・preloadも指定できる */
+    load: function (name, src, vol, opts) {
+      opts = opts || {};
+      register(tracks, name, src, {
+        loop: opts.loop !== false,
+        vol: vol == null ? 1.0 : vol,
+        preload: opts.preload || "metadata"
+      });
+    },
+    /* 単発ジングル登録（mp3 / wav）。optsでダッキング量・保持時間も指定できる */
+    loadJingle: function (name, src, vol, opts) {
+      opts = opts || {};
+      register(jingles, name, src, {
+        loop: false, jingle: true,
+        vol: vol == null ? 1.0 : vol, preload: "auto",
+        duckRatio: opts.duckRatio, holdMs: opts.holdMs
+      });
+    },
+    play: function (name, crossfadeMs) {
+      if (!tracks[name]) return;
+      scene = name;
+      override = null;
+      if (!enabled || !unlocked || suspended) return;
+      if (currentName === name && currentEl && !currentEnded) return;
+      playTrack(name, crossfadeMs == null ? 600 : crossfadeMs);
+    },
+    jingle: function (name, opts) {
+      opts = opts || {};
+      if (!enabled || !unlocked || !jingles[name]) return false;
+      var el = jingles[name];
+      /* 8秒ジングル同士が重ならないよう、他のジングルは止める */
+      Object.keys(jingles).forEach(function (k) {
+        if (jingles[k] !== el && !jingles[k].paused) {
+          jingles[k].pause();
+          try { jingles[k].currentTime = 0; } catch (e) { /* 読込前はそのまま */ }
+        }
+      });
+      duck(opts.duckRatio == null ? el._duckRatio : opts.duckRatio,
+           opts.holdMs == null ? el._duckHoldMs : opts.holdMs);
+      el.pause();
+      try { el.currentTime = 0; } catch (e) { /* 読込前はそのまま再生 */ }
+      el._fade = 1;
+      applyVol(el);
+      tryPlay(el);
+      return true;
+    },
+    stop: function (fadeMs) {
+      scene = null;
+      override = null;
+      stopCurrent(fadeMs == null ? 300 : fadeMs);
+    },
+    setVolume: function (v) {
+      masterVol = Math.max(0, Math.min(1, v));
+      refreshAllVolumes();
+    },
+    setEnabled: function (v) {
+      enabled = !!v;
+      bgmOn = enabled;
+      saveAudioSettings();
+      if (!enabled) {
+        pauseAll();
+      } else {
+        unlocked = true;   /* 切替操作そのものがユーザー操作 */
+        suspended = false;
+        if (desired() && desired() === currentName && currentEl &&
+            !currentEnded) {
+          currentEl._fade = 1;
+          applyVol(currentEl);
+          tryPlay(currentEl);
+        } else {
+          sync(true);
+        }
+      }
+    },
+    unlock: function () {
+      unlocked = true;
+      if (enabled && !suspended) sync(false);
+    },
+    /* ゲーム側の配線（場面追随・デバッグ固定） */
+    setScene: function (name) {
+      if (!tracks[name]) return;
+      scene = name;
+      sync(false);
+    },
+    playOverride: function (name) {
+      override = name;
+      sync(true);
+    },
+    clearOverride: function () {
+      if (override === null) return;
+      override = null;
+      sync(false);
+    },
+    duck: duck,
+    isEnabled: function () { return enabled; },
+    scene: function () { return scene; },
+    desired: desired,
+    override: function () { return override; },
+    current: function () {
+      return currentEnded ? null : currentName;
+    },
+    state: function () {
+      if (!currentEl) return "none";
+      return currentEl.paused ? "paused" : "running";
+    }
+  };
+})();
+/* 曲の登録。title/strategy/enemy/boss/ending/defeatは新曲
+   「March Upon the Iron Gate」のカット（assets/bgm/*.mp3、
+   baseVol 0.5＝×masterVol 0.7で従来の0.35相当。titleは
+   イントロが静かな分0.65）、ending/defeatは単発。
+   fieldは前作「Beyond the Sacred Gate」16-48秒のカット
+   （従来どおり0.5）。
+   prepと加入・レベルアップの
+   ジングルは新曲「Banners at the Gate」のカット
+   （prep 16-48秒ループ＝他場面と同等0.5、recruit 0-8秒
+   0.55／levelUp 8-16秒 0.65で平均音量を均す。ジングルは
+   8秒あるためダッキング保持は7.6秒＝末尾フェードに
+   合わせて戻し始め、約8秒でBGMが復帰する）。 */
+BGM.load("title", "assets/bgm/title.mp3", 0.65, { preload: "auto" });
+BGM.load("strategy", "assets/bgm/strategy.mp3", 0.5);
+BGM.load("prep", "assets/bgm/prep.mp3", 0.5);
+BGM.load("field", "assets/bgm/field.mp3", 0.5);
+BGM.load("enemy", "assets/bgm/enemy.mp3", 0.5);
+BGM.load("boss", "assets/bgm/boss.mp3", 0.5);
+BGM.load("ending", "assets/bgm/ending.mp3", 0.5, { loop: false });
+BGM.load("defeat", "assets/bgm/defeat.mp3", 0.5, { loop: false });
+BGM.loadJingle("recruit", "assets/bgm/jingle_recruit.mp3", 0.55,
+  { duckRatio: 0.25, holdMs: 7600 });
+BGM.loadJingle("levelUp", "assets/bgm/jingle_levelup.mp3", 0.65,
+  { duckRatio: 0.25, holdMs: 7600 });
+function bgmSetScene(name) { BGM.setScene(name); }
+/* 現在の画面状態から場面を決める（あらすじ閉じ・デバッグ解除等の復帰用） */
+function bgmSceneForState() {
+  var story = document.getElementById("storyOverlay");
+  if (story && !story.hidden) return "title";
+  if (!document.getElementById("formationOverlay").hidden ||
+      !document.getElementById("skillOverlay").hidden ||
+      !document.getElementById("skillChoiceOverlay").hidden ||
+      !document.getElementById("classOverlay").hidden)
+    return "prep";
+  if (campaign && campaign.over)
+    return campaign.over.win ? "ending" : "defeat";
+  if (screenMode === "tactical") {
+    if (over) return over.win ? "ending" : "defeat";
+    if (enemyTurnActive && !(battleNode && battleNode.id === 7))
+      return "enemy";
+    return battleNode && battleNode.id === 7 ? "boss" : "field";
+  }
+  return "strategy";
+}
+function bgmSyncScene() { bgmSetScene(bgmSceneForState()); }
+/* 仲間加入・レベルアップ: BGMオンならジングル優先（SEは止める）、
+   BGMオフなら従来のSEで知らせる */
+function bgmJingleOrSe(name) {
+  if (bgmOn && BGM.jingle(name)) return;
+  se(name);
+}
+/* 初回タップで解禁し、中断（着信・画面ロック等）後の再開にも追随する */
+document.addEventListener("pointerdown", function () {
+  SE.unlock();
+  BGM.unlock();
+}, true);

@@ -1,0 +1,2220 @@
+/* ============================================================
+   ui.js — 画面UI: 案内／あらすじ／ヘルプ／カットイン、編成／スキル／クラス画面、操作バー・入力
+   読み込み順は index.html の <script> 順（audio → state →
+   render → logic → ui → debug → main）。全ファイルで
+   グローバルを共有する classic script。
+   ============================================================ */
+"use strict";
+/* ---------- 案内（既読はセッション内で省略） ---------- */
+var seenGuides = {}, currentGuideKey = null, pendingGuides = [];
+function showGuide(key, title, text) {
+  if (seenGuides[key]) return;
+  if (!document.getElementById("guideBar").hidden && currentGuideKey !== key) {
+    if (!pendingGuides.some(function (g) { return g[0] === key; }))
+      pendingGuides.push([key, title, text]);
+    return;
+  }
+  currentGuideKey = key;
+  document.getElementById("guideTitle").textContent = title;
+  document.getElementById("guideText").textContent = text;
+  document.getElementById("guideBar").hidden = false;
+}
+function hideGuide() {
+  if (currentGuideKey) seenGuides[currentGuideKey] = true;
+  currentGuideKey = null;
+  document.getElementById("guideBar").hidden = true;
+  flushToast();
+  if (pendingGuides.length) {
+    var next = pendingGuides.shift();
+    showGuide(next[0], next[1], next[2]);
+    return;
+  }
+  tryShowLevelUp();
+}
+/* レベルアップ演出: 暗転＋大きな顔グラ＋金の輪。上がった能力だけを
+   1行ずつ音に合わせて出し、タップで全表示する。敵ターン中・他の
+   ウインドウ表示中はキューに溜めて安全な場面で出す。 */
+var levelUpQueue = [], levelUpCurrent = null;
+var levelUpTimers = [], levelUpRevealed = 0;
+function clearLevelUpTimers() {
+  levelUpTimers.forEach(function (t) { clearTimeout(t); });
+  levelUpTimers = [];
+}
+function queueLevelUp(u, sounded) {
+  levelUpQueue.push({
+    rosterIndex: u.rosterIndex,
+    name: u.name || unitTitle(u),
+    title: unitTitle(u),
+    kind: u.kind,
+    lv: u.lv,
+    prevLv: Math.max(1, u.lv - 1),
+    sounded: !!sounded
+  });
+  tryShowLevelUp();
+}
+function levelUpRowsFor(cur) {
+  var rows = [];
+  var i = cur.rosterIndex;
+  var r = i != null && ALLY_ROSTER[i] ? ALLY_ROSTER[i] :
+    { kind: cur.kind || "歩", name: cur.name };
+  var kind = r.kind || cur.kind || "歩";
+  var eq = i != null && campaign ? equippedSkills(i) : {};
+  var classId = i != null && campaign && campaign.rosterClass ?
+    campaign.rosterClass[i] : null;
+  var before = computeUnitStats(kind, cur.prevLv, eq, classId, r);
+  var after = computeUnitStats(kind, cur.lv, eq, classId, r);
+  if (after.maxHp !== before.maxHp)
+    rows.push({ label: "指揮上限", old: before.maxHp, value: after.maxHp,
+                delta: "+" + (after.maxHp - before.maxHp) });
+  if (LEARN_LVS.indexOf(cur.lv) >= 0)
+    rows.push({ label: "スキル習得枠", old: spTotalForLv(cur.prevLv),
+                value: spTotalForLv(cur.lv), delta: "+1" });
+  if (after.r !== before.r)
+    rows.push({ label: "部隊の大きさ", old: before.r * 2, value: after.r * 2,
+                delta: "+" + ((after.r - before.r) * 2) });
+  if (cur.lv === CLASS_CHANGE_LV && i != null && campaign && !rosterClass(i))
+    rows.push({ label: "クラスチェンジ", old: "—", value: "可能", delta: "解放" });
+  return rows;
+}
+function setLevelUpButtonsEnabled(on) {
+  document.getElementById("levelUpSkillBtn").disabled = !on;
+  document.getElementById("levelUpCloseBtn").disabled = !on;
+}
+function revealLevelUp(all) {
+  var rows = document.querySelectorAll("#levelUpRows .luRow");
+  if (!rows.length) {
+    levelUpRevealed = 0;
+    document.getElementById("levelUpOverlay").classList.add("revealed");
+    setLevelUpButtonsEnabled(true);
+    return true;
+  }
+  var target = all ? rows.length : Math.min(rows.length, levelUpRevealed + 1);
+  for (var i = levelUpRevealed; i < target; i++) rows[i].classList.add("show");
+  levelUpRevealed = target;
+  var done = levelUpRevealed >= rows.length;
+  document.getElementById("levelUpOverlay").classList.toggle("revealed", done);
+  setLevelUpButtonsEnabled(done);
+  if (done) clearLevelUpTimers();
+  return done;
+}
+function tryShowLevelUp() {
+  if (levelUpCurrent || !levelUpQueue.length || busy) return;
+  var blockers = ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay", "marchOverlay",
+                  "formationOverlay", "skillOverlay", "skillChoiceOverlay", "classOverlay", "campaignEnd",
+                  "recruitOverlay"];
+  for (var i = 0; i < blockers.length; i++)
+    if (!document.getElementById(blockers[i]).hidden) return;
+  levelUpCurrent = levelUpQueue.shift();
+  var cur = levelUpCurrent;
+  var roster = cur.rosterIndex != null ? ALLY_ROSTER[cur.rosterIndex] : null;
+  var kind = (roster && roster.kind) || cur.kind || "歩";
+  var faceKey = roster ? faceKeyForRoster(roster) : FACE_BY_NAME[cur.name];
+  var classKey = CLASS_ICON_BY_KIND[kind] || "infantry";
+  var face = document.getElementById("levelUpFace");
+  face.src = "assets/faces/" + (faceKey || "mob-soldier") + ".webp";
+  face.alt = cur.name;
+  document.getElementById("levelUpClassIcon").src =
+    "assets/class-icons/" + classKey + "-ally.webp";
+  document.getElementById("levelUpClassBg").src =
+    "assets/class-icons/" + classKey + "-ally.webp";
+  document.getElementById("levelUpTitle").textContent =
+    cur.name + TYPE[kind].label;
+  document.getElementById("levelUpLvOld").textContent = "Lv" + cur.prevLv;
+  document.getElementById("levelUpLvNum").textContent = "Lv" + cur.lv;
+  var rows = levelUpRowsFor(cur);
+  document.getElementById("levelUpRows").innerHTML = rows.map(function (row) {
+    return "<div class='luRow'><span class='luLabel'>" + row.label + "</span>" +
+      "<span class='luValue'><span class='luOld'>" + row.old + "</span> ▶ " +
+      row.value + "　" + row.delta + "</span></div>";
+  }).join("");
+  document.getElementById("levelUpText").textContent =
+    screenMode === "strategy" ? "" : "戦闘後は編成でスキルを取得できます。";
+  var sp = cur.rosterIndex != null && campaign ?
+    rosterSpRemaining(cur.rosterIndex) : 0;
+  document.getElementById("levelUpSkillBtn").textContent =
+    screenMode !== "strategy" ? "閉じる" :
+    sp > 0 ? "スキル3択" : "編成へ";
+  document.getElementById("levelUpCloseBtn").hidden = screenMode !== "strategy";
+  var ov = document.getElementById("levelUpOverlay");
+  ov.classList.remove("revealed");
+  ov.hidden = false;
+  /* アニメーションを毎回頭から再生する */
+  ["levelUpFace", "levelUpClassIcon", "levelUpLvNum"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "";
+  });
+  clearLevelUpTimers();
+  levelUpRevealed = 0;
+  setLevelUpButtonsEnabled(false);
+  if (!cur.sounded) bgmJingleOrSe("levelUp");
+  if (coinReduceMotion || window.__FAST) {
+    revealLevelUp(true);
+  } else {
+    rows.forEach(function (_, idx) {
+      levelUpTimers.push(setTimeout(function () {
+        if (!levelUpCurrent) return;
+        revealLevelUp(false);
+        se("info");
+      }, 520 + idx * 430));
+    });
+    if (!rows.length) revealLevelUp(true);
+  }
+}
+function closeLevelUp(goSkill) {
+  var cur = levelUpCurrent;
+  clearLevelUpTimers();
+  levelUpCurrent = null;
+  document.getElementById("levelUpOverlay").hidden = true;
+  if (goSkill && screenMode === "strategy" && cur && cur.rosterIndex != null) {
+    formationSelIndex = cur.rosterIndex;
+    openFormation(true);
+    if (rosterSpRemaining(cur.rosterIndex) > 0)
+      openSkillChoice(cur.rosterIndex, "formation");
+    else openSkill(cur.rosterIndex);
+    return;
+  }
+  tryShowLevelUp();
+}
+document.getElementById("levelUpOverlay").addEventListener("click", function (ev) {
+  if (ev.target.closest && ev.target.closest("button")) return;
+  if (!revealLevelUp(true)) return;
+  se("select");
+});
+document.getElementById("levelUpSkillBtn").addEventListener("click", function () {
+  if (screenMode !== "strategy") se("cancel");   /* 戦術中は「閉じる」 */
+  closeLevelUp(true);
+});
+document.getElementById("levelUpCloseBtn").addEventListener("click", function () {
+  se("cancel");
+  closeLevelUp(false);
+});
+/* 遠回りマップの報酬: 敵隊長が仲間になる。加入Lvは遠回りの段階に合わせ
+   （見張り塔・農地でLv2）、兵力は満員。出撃は自動では入れず、編成で
+   選ばせる（出撃上限7を維持し、楽になりすぎないようにする） */
+function grantRecruit(node) {
+  if (!campaign || isRecruited()) return false;
+  campaign.recruited = campaign.recruited || {};
+  campaign.recruited[RECRUIT_ID] = true;
+  var i = recruitIndex();
+  campaign.rosterLv[i] = Math.max(campaign.rosterLv[i] || 1,
+    node ? Math.max(2, node.tier || 2) : 2);
+  campaign.rosterExp[i] = campaign.rosterExp[i] || 0;
+  campaign.rosterHp[i] = rosterMax(i);
+  return true;
+}
+function showRecruit() {
+  if (!isRecruited()) return;
+  campaign.recruitPending = false;
+  var i = recruitIndex(), r = ALLY_ROSTER[i];
+  var face = document.getElementById("recruitFace");
+  face.src = "assets/faces/" + FACE_BY_NAME[r.name] + ".webp";
+  face.alt = r.name;
+  document.getElementById("recruitTitle").textContent =
+    r.name + "が仲間になった！";
+  /* 文字送り: 段落ごとに1文字ずつ。タップで全文表示に飛ばせる */
+  startRecruitType([
+    { text: "エストリア歩兵隊長" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
+      "）がマリティア軍に加わった。" },
+    { br: 2 },
+    { talk: true, text: "「同盟を裏切れなんて命令、最初から納得いかなかった。" +
+      "……あんたらの戦いぶりを見て決めた。俺の槍と盾はあんたらに預ける。" +
+      "城で真意を確かめるまで、共に戦わせてくれ」" },
+    { br: 2 },
+    { text: "編成画面で出撃部隊に入れられます（出撃は最大" + DEPLOY_MAX + "隊のまま）。" }
+  ]);
+  var rov = document.getElementById("recruitOverlay");
+  rov.classList.remove("fx-fade", "staged");
+  rov.hidden = false;
+  void rov.offsetWidth;
+  rov.classList.add("fx-fade", "staged");
+  bgmJingleOrSe("recruit");
+}
+var recruitTypeTimer = null, recruitTypeSegs = null;
+function renderRecruitSegs(upto) {
+  var html = "", left = upto;
+  recruitTypeSegs.forEach(function (seg) {
+    if (seg.br) { if (left > 0) html += "<br><br>"; return; }
+    var take = Math.max(0, Math.min(seg.text.length, left));
+    left -= seg.text.length;
+    var part = seg.text.slice(0, take)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    html += seg.talk ? "<span class='talk'>" + part + "</span>" : part;
+  });
+  return html;
+}
+function recruitTypeTotal() {
+  return recruitTypeSegs.reduce(function (a, seg) {
+    return a + (seg.text ? seg.text.length : 0);
+  }, 0);
+}
+function finishRecruitType() {
+  if (recruitTypeTimer) { clearInterval(recruitTypeTimer); recruitTypeTimer = null; }
+  if (recruitTypeSegs)
+    document.getElementById("recruitText").innerHTML =
+      renderRecruitSegs(recruitTypeTotal());
+}
+function startRecruitType(segs) {
+  recruitTypeSegs = segs;
+  if (recruitTypeTimer) { clearInterval(recruitTypeTimer); recruitTypeTimer = null; }
+  if (window.__FAST || coinReduceMotion) { finishRecruitType(); return; }
+  var shown = 0, total = recruitTypeTotal();
+  var el = document.getElementById("recruitText");
+  el.innerHTML = "<span class='typeCursor'>▌</span>";
+  recruitTypeTimer = setInterval(function () {
+    shown += 2;
+    if (shown >= total) { finishRecruitType(); return; }
+    el.innerHTML = renderRecruitSegs(shown) +
+      "<span class='typeCursor'>▌</span>";
+  }, 34);
+}
+document.getElementById("recruitOverlay").addEventListener("click", function (ev) {
+  if (ev.target.closest && ev.target.closest("button")) return;
+  if (recruitTypeTimer) { se("select"); finishRecruitType(); }   /* タップで全文表示 */
+});
+function closeRecruit(goFormation) {
+  finishRecruitType();
+  document.getElementById("recruitOverlay").hidden = true;
+  if (goFormation) openFormation();   /* 編成側で select が鳴る */
+  else { se("cancel"); tryShowLevelUp(); }
+}
+document.getElementById("recruitFormationBtn").addEventListener("click", function () {
+  closeRecruit(true);
+});
+document.getElementById("recruitCloseBtn").addEventListener("click", function () {
+  closeRecruit(false);
+});
+function flushToast() {
+  if (pendingToast) {
+    var t = pendingToast, u = pendingToastUrgent;
+    pendingToast = null; pendingToastUrgent = false;
+    say(t, u);
+  }
+}
+document.getElementById("guideBar").addEventListener("click", function () {
+  se("cancel");
+  hideGuide();
+});
+
+/* ---------- あらすじ（第一章「裏切りの同盟」。タップで進む） ---------- */
+var STORY_PAGES = [
+  "<p>主人公の騎士が仕える国マリティアは、宗主国フェルラーラから西の海洋の管理を任される海洋国。</p>" +
+  "<p>陸で隣接する西の国エストリアは、砂漠の蛮族から南方を守護することを命じられている。</p>" +
+  "<p>マリティアとエストリアは、ともにフェルラーラの剣と盾といわれるほどの同盟関係を、長きにわたり築いてきた。</p>",
+  "<p>エストリアから要請を受け、治安維持のため共に南西伐にあたるため西に遠征してきた主人公たちマリティア軍。</p>" +
+  "<p>だが、突然同行していたエストリアが裏切り、攻撃を仕掛けてきた。</p>",
+  "<p>その理由もわからぬマリティア軍は退路を断たれ、包囲されてしまった。</p>" +
+  "<p>やむなく事の真意を確かめるため、包囲を突破し、エストリア城に向けて進軍するのだった。</p>"
+];
+var storyPage = 0;
+var storyTypeTimer = null, storyParas = [], storyTypeTotal = 0;
+function storyNextLabel() {
+  return storyPage >= STORY_PAGES.length - 1 ?
+    "タップで戦略マップへ" : "タップで進む";
+}
+function renderStoryUpTo(shown) {
+  var left = shown, html = "";
+  storyParas.forEach(function (para, idx) {
+    var take = Math.max(0, Math.min(para.length, left));
+    left -= para.length;
+    var isLast = shown < storyTypeTotal && take < para.length &&
+      left > -para.length;
+    if (take > 0 || isLast)
+      html += "<p>" + para.slice(0, take)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+        (isLast ? "<span class='typeCursor'>▌</span>" : "") + "</p>";
+  });
+  document.getElementById("storyText").innerHTML = html;
+}
+function finishStoryType() {
+  if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
+  renderStoryUpTo(storyTypeTotal);
+  document.getElementById("storyNext").textContent = storyNextLabel();
+}
+function renderStory() {
+  storyParas = STORY_PAGES[storyPage]
+    .replace(/<\/p>/g, "\n").replace(/<[^>]+>/g, "")
+    .split("\n").map(function (t) { return t.trim(); })
+    .filter(function (t) { return t.length; });
+  storyTypeTotal = storyParas.reduce(function (a, t) { return a + t.length; }, 0);
+  document.getElementById("storyDots").textContent =
+    STORY_PAGES.map(function (_, i) { return i === storyPage ? "●" : "○"; }).join("");
+  var textEl = document.getElementById("storyText");
+  textEl.classList.remove("page-in");
+  void textEl.offsetWidth;
+  textEl.classList.add("page-in");
+  if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
+  if (window.__FAST || coinReduceMotion) { finishStoryType(); return; }
+  /* 文字送り: タップで全文表示に飛ばせる */
+  document.getElementById("storyNext").textContent = "タップで全文表示";
+  var shown = 0;
+  renderStoryUpTo(0);
+  storyTypeTimer = setInterval(function () {
+    shown += 2;
+    if (shown >= storyTypeTotal) { finishStoryType(); return; }
+    renderStoryUpTo(shown);
+  }, 30);
+}
+function showStory() {
+  bgmSetScene("title");
+  storyPage = 0;
+  var ov = document.getElementById("storyOverlay");
+  ov.classList.remove("fx-fade");
+  ov.hidden = false;
+  void ov.offsetWidth;
+  ov.classList.add("fx-fade");
+  renderStory();
+}
+document.getElementById("storyOverlay").addEventListener("click", function () {
+  SE.unlock();   /* iOS対策: あらすじのタップで音を解禁 */
+  se("select");
+  if (storyTypeTimer) { finishStoryType(); return; }
+  if (storyPage < STORY_PAGES.length - 1) {
+    storyPage++;
+    renderStory();
+    return;
+  }
+  document.getElementById("storyOverlay").hidden = true;
+  bgmSyncScene();
+  flushToast();
+  tryShowLevelUp();
+});
+
+/* ---------- ヘルプ（説明の集約。数値はゲーム内データから生成） ---------- */
+function helpLock(title, hint) {
+  return "<div class='helpLock'><b>？？？ " + title + "</b><br>" +
+    "まだ解放されていません。" + hint + "</div>";
+}
+function helpTable(head, rows) {
+  var h = "<table class='helpTable'><tr>" + head.map(function (x) {
+    return "<th>" + x + "</th>"; }).join("") + "</tr>";
+  rows.forEach(function (r) {
+    h += "<tr>" + r.map(function (x) { return "<td>" + x + "</td>"; }).join("") + "</tr>";
+  });
+  return h + "</table>";
+}
+function helpCats() {
+  var c = campaign;
+  var intent = !!(c && c.unlocked.intent);
+  var reinf = !!(c && c.unlocked.reinforce);
+  var anyLv3 = !!(c && c.rosterLv.some(function (lv, i) {
+    return lv >= CLASS_CHANGE_LV || rosterClass(i);
+  }));
+  var typeRows = ["騎","歩","槍","弓","重","術","巨","増"].map(function (k) {
+    var t = TYPE[k];
+    return [k + " " + t.label, t.hp, t.atk, t.def, t.mv, t.rg];
+  });
+  var matchRows = ["騎","歩","槍","弓","重","術","巨"].map(function (k) {
+    var strong = (MATCH_STRONG[k] || []).map(function (x) {
+      return TYPE[x].label; }).join("・") || "—";
+    var weak = Object.keys(MATCH_STRONG).filter(function (a) {
+      return MATCH_STRONG[a].indexOf(k) >= 0;
+    }).map(function (x) { return TYPE[x].label; }).join("・") || "—";
+    return [TYPE[k].label, strong, weak];
+  });
+  var terrainRows = [
+    ["平地", "0", "1.0"], ["街道", "0", "0.72（速い）"], ["橋", "0", "1.0"],
+    ["浅瀬・湿地", "0", "1.7（遅い）"], ["森", "+" + TERRAIN_DEF.forest, "1.8（遅い）"],
+    ["街", "+" + TERRAIN_DEF.town, "1.0"], ["城", "+" + TERRAIN_DEF.castle, "1.0"],
+    ["川・山地", "—", "進入不可"]
+  ];
+  var lvRows = [1,2,3,4,5,6,7,8,9,10].map(function (lv) {
+    return ["Lv" + lv, lv >= LV_MAX ? "MAX" : expNeed(lv),
+      "+" + (lv - 1) * LV_STEP, radiusForLv(lv) * 2, spTotalForLv(lv)];
+  });
+  var skillHtml = "";
+  SKILL_CATS.forEach(function (cat) {
+    if (cat === "クラス専用") return;
+    skillHtml += "<h3>" + cat + "</h3>";
+    SKILLS.filter(function (d) { return d.cat === cat; }).forEach(function (d) {
+      skillHtml += "<div class='helpRow'><b>" + d.icon + " " + d.name + "</b>" +
+        "<br>" +
+        d.desc + "</div>";
+    });
+  });
+  var classHtml = "";
+  if (anyLv3) {
+    Object.keys(CLASSES).forEach(function (kind) {
+      classHtml += "<h3>" + TYPE[kind].label + "（" + kind + "）から</h3>";
+      CLASSES[kind].forEach(function (cl) {
+        classHtml += "<div class='helpRow'><b>" + cl.icon + " " + cl.name + "</b><br>" +
+          cl.desc + "<br>専用スキル「" + cl.excl.name + "」：" + cl.excl.desc +
+          "（最大2段階・コスト 2→3）" +
+          (cl.excl2 ? "<br>専用スキル「" + cl.excl2.name + "」：" + cl.excl2.desc +
+            "（最大" + cl.excl2.max + "段階・コスト " +
+            cl.excl2.costs.join("→") + "）" : "") + "</div>";
+      });
+    });
+  }
+  return [
+    ["basic", "基本操作", "基本操作",
+     "<ul>" +
+     "<li><b>第一章「裏切りの同盟」：</b>海洋国マリティアと、南方を守護するエストリアは、" +
+       "宗主国フェルラーラの剣と盾といわれる同盟国だった。南西伐の遠征で同行していた" +
+       "エストリアに突然裏切られ、退路を断たれたマリティア軍は、真意を確かめるため" +
+       "包囲を突破してエストリア城へ進軍する。</li>" +
+     "<li><b>目的：</b>戦略ターン" + (c ? c.limit : 12) +
+       "以内に北東の<b>エストリア城</b>を制圧する。道中の拠点を落として進軍ルートを開く。</li>" +
+     "<li><b>流れ：</b>戦略マップで進軍先を選び「進軍」→戦術マップで戦闘→" +
+       "損耗・物資・経験を持ち帰って戦略マップへ。</li>" +
+     "<li>部隊の丸はコインの裏表で、<b>未選択・行動済みは基本クラスのアイコン</b>、" +
+       "<b>選択すると裏返って顔グラ</b>になる。アイコンは自軍が紺地、敵が赤地。" +
+       "<b>青いリング＋青い兵力帯＝自軍（マリティア）</b>、" +
+       "<b>赤いリング＋赤い兵力帯＝敵軍（エストリア）</b>。行動済みはアイコンが暗くなり、" +
+       "「済」が付く。数字＝兵数。名前・Lv・能力はタップ時の情報欄に出る。</li>" +
+     "<li>ヘルプはどの画面からも開ける。ヘルプ右上の「あらすじ・案内」であらすじと案内を再表示。</li>" +
+     "<li>効果音とBGMは戦闘前ブリーフィングの「SEオン／SEオフ」「BGMオン／BGMオフ」で別々に切替（設定は保存されます）。</li></ul>"],
+    ["strategy", "戦略", "戦略マップ",
+     "<ul>" +
+     "<li>赤橙の輪＋「攻」＝攻め込める拠点（制圧済みに隣接）。タップで選択、" +
+       "情報カードをタップで詳細、「進軍」で戦闘開始。青い自軍フラッグ＋金色の輪＝マリティア軍の現在地、" +
+       "エストリア城の赤い旗＝最終目標、白い輪＝選択中。</li>" +
+     "<li>青い輪＝制圧済み、「？」のメダル＝情報不明（斥候の項）。" +
+       "エストリア城は目標のため姿は見えるが、守備の情報は不明。</li>" +
+     "<li>ルートは自由。円形要塞の先は東（見張り塔・地形重視）／北（農地・補給重視）に分かれ、" +
+       "南東の沼地は寄り道。</li>" +
+     "<li>戦闘終了と「補給」で戦略ターン+1。制限を超えると敗北。開始時は物資420・予備兵170。</li>" +
+     "<li><b>補給：</b>制圧済み拠点の駐留収入の合計（物資・予備兵。予備は上限420）を受け、" +
+       "全部隊の兵力が15%回復。LEGITIMACY-4、戦略ターン+1。</li>" +
+     "<li><b>持ち帰り：</b>戦闘後の残り物資・予備兵・各部隊の兵力を持ち帰る" +
+       "（物資上限850・予備上限420）。勝利は報酬＋出撃部隊の兵力40%回復、" +
+       "敗北は全部隊10%回復、壊滅した部隊は上限の25%で再編成。</li></ul>"],
+    ["tactical", "戦術", "戦術マップ",
+     "<ul>" +
+     "<li><b>移動と攻撃：</b>味方をドラッグして移動（青い範囲内、指を離して確定）→" +
+       "射程内の敵をタップで攻撃（移動しなくてもよい。敵と接していれば" +
+     "兵種・レベルを問わず必ず届く）。攻撃・待機・補充でその部隊は行動終了。" +
+       "「取消」は移動の取消（行動前のみ）。全部隊が終わるか「終了」で敵ターン。</li>" +
+     "<li><b>反撃：</b>攻撃された側が生き残り、射程内なら6割ダメージで反撃する。</li>" +
+     "<li><b>ダメージ目安：</b>攻撃−（防御＋地形防御）、最低6（反撃などは最低4）。" +
+       "相性有利は攻撃+30%、魔導は防御を半分無視、増援への攻撃は+15%。</li>" +
+     "<li><b>制圧：</b>敵のいない拠点に入ると制圧（敵と同居中は不可）。" +
+       "収入源と増援の出撃地点になる。北の目標制圧で勝利、南の本陣陥落で敗北。</li>" +
+     "<li>敵・拠点・地形をタップすると下部に情報が出る。部隊選択中は敵に▲有利／▼不利／＝互角とZOCを表示。拠点の収入（物・予）と地形ラベルは、拠点タップか右上の「情報」ボタンで表示。敵の物資などは上部の「敵」ボタンで確認。</li>" +
+     (intent ?
+       "<li><b>敵の狙い：</b>敵をタップすると次の狙い（橙の矢印・進路／攻撃対象／補充要請／守備）が見える。</li>" :
+       "<li>" + helpLock("敵の狙い表示", "石橋の関の戦いで解放されます。") + "</li>") +
+     "<li><b>撤退：</b>2回押し（4秒以内）で確定。損耗を持ち帰り、LEGITIMACY-3、戦略ターンを消費する。</li>" +
+     "<li>敵も補充と制圧を使う。後半の敵は高Lvでスキル持ち（情報欄の「技:」で確認）。</li></ul>"],
+    ["terrain", "地形・封鎖", "地形と封鎖（ZOC）",
+     helpTable(["地形", "防御", "移動コスト"], terrainRows) +
+     "<ul>" +
+     "<li><b>ZOC（封鎖）：</b>部隊の周りの赤い破線の円（半径＝部隊の半径+22）。部隊を選んだとき（敵タップ時はその敵だけ）表示される。" +
+       "敵のZOCに入ると移動が止まり、通り抜けられない。橋・峠道の出口に部隊を置くと封鎖線になる。</li>" +
+     "<li>狭い橋・峠道（幅90）は1隊、広い橋（幅190）は2隊で塞げる。</li>" +
+     "<li>味方部隊も移動を塞ぐ（重なって止まれない。ただし味方と重なった" +
+       "状態から始まった部隊は、外へ抜け出せる）。スキル「すり抜け」" +
+       "（コスト2）装備中は味方を、スキル「敵陣突破」（コスト4）装備中は" +
+       "敵とその封鎖（ZOC）を通過できる。どちらも重なって止まれない。" +
+       "重装クラス専用スキル「絶対死守」を装備した部隊（赤いZOC）だけは" +
+       "敵陣突破でもすり抜けられない（太い赤の破線）。</li>" +
+     "<li>大きい部隊は川・山地の近くを通りにくく、狭路は中央しか通れない。" +
+       "スキル「小回り」で緩和できる。味方同士は前列の隙間をすり抜けて" +
+       "入れ替えられる（重なって止まることはできない）。</li>" +
+     "<li>街道は速く、森・浅瀬は遅い。森・街・城に乗ると防御が上がる。</li></ul>"],
+    ["match", "相性・兵種", "相性と兵種一覧",
+     "<p>部隊を選ぶと敵に<b>▲有利</b>（攻撃+30%）／<b>▼不利</b>（相手の攻撃+30%）／＝互角が出る。" +
+     "歩兵は全て互角。魔導は防御を半分無視する。</p>" +
+     helpTable(["兵種", "有利な相手", "不利な相手"], matchRows) +
+     "<h3>兵種一覧（基本値）</h3>" +
+     helpTable(["兵種", "兵数", "攻", "守", "移動", "射程"], typeRows) +
+     "<p>兵数は指揮上限の基本値。個人差・Lv・スキル・クラスで変わる。" +
+     "移動・射程はマップ上の距離。増援隊は補充で出る弱い部隊。</p>"],
+    ["supply", "物資・補充", "物資と補充",
+     "<ul>" +
+     "<li>物資は毎ターンの収支で増減する（自軍はターン開始時、敵は敵ターン開始時。初ターンは減らない）。" +
+       "物資0で敗北、敵の物資0で勝利。</li>" +
+     "<li><b>収入：</b>城 物資+26・予備+3／街 物資+16・予備+1（毎ターン。" +
+       "戦闘中は物資上限650・予備上限240）。拠点を制圧して収入を増やすのが基本。</li>" +
+     "<li><b>維持費：</b>基本50＋予備兵÷7（切り上げ）、最低20。スキル「節約」やクラス効果で減る。" +
+       "円形要塞は+8、エストリア城は+6の圧力が自軍にかかる。</li>" +
+     "<li>上部は「ターン／マリティア／物資（収支/T）」の1行。敵の物資・残りターン・予備兵は上部の「敵」ボタンで表示。</li>" +
+     "<li>戦場への持ち込みには上限があり（ブリーフィングに表示）、超過分は備蓄に残る。</li></ul>" +
+     (reinf ?
+       "<h3>補充（増援）</h3><ul>" +
+       "<li>傷ついた部隊を選んで「補充」。最寄りの自軍拠点から増援隊" +
+       "（最大" + REINF_MAX + "、予備兵を消費、LEGITIMACY-1）が出撃し、" +
+       "自動で合流して兵数が回復する。その部隊の行動は終了。" +
+       "LEGITIMACY-1のため、撤退・温存とセットで使う。</li>" +
+       "<li>増援は弱く、受けるダメージ+15%。合流するまで守ること。敵も同じ手を使う。</li>" +
+       "<li>スキル「補給連携」で増援が速くなり、合流できる距離も広がる。</li></ul>" :
+       helpLock("補充（増援）", "円形要塞の戦いで解放されます。"))],
+    ["formation", "編成・セーブ", "編成とセーブ",
+     "<ul>" +
+     "<li>全" + availableRosterCount() + "隊から出撃は最大" + DEPLOY_MAX + "隊・最低1隊。" +
+       "「出撃／出撃中」で切り替える。最大出撃数はステージごとに決まっており、" +
+       "編成画面の斥候一覧と拠点詳細に表示される（現行は全ステージ" +
+       DEPLOY_MAX + "隊で、初期配置が重ならない間隔を確保している）。</li>" +
+     "<li><b>仲間加入：</b>遠回りの地（見張り塔・北の農地・南東の沼地）を" +
+       "クリアすると、敵隊長" + recruitName() + "が仲間になる（1回だけ）。" +
+       "加入後も出撃は最大" + DEPLOY_MAX + "隊で、編成で入れ替える。</li>" +
+     "<li>隊リストをタップすると主役表示が切り替わる（顔がコイン回転）。" +
+     "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」で予備兵と兵数を配分。" +
+       "兵数は最低1、上限は指揮上限。増やす配分は徴発で、累計30兵ごとにLEGITIMACY-1" +
+       "（減らす分は下がらない）。</li>" +
+     "<li>待機部隊は戦闘に出ない。「補給」の15%回復は全部隊、勝利の40%回復は出撃部隊のみ。</li>" +
+     "<li><b>セーブ：</b>戦略マップか編成の「セーブ」で1枠に保存（進行・兵力・Lv・経験値・" +
+       "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
+       "「ロード」は2回押し（4秒以内）で今の進行を上書きして読み込む。</li>" +
+     "<li>編成の「最初から」は進行をリセットする（セーブデータは残る）。</li>" +
+     "<li>主役の丸ボタンが装備・スキル・クラスチェンジの入口。装備中スキルは" +
+     "顔の横の紋章で常時表示される。上部の旗7本が出撃枠。</li></ul>"],
+    ["scout", "斥候", "斥候と敵情報",
+     "<ul>" +
+     "<li>前線（攻め込める拠点）と制圧済み拠点は情報が見える。それ以外は「？」のメダルで、" +
+       "守備隊・制圧報酬・駐留収入が伏せられている。</li>" +
+     "<li><b>斥候：</b>物資" + SCOUT_COST + "。戦略マップの情報カードか編成の斥候一覧から放つ。" +
+       "制圧済み拠点からの距離で2〜3戦略ターン後に情報が開く" +
+       "（「斥n」＝残りターン、「情」＝調査済み）。</li>" +
+     "<li>戦略ターンが進むたび（戦闘終了・補給）に残りが減る。</li>" +
+     "<li>遠回りの地の情報には「仲間になる敵隊長の噂」が出る。" +
+     "クリアすればその隊長が加入する。</li></ul>"],
+    ["level", "レベル・指揮", "レベルと指揮",
+     "<ul>" +
+     "<li>レベルアップ時は暗転して顔グラと金の輪が出て、上がった能力だけが" +
+     "1行ずつ表示される。タップで全表示。</li>" +
+     "<li><b>経験値：</b>与えたダメージの8分の1（切り上げ）＋撃破5＋制圧5＋" +
+       "勝利100（出撃して生き残った部隊）。スキル「経験値アップ」などで増える。</li>" +
+     "<li>レベルアップで指揮兵数上限+" + LV_STEP + "。Lv3とLv5でスキルを1つ覚える。" +
+       "円は少しだけ大きくなり（直径56→最大68）、Lv差は顔リングの太さと" +
+       "Lvバッジ・兵力で分かる。</li></ul>" +
+     helpTable(["Lv", "次まで", "上限+", "直径", "習得"], lvRows) +
+     "<ul><li>大きい部隊はZOC・封鎖に少し強いが、場所を取り狭い橋・峠道を通りにくい。" +
+     "スキル「小回り」で1段階ずつ小さくできる（最小直径48）。</li>" +
+     "<li>Lv・経験値は戦略マップを通して引き継ぎ、セーブにも含まれる。敵のLvも段階で上がる。</li></ul>"],
+    ["skill", "スキル", "スキルと装備枠",
+     "<ul>" +
+     "<li>Lv3とLv5でスキルを1つずつ覚える。習得枠が開くと3択カードが出る。" +
+     "カードをタップ／長押しで裏返して詳細、もう一度タップで習得。" +
+     "「あとで選ぶ」や一覧からの取得もできる。</li>" +
+     "<li><b>装備中のみ有効。</b>装備枠は1つ、クラスチェンジで2つ。" +
+       "枠が空いていれば取得時に自動で装備される。付け替えは自由。</li>" +
+     "<li>「振り直す」で取得を全リセットして取り直せる（編成中いつでも）。" +
+       "指揮拡張を外すと兵数は新しい上限に切り詰められる。</li></ul>" +
+     "<h3>スキル一覧</h3>" + skillHtml],
+    ["class", "クラス", "クラスチェンジ",
+     anyLv3 ?
+       "<ul>" +
+       "<li>条件はLv" + CLASS_CHANGE_LV + "以上。兵種ごとに2分岐から選び、一度だけ（戻れない）。" +
+       "編成の「チェンジ可」から、2回押し（4秒以内）で確定。</li>" +
+       "<li>選ぶとスキルの<b>装備枠が1→2</b>になり、クラス特有の技（常時効果）を獲得、" +
+       "専用スキルが取得できるようになる（装備中のみ有効）。</li></ul>" +
+       "<h3>クラス一覧</h3>" + classHtml :
+       helpLock("クラスチェンジ",
+         "部隊がLv" + CLASS_CHANGE_LV + "になると解放されます。")],
+    ["legit", "LEGITIMACY", "LEGITIMACY（正統性）と評価",
+     "<p>エストリアの民衆がマリティア軍をどう見ているか（民衆の支持）。0〜100、初期" + LEGIT_INIT +
+     "。戦略マップ上部のゲージと、戦術画面上部の「正統」で確認できる。</p>" +
+     "<h3>上がる</h3>" +
+     helpTable(["行動", "増減"], [
+       ["街の開放（戦闘中の制圧、各拠点1回）", "<span class='up'>+1</span>"],
+       ["城の開放（同上）", "<span class='up'>+2</span>"],
+       ["拠点の開放（戦闘に勝利）", "<span class='up'>+3</span>"],
+       ["最短制圧（目安ターン以内に制圧勝利）", "<span class='up'>+4</span>"],
+       ["迅速制圧（目安+2ターン以内）", "<span class='up'>+2</span>"],
+       ["敵を残して物資切れで撤退させる", "<span class='up'>+2</span>"]
+     ]) +
+     "<h3>下がる</h3>" +
+     helpTable(["行動", "増減"], [
+       ["補給（開放した拠点から）", "<span class='down'>-4</span>"],
+       ["兵力配分の徴発（累計30兵ごと）", "<span class='down'>-1</span>"],
+       ["補充要請（1回ごと・撤退・温存とセット）", "<span class='down'>-1</span>"],
+       ["敵を全滅させて勝利", "<span class='down'>-3</span>"],
+       ["敗北・撤退", "<span class='down'>-3</span>"]
+     ]) +
+     "<ul>" +
+     "<li>最短制圧の目安ターンはブリーフィングに表示。全滅勝利は-3で、" +
+       "拠点開放+3と相殺して0前後。制圧＋敵の温存が最適解で、全滅はやや損。</li>" +
+     "<li>補充要請は1回ごとに-1。単独で連発せず、撤退・温存とセットで使う。</li>" +
+     "<li><b>結末：</b>70以上＝解放者エンド、40〜69＝通常エンド、39以下＝征服者エンド。</li>" +
+     "<li><b>評価：</b>S（85以上）／A（70以上）／B（55以上）／C（40以上）／D（39以下）。" +
+       "クリア画面に増減の内訳が出る。</li></ul>"]
+  ];
+}
+function openHelp(catId) {
+  var cats = helpCats();
+  document.getElementById("helpChips").innerHTML = cats.map(function (ct) {
+    return "<button data-help-cat='" + ct[0] + "'>" + ct[1] + "</button>";
+  }).join("");
+  document.getElementById("helpContent").innerHTML = cats.map(function (ct) {
+    return "<section class='helpSec' id='help-cat-" + ct[0] + "'><h2>" +
+      ct[2] + "</h2>" + ct[3] + "</section>";
+  }).join("");
+  var now = "";
+  if (campaign) {
+    now = "現在：戦略ターン " + Math.min(campaign.turn, campaign.limit) + "/" +
+      campaign.limit + "・物資 " + campaign.food + "・予備 " + campaign.men +
+      "・LEGITIMACY " + campaign.legitimacy + "/100";
+    if (screenMode === "tactical" && battleNode) {
+      var c = computeSupply(0), tl = turnsLeft(0);
+      now += "<br>戦闘中：" + battleNode.name + "（ターン" + turn +
+        "・物資 " + supply.ally.food + "、収支" + (c.net >= 0 ? "+" : "") + c.net +
+        "/T" + (tl === Infinity ? "" : "・約" + tl + "T分") +
+        "・最短制圧の目安" + battleNode.par + "ターン）" +
+        "<button class='sub' id='briefReopenBtn'>ブリーフィング再表示</button>";
+    }
+  }
+  document.getElementById("helpNow").innerHTML = now;
+  document.getElementById("manualOverlay").hidden = false;
+  var sc = document.getElementById("helpScroll");
+  sc.scrollTop = 0;
+  if (catId) scrollHelpTo(catId);
+  se("info");
+}
+function scrollHelpTo(catId) {
+  var el = document.getElementById("help-cat-" + catId);
+  if (el) el.scrollIntoView({ block: "start" });
+  var chips = document.querySelectorAll("#helpChips button");
+  chips.forEach(function (b) {
+    b.classList.toggle("on", b.getAttribute("data-help-cat") === catId);
+  });
+}
+function closeHelp() {
+  se("cancel");
+  document.getElementById("manualOverlay").hidden = true;
+  flushToast();
+  tryShowLevelUp();
+}
+document.getElementById("helpChips").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-help-cat]") : null;
+  if (btn) { scrollHelpTo(btn.getAttribute("data-help-cat")); se("select"); }
+});
+document.getElementById("helpNow").addEventListener("click", function (ev) {
+  if (ev.target.id === "briefReopenBtn" && battleNode) {
+    document.getElementById("manualOverlay").hidden = true;
+    fillBriefing();
+    document.getElementById("helpOverlay").hidden = false;
+    se("info");
+  }
+});
+document.getElementById("manualCloseBtn").addEventListener("click", closeHelp);
+document.getElementById("manualCloseBtn2").addEventListener("click", closeHelp);
+document.getElementById("guideReplayBtn").addEventListener("click", function () {
+  document.getElementById("manualOverlay").hidden = true;
+  seenGuides = {};
+  pendingGuides = [];
+  showGuide("strategy", "進軍の案内",
+    "赤橙の「攻」の拠点をタップして「進軍」。村→石橋→円形要塞と進み、" +
+    "北東のエストリア城を目指しましょう。「編成」で出撃・兵数・スキル・セーブ・斥候ができます。");
+  showGuide("legitimacy", "LEGITIMACY（正統性）",
+    "上部のゲージがエストリアの民衆の支持です（初期" + LEGIT_INIT + "）。" +
+    "開放と最短制圧で上がり、補給・徴発・補充・敵全滅で下がります。" +
+    "クリア時の高さで結末と評価が変わります。");
+  showStory();
+  se("select");
+});
+document.querySelectorAll(".helpOpenBtn").forEach(function (b) {
+  b.addEventListener("click", function () {
+    openHelp(b.getAttribute("data-help-cat") || null);
+  });
+});
+/* 状況メッセージ: 数秒で消えるトースト（常時表示しない・操作は透過）。
+   urgent=true（制圧・勝敗など重要通知）は表示中の操作ヒントに上書きされず、
+   逆に重要通知の表示中は操作ヒントを受け付けない。表示時間も長め。
+   案内・ブリーフィング・ヘルプ表示中は保留し、閉じた後に出す
+   （保留中も重要通知が操作ヒントに上書きされない）。 */
+var toastTimer = null, toastHideTimer = null, pendingToast = null, pendingToastUrgent = false;
+var toastUrgent = false;
+function say(t, urgent) {
+  if (!document.getElementById("storyOverlay").hidden ||
+      !document.getElementById("guideBar").hidden ||
+      !document.getElementById("helpOverlay").hidden ||
+      !document.getElementById("manualOverlay").hidden) {
+    if (!pendingToast || urgent) {
+      pendingToast = t;
+      pendingToastUrgent = !!urgent;
+    }
+    return;
+  }
+  var el = document.getElementById("toast");
+  if (toastUrgent && !urgent && el.classList.contains("show")) return;
+  toastUrgent = !!urgent;
+  el.textContent = t;
+  el.classList.toggle("urgent", !!urgent);
+  el.classList.remove("leaving");
+  if (el.classList.contains("show")) {
+    /* 文面が差し替わったら出現の緩急をやり直す */
+    el.classList.remove("show");
+    void el.offsetWidth;
+  }
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
+  toastTimer = setTimeout(function () {
+    el.classList.remove("show");
+    el.classList.add("leaving");
+    toastUrgent = false;
+    toastHideTimer = setTimeout(function () {
+      el.classList.remove("leaving", "urgent");
+      toastHideTimer = null;
+    }, coinReduceMotion ? 60 : 480);
+  }, urgent ? 5800 : 3400);   /* 重要通知は余韻長め */
+}
+
+/* ---------- カットイン（拠点制圧・陥落・増援） ----------
+   暗転フェード＋旗色の帯で「事件が起きた」ことを短く示す。
+   制圧・陥落はタップでスキップ可（自動でも約1.5秒で消える）。
+   増援は操作を塞がないミニ帯。ゲーム進行・判定には一切触れない。 */
+var cutinQueue = [], cutinCurrent = null, cutinTimer = null, cutinHideTimer = null;
+function showCutin(opts) {
+  if (window.__FAST) return;
+  var o = opts || {};
+  if (o.mini && (cutinCurrent || cutinQueue.length)) return; /* 増援は重ねない */
+  if (!o.mini && cutinQueue.length >= 3) cutinQueue.shift();
+  cutinQueue.push(o);
+  pumpCutin();
+}
+function pumpCutin() {
+  if (cutinCurrent || !cutinQueue.length) return;
+  if (cutinHideTimer) { clearTimeout(cutinHideTimer); cutinHideTimer = null; }
+  var o = cutinQueue.shift();
+  cutinCurrent = o;
+  var el = document.getElementById("cutinOverlay");
+  el.className = (o.team ? "enemy" : "ally") + (o.mini ? " mini" : " blocking");
+  document.getElementById("cutinFlag").src =
+    o.team ? "assets/flag-enemy.webp" : "assets/flag-ally.webp";
+  document.getElementById("cutinKicker").textContent = o.kicker || "";
+  document.getElementById("cutinTitle").textContent = o.title || "";
+  document.getElementById("cutinSub").textContent = o.sub || "";
+  el.hidden = false;
+  se("cutin");
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () { el.classList.add("on"); });
+  });
+  var dur = o.dur || (o.mini ? 950 : 1550);
+  if (coinReduceMotion) dur = Math.min(dur, 1100);
+  cutinTimer = setTimeout(dismissCutin, dur);
+}
+function dismissCutin() {
+  if (!cutinCurrent) return;
+  cutinCurrent = null;
+  if (cutinTimer) { clearTimeout(cutinTimer); cutinTimer = null; }
+  var el = document.getElementById("cutinOverlay");
+  el.classList.remove("on");
+  if (cutinHideTimer) clearTimeout(cutinHideTimer);
+  cutinHideTimer = setTimeout(function () {
+    el.hidden = true;
+    pumpCutin();
+  }, coinReduceMotion ? 60 : 240);
+}
+document.getElementById("cutinOverlay").addEventListener("pointerdown", function (ev) {
+  ev.preventDefault();
+  dismissCutin();   /* タップでスキップ（次のカットインがあれば続く） */
+});
+
+/* ---------- 行軍線（戦略〜戦術のつながり） ----------
+   進軍時は現在地から進軍先へ、帰還時は逆向きに、金色の線が伸びて
+   旗が移動してから画面が切り替わる。約0.95秒・タップでスキップ可。
+   reduced-motionでは短い表示だけ、__FASTでは即時。判定には触れない */
+var marchState = null, marchRaf = null;
+function finishMarch() {
+  if (!marchState) return;
+  var done = marchState.done;
+  marchState = null;
+  if (marchRaf) { cancelAnimationFrame(marchRaf); marchRaf = null; }
+  document.getElementById("marchOverlay").hidden = true;
+  document.body.classList.remove("marching");
+  if (screenMode === "strategy") drawStrategy();
+  if (done) done();
+}
+function cancelMarch() {
+  if (!marchState) return;
+  marchState = null;
+  if (marchRaf) { cancelAnimationFrame(marchRaf); marchRaf = null; }
+  document.getElementById("marchOverlay").hidden = true;
+  document.body.classList.remove("marching");
+}
+function playMarch(fromId, toId, label, done) {
+  var from = NODES[fromId], to = NODES[toId];
+  if (!from || !to || fromId === toId || window.__FAST ||
+      screenMode !== "strategy") {
+    if (done) done();
+    return;
+  }
+  if (marchState) finishMarch();
+  var dur = coinReduceMotion ? 340 : 950;
+  marchState = { fromId: fromId, toId: toId, p: 0, t0: performance.now(),
+                 dur: dur, done: done || null };
+  document.getElementById("marchLabel").innerHTML =
+    label.replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+    "<small>タップでスキップ</small>";
+  document.getElementById("marchOverlay").hidden = false;
+  document.body.classList.add("marching");
+  drawStrategy();
+  var step = function (now) {
+    if (!marchState) return;
+    var raw = Math.min(1, (now - marchState.t0) / marchState.dur);
+    marchState.p = coinReduceMotion ? 1 :
+      raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+    drawStrategy();
+    if (raw >= 1) { finishMarch(); return; }
+    marchRaf = requestAnimationFrame(step);
+  };
+  marchRaf = requestAnimationFrame(step);
+}
+document.getElementById("marchOverlay").addEventListener("pointerdown", function (ev) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  se("cancel");
+  finishMarch();
+});
+/* 勝利・敗北画面: 暗転フェード＋紋章の跳ね入り＋文字の段階表示 */
+function presentEndOverlay() {
+  var ov = document.getElementById("endOverlay");
+  ov.classList.remove("fx-fade", "staged");
+  ov.hidden = false;
+  void ov.offsetWidth;
+  ov.classList.add("fx-fade", "staged");
+}
+
+/* 2度押し確認の共通ヘルパー（撤退・ロード・振り直し・リセット・クラス変更）。
+   ルール統一: 1回目で文言が「○○？」になりトーストで確認メッセージ、
+   4秒以内にもう一度押すと確定、4秒で自動解除して元の文言に戻る。
+   別の確認を始めたら前の確認は解除する。onExpireは再描画が必要な画面用。 */
+var armState = { key: null, timer: null, btn: null, orig: "", onExpire: null };
+function disarmConfirm(key) {
+  if (!armState.key) return;
+  if (key && armState.key !== key && armState.key.indexOf(key) !== 0) return;
+  clearTimeout(armState.timer);
+  if (armState.btn) armState.btn.textContent = armState.orig;
+  armState.key = null; armState.btn = null; armState.onExpire = null;
+}
+function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire) {
+  if (armState.key === key) {
+    var orig = armState.orig;
+    clearTimeout(armState.timer);
+    armState.key = null; armState.btn = null; armState.onExpire = null;
+    if (btn) btn.textContent = orig;
+    onConfirm();
+    return true;
+  }
+  disarmConfirm();
+  armState.key = key;
+  armState.btn = btn || null;
+  armState.orig = btn ? btn.textContent : "";
+  armState.onExpire = onExpire || null;
+  if (btn) btn.textContent = armLabel;
+  se("error");
+  say(msg);
+  clearTimeout(armState.timer);
+  armState.timer = setTimeout(function () {
+    if (armState.key === key) {
+      var exp = armState.onExpire;
+      disarmConfirm(key);
+      if (exp) exp();
+    }
+  }, 4000);
+  return false;
+}
+
+
+/* ---------- 編成画面（主役表示＋隊リスト） ---------- */
+function animateFormationHp() {
+  var anim = formationHpAnim;
+  formationHpAnim = null;
+  if (!anim || anim.from === anim.to) return;
+  var el = document.getElementById("formationHpNum");
+  if (!el || formationSelIndex !== anim.i) return;
+  if (coinReduceMotion || window.__FAST) {
+    el.textContent = anim.to;
+    return;
+  }
+  var token = ++formationHpAnimToken;
+  var t0 = performance.now(), dur = 360;
+  function step(now) {
+    if (token !== formationHpAnimToken || !el.isConnected) return;
+    var p = Math.min(1, (now - t0) / dur);
+    var eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(anim.from + (anim.to - anim.from) * eased);
+    if (p < 1) requestAnimationFrame(step);
+  }
+  el.textContent = anim.from;
+  requestAnimationFrame(step);
+}
+function selectFormationUnit(i) {
+  if (!rosterAvailable(i)) return;
+  if (formationSelIndex !== i) formationCoinFlip = true;
+  formationSelIndex = i;
+  se("select");
+  renderFormation();
+}
+function renderFormation() {
+  if (!campaign) return;
+  var dep = deployedIndices();
+  var available = availableRosterIndices();
+  if (available.indexOf(formationSelIndex) < 0)
+    formationSelIndex = available[0] != null ? available[0] : 0;
+  var selI = formationSelIndex;
+  document.getElementById("formationSummary").innerHTML =
+    "<span class='sumDim'>戦略T</span> <b>" +
+      Math.min(campaign.turn, campaign.limit) + "/" + campaign.limit + "</b>" +
+    "<span class='sumDim'>物資</span> <b>" + campaign.food + "</b>" +
+    "<span class='sumDim'>予備兵</span> <b>" + campaign.men + "</b>" +
+    "<span class='sumDim'>LEGIT</span> <b>" + campaign.legitimacy + "</b><span class='sumDim'>/100</span>" +
+    "<span class='sumDim'>出撃兵力</span> <b>" + deployedHpTotal() + "</b><span class='sumDim'>/" +
+      deployedHpMax() + "</span>" +
+    "<span class='sumDim'>習得枠</span> <b>" + totalSpRemaining() + "</b>";
+  var flags = "<span class='flagLabel'>出撃</span>";
+  for (var fi = 0; fi < DEPLOY_MAX; fi++) {
+    flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
+      "'><img src='assets/flag-ally.webp' alt=''></span>";
+  }
+  flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
+    "隊　全" + available.length + "隊</span>";
+  document.getElementById("deployFlags").innerHTML = flags;
+  document.getElementById("formationMsg").textContent = formationMsg;
+
+  /* 主役: 選択中キャラを大きく。装備中スキルは顔の横の紋章で常時表示 */
+  var r = ALLY_ROSTER[selI], t = TYPE[r.kind];
+  var lv = campaign.rosterLv[selI], max = rosterMax(selI);
+  var hp = campaign.rosterHp[selI], on = dep.indexOf(selI) >= 0;
+  var st = rosterStats(selI), sp = rosterSpRemaining(selI);
+  var cl = rosterClass(selI);
+  var expPct = lv >= LV_MAX ? 100 :
+    Math.round(campaign.rosterExp[selI] / expNeed(lv) * 100);
+  var sliderMax = Math.max(1, Math.min(max, hp + campaign.men));
+  var fillPct = Math.round(hp / max * 100);
+  var nearCap = hp >= max * 0.9;
+  var eqIds = rosterEquipped(selI);
+  var emblems = "";
+  for (var ei = 0; ei < equipSlots(selI); ei++) {
+    var eqDef = eqIds[ei] ? SKILL_BY_ID[eqIds[ei]] : null;
+    emblems += eqDef ?
+      "<span class='heroEmblem' title='" + eqDef.name + "' aria-label='装備中 " +
+        eqDef.name + "'>" + eqDef.icon + "</span>" :
+      "<span class='heroEmblem empty' aria-label='装備枠 空き'>・</span>";
+  }
+  var faceKey = faceKeyForRoster(r);
+  var classKey = CLASS_ICON_BY_KIND[r.kind];
+  var hero = document.getElementById("formationHero");
+  hero.className = on ? "" : "bench";
+  hero.innerHTML =
+    "<div class='heroTop'>" +
+      "<div class='heroCoin" + (formationCoinFlip ? " flip" : "") + "'>" +
+        (on ? "<img class='heroDeployFlag' src='assets/flag-ally.webp' alt='出撃中'>" : "") +
+        "<div class='heroCoinInner'>" +
+          "<img class='heroFace' src='assets/faces/" + faceKey + ".webp' alt='" + r.name + "'>" +
+          "<img class='heroCoinBack' src='assets/class-icons/" + classKey +
+            "-ally.webp' alt='' aria-hidden='true'>" +
+        "</div>" +
+        "<img class='heroClassIcon' src='assets/class-icons/" + classKey +
+          "-ally.webp' alt='' aria-hidden='true'>" +
+        "<span class='heroEmblems'>" + emblems + "</span>" +
+      "</div>" +
+      "<div class='heroInfo'>" +
+        "<div class='heroName'>" + r.name +
+          "<span class='heroKind'>" + t.label + "</span></div>" +
+        "<div class='heroSub'>" +
+          "<span>Lv <b>" + lv + "</b></span>" +
+          "<span>経験値 <b>" + (lv >= LV_MAX ? "MAX" :
+            campaign.rosterExp[selI] + "/" + expNeed(lv)) + "</b></span>" +
+          "<span>" + (cl ? "<b>" + cl.name + "</b>" : "未チェンジ") + "</span>" +
+          (sp > 0 ? "<span class='spReady'>習得枠 " + sp + "</span>" :
+                    "<span>習得枠 0</span>") +
+        "</div>" +
+        "<div class='heroStats'>" +
+          "<div class='heroStat'><span>攻</span><b>" + st.atk + "</b></div>" +
+          "<div class='heroStat'><span>守</span><b>" + st.def + "</b></div>" +
+          "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
+          "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
+          "<div class='heroStat'><span>大きさ</span><b>" + (st.r * 2) + "</b></div>" +
+        "</div>" +
+      "</div>" +
+    "</div>" +
+    "<div class='heroHpRow" + (nearCap ? " nearCap" : "") + "'>" +
+      "<span class='heroHpLabel'>兵数</span>" +
+      "<span class='heroHpNum' id='formationHpNum'>" + hp + "</span>" +
+      "<span class='heroHpMax'>/ " + max + "（指揮上限）</span>" +
+    "</div>" +
+    "<div class='bar exp heroExp'><i style='width:" + expPct + "%'></i></div>" +
+    "<div class='heroSliderRow'>" +
+      "<button data-act='minus' data-i='" + selI + "'" +
+        (hp <= 1 ? " disabled" : "") + ">−" + ALLOC_STEP + "</button>" +
+      "<input id='formationHpSlider' type='range' min='1' max='" + sliderMax +
+        "' step='1' value='" + hp + "' data-i='" + selI +
+        "' class='" + (nearCap ? "nearCap" : "") +
+        "' style='--fill:" + fillPct + "%' aria-label='兵数'>" +
+      "<button data-act='plus' data-i='" + selI + "'" +
+        (hp >= max || campaign.men <= 0 ? " disabled" : "") +
+        ">＋" + ALLOC_STEP + "</button>" +
+      "<button data-act='fill' data-i='" + selI + "'" +
+        (hp >= max || campaign.men <= 0 ? " disabled" : "") + ">上限</button>" +
+    "</div>" +
+    "<div class='heroActions'>" +
+      "<button class='heroDeployBtn" + (on ? "" : " benchBtn") +
+        "' data-act='toggle' data-i='" + selI + "'>" +
+        (on ? "<img src='assets/flag-ally.webp' alt=''>出撃中" : "出撃させる") +
+      "</button>" +
+      "<div class='heroRoundBtns'>" +
+        "<button class='roundEntry' data-act='equip' data-i='" + selI +
+          "' aria-label='装備'><span class='roundIcon'>盾</span>" +
+          "<span class='roundLabel'>装備</span></button>" +
+        "<button class='roundEntry" + (sp > 0 ? " ready" : "") +
+          "' data-act='skill' data-i='" + selI + "' aria-label='スキル'>" +
+          "<span class='roundIcon'>技</span><span class='roundLabel'>スキル</span>" +
+          (sp > 0 ? "<span class='roundBadge'>" + sp + "</span>" : "") +
+        "</button>" +
+        "<button class='roundEntry" + (!cl && lv >= CLASS_CHANGE_LV ? " ready" : "") +
+          "' data-act='class' data-i='" + selI + "'" +
+          (!cl && lv < CLASS_CHANGE_LV ? " disabled" : "") +
+          " aria-label='クラスチェンジ'><span class='roundIcon'>" +
+          (cl ? cl.icon : "変") + "</span><span class='roundLabel'>" +
+          (cl ? cl.name : lv >= CLASS_CHANGE_LV ? "チェンジ" :
+            "Lv" + CLASS_CHANGE_LV) + "</span></button>" +
+      "</div>" +
+    "</div>";
+  formationCoinFlip = false;
+
+  /* 隊リストは脇役として静かに。タップで主役を切り替える */
+  var html = "";
+  available.forEach(function (i) {
+    var rr = ALLY_ROSTER[i], tt = TYPE[rr.kind];
+    var llv = campaign.rosterLv[i], mmax = rosterMax(i);
+    var hhp = campaign.rosterHp[i], oon = dep.indexOf(i) >= 0;
+    var ssp = rosterSpRemaining(i);
+    html += "<button class='rosterPick" + (i === selI ? " selected" : "") +
+      (oon ? "" : " bench") + "' data-act='select' data-i='" + i +
+      "' aria-pressed='" + (i === selI) + "'>" +
+      "<span class='rosterFaceWrap'>" +
+        "<img class='face' src='assets/faces/" + faceKeyForRoster(rr) +
+          ".webp' alt=''>" +
+        "<img class='miniClass' src='assets/class-icons/" +
+          CLASS_ICON_BY_KIND[rr.kind] + "-ally.webp' alt='' aria-hidden='true'>" +
+      "</span>" +
+      "<span class='rosterMain'>" +
+        "<span class='rosterName'>" + rr.name +
+          "<span class='kindLabel'>" + tt.label + "</span></span>" +
+        "<span class='rosterMeta'>兵数 " + hhp + "/" + mmax +
+          (ssp > 0 ? "　<span class='spReady'>習得枠 " + ssp + "</span>" : "") +
+        "</span>" +
+        "<span class='bar rosterBar'><i style='width:" +
+          Math.round(hhp / mmax * 100) + "%'></i></span>" +
+      "</span>" +
+      "<span class='rosterSide'>" +
+        (oon ? "<img src='assets/flag-ally.webp' alt='出撃中'>" :
+               "<span class='benchLabel'>待機</span>") +
+        "<span class='lvBadge'>Lv" + llv + "</span>" +
+      "</span></button>";
+  });
+  document.getElementById("formationList").innerHTML = html;
+  var sh = "";
+  NODES.forEach(function (node) {
+    if (!node.template || campaign.owned[node.id]) return;
+    var known = intelKnown(node), left = campaign.scouts[node.id];
+    var detail, btn;
+    if (known) {
+      detail = (canAttack(node) ? "前線・情報あり" : "斥候で調査済み") +
+        "：敵" + node.enemyCount + "隊／報酬 物資+" + node.rewardFood +
+        "・予備+" + node.rewardMen + "／駐留収入 物資+" + node.incomeFood +
+        "・予備+" + node.incomeMen +
+        (nodeHasRecruit(node) ?
+          "<br><b>噂：仲間になる敵隊長がいる</b>（クリアで加入）" : "");
+      btn = "<button disabled>判明済</button>";
+    } else if (left != null) {
+      detail = "守備隊 ？隊／報酬 ？／収入 ？<br>斥候中：あと<b>" + left +
+        "戦略ターン</b>で判明";
+      btn = "<button disabled>斥候中 あと" + left + "</button>";
+    } else {
+      detail = "守備隊 ？隊／報酬 ？／収入 ？";
+      btn = "<button class='scoutGo' data-act='scout' data-node='" + node.id + "'" +
+        (campaign.food < SCOUT_COST || campaign.over ? " disabled" : "") +
+        ">斥候<br>物資" + SCOUT_COST + "・" + scoutTurnsFor(node) + "ターン後</button>";
+    }
+    /* 最大出撃数は自軍側の条件なので、敵情報が不明でも表示する */
+    sh += "<div class='scoutRow'><div class='info'><span class='nm'>" + node.name +
+      "</span>　最大出撃 <b>" + deployMaxFor(node) + "隊</b><br>" +
+      detail + "</div>" + btn + "</div>";
+  });
+  document.getElementById("scoutList").innerHTML =
+    sh || "<p>敵拠点はすべて制圧済みです。</p>";
+  updateSaveUI();
+  animateFormationHp();
+}
+function openFormation(silent) {
+  formationMsg = "";
+  renderFormation();
+  document.getElementById("formationOverlay").hidden = false;
+  bgmSyncScene();   /* prep */
+  document.getElementById("formationScroll").scrollTop = 0;
+  if (!silent) se("select");
+  var canCC = availableRosterIndices().some(function (i) {
+    return campaign.rosterLv[i] >= CLASS_CHANGE_LV && !rosterClass(i);
+  });
+  if (canCC && !seenGuides.classChange) {
+    showGuide("classChange", "クラスチェンジ",
+      "Lv" + CLASS_CHANGE_LV + "以上の部隊は「チェンジ可」から上位クラスを選べます。" +
+      "装備枠が2つになり、専用技と専用スキルが使えます。");
+  } else {
+    showGuide("formationSkill", "編成・スキル・斥候",
+      "隊をタップで主役を切り替え、スライダーと＋／−で兵数を配分。" +
+      "丸ボタンから装備・スキル3択・クラスチェンジへ進めます。");
+  }
+}
+function closeFormation() {
+  se("cancel");
+  document.getElementById("formationOverlay").hidden = true;
+  bgmSyncScene();   /* strategyへ戻る */
+  updateStrategyUI(); drawStrategy();
+  tryShowLevelUp();
+}
+/* ---------- スキル取得画面 ---------- */
+var skillUnitIndex = null, skillMsg = "";
+function renderSkill() {
+  if (skillUnitIndex == null || !campaign) return;
+  var i = skillUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
+  var lv = campaign.rosterLv[i], sk = rosterSkills(i);
+  var sp = rosterSpRemaining(i), st = rosterStats(i);
+  var acquired = skillSummary(sk, true);
+  var eqText = skillSummary(equippedSkills(i), true);
+  var cl = rosterClass(i);
+  document.getElementById("skillTitle").textContent =
+    r.name + t.label + "のスキル";
+  document.getElementById("skillHead").innerHTML =
+    (faceKeyForRoster(r) ? "<div class='headFaceRow'>" +
+      faceImgHTML(faceKeyForRoster(r), r.name + t.label) + "<div>" : "") +
+    "Lv" + lv + "　<span class='sp'>習得枠の残り " + sp + "</span>" +
+    "（合計" + (spTotalForLv(lv) + spBonusOf(i)) + "・使用" + skillSpent(sk) + "）<br>" +
+    "攻" + st.atk + " 守" + st.def + " 移動" + st.mv + " 射程" + st.rg +
+    " 大きさ" + (st.r * 2) + "　兵数 " + campaign.rosterHp[i] + "/" + rosterMax(i) + "<br>" +
+    "クラス：" + (cl ? cl.name : t.label + "（未チェンジ）") +
+    "　<b>装備枠 " + rosterEquipped(i).length + "/" + equipSlots(i) + "</b>" +
+    "（効果は装備中のみ）<br>" +
+    "装備中：" + (eqText || "なし") + "　取得済み：" + (acquired || "なし") +
+    (sp <= 0 && lv < 5 ? "<br>次の習得はLv" + (lv < 3 ? 3 : 5) +
+      "（経験値 " + campaign.rosterExp[i] + "/" + expNeed(lv) + "）" : "") +
+    (faceKeyForRoster(r) ? "</div></div>" : "") +
+    (sp > 0 ? "<button class='skillBtn' data-choice='1'>スキル3択で選ぶ</button>" : "");
+  document.getElementById("skillMsg").textContent = skillMsg;
+  var html = "";
+  SKILL_CATS.forEach(function (cat) {
+    var defs = SKILLS.filter(function (def) {
+      if (def.cat !== cat) return false;
+      if (def.classId) return cl && def.classId === cl.id;
+      return true;
+    });
+    html += "<h2>" + cat + "</h2>";
+    if (cat === "クラス専用" && !defs.length) {
+      html += "<p>Lv" + CLASS_CHANGE_LV + "でクラスチェンジすると専用スキルが開きます。</p>";
+      return;
+    }
+    defs.forEach(function (def) {
+      var rank = skillRankOf(sk, def.id);
+      var maxed = rank >= 1;
+      var cost = maxed ? null : 1;
+      var equipped = rosterEquipped(i).indexOf(def.id) >= 0;
+      var pips = "";
+      
+      html += "<div class='skillRow" + (maxed ? " maxed" : "") +
+        (equipped ? " equipped" : "") + "'>" +
+        "<div class='ic'>" + def.icon + "</div>" +
+        "<div class='info'><div class='nm'>" + def.name +
+        " <span class='pips'>" + pips + "</span>" +
+        
+        (equipped ? "（装備中）" : "") + "</div>" +
+        "<div class='desc'>" + def.desc + "</div></div>" +
+        "<div class='btns'>" +
+        "<button data-skill='" + def.id + "'" +
+        (maxed || sp < cost ? " disabled" : "") + ">" +
+        (maxed ? "習得済" : "覚える") + "</button>" +
+        (rank > 0 ?
+          "<button data-equip='" + def.id + "'" +
+          (equipped ? " class='equipOn'" : "") + ">" +
+          (equipped ? "外す" : "装備") + "</button>" : "") +
+        "</div></div>";
+    });
+  });
+  document.getElementById("skillList").innerHTML = html;
+  document.getElementById("skillResetBtn").textContent =
+    armState.key === "skillReset" ? "振り直す？" : "振り直す";
+}
+function openSkill(i, silent) {
+  document.getElementById("classOverlay").hidden = true;
+  skillUnitIndex = i;
+  skillMsg = "";
+  disarmConfirm("skillReset");
+  renderSkill();
+  document.getElementById("skillOverlay").hidden = false;
+  bgmSyncScene();   /* prep継続 */
+  document.getElementById("skillScroll").scrollTop = 0;
+  if (!silent) se("info");
+}
+function closeSkill() {
+  if (skillUnitIndex != null) formationSelIndex = skillUnitIndex;
+  se("cancel");
+  document.getElementById("skillOverlay").hidden = true;
+  bgmSyncScene();
+  skillUnitIndex = null;
+  renderFormation();
+  tryShowLevelUp();
+}
+
+/* ---------- スキル3択（習得枠が開いたときの提示） ----------
+   カードをタップ／長押しで裏返して詳細、もう一度タップで習得。
+   一覧画面からの取得・装備・振り直しも従来どおり使える。 */
+var skillChoiceIndex = null, skillChoiceIds = [], skillChoiceFlipped = null;
+var skillChoiceReturn = "formation", skillChoiceMsg = "";
+var skillChoiceLongTimer = null, skillChoiceSuppressClick = false;
+var SKILL_SHORT = {
+  atk:"攻撃+4", def:"防御+3", command:"指揮上限+20",
+  move:"移動力+10", range:"射程+10", compact:"部隊が小さくなる",
+  ghost:"味方をすり抜ける", breakthrough:"敵と封鎖をすり抜ける",
+  supply:"補給が速く、遠くで合流", frugal:"維持費−3",
+  forest:"森で防御+6・移動速い", bridge:"橋で攻+4・守+6",
+  plain:"平原・街道で攻+3", waterside:"浅瀬・湿地で守+6",
+  match:"相性有利が強くなる", exp:"経験値+25%"
+};
+var SKILL_CAT_CLASS = {
+  "基本強化":"cat-basic", "機動・射程・サイズ":"cat-move",
+  "補給":"cat-supply", "地の利":"cat-terrain",
+  "特殊":"cat-special", "クラス専用":"cat-class"
+};
+function skillChoiceCandidates(i) {
+  var r = ALLY_ROSTER[i], cl = rosterClass(i), sk = rosterSkills(i);
+  var affinity = {
+    "騎":["move","plain","match","atk"], "重":["def","command","bridge","frugal"],
+    "弓":["range","forest","atk","move"], "歩":["def","atk","exp","command"],
+    "術":["range","atk","exp","move"], "槍":["def","bridge","match","command"],
+    "巨":["def","command","plain","atk"]
+  }[r.kind] || [];
+  var eligible = SKILLS.filter(function (def) {
+    if (skillRankOf(sk, def.id) > 0) return false;
+    if (def.classId) return cl && def.classId === cl.id;
+    return true;
+  });
+  var offset = (i * 3 + campaign.rosterLv[i] + skillSpent(sk) * 5) %
+    Math.max(1, eligible.length);
+  eligible.sort(function (a, b) {
+    function score(def) {
+      var v = 0;
+      if (def.classId) v += 100;
+      var ai = affinity.indexOf(def.id);
+      if (ai >= 0) v += 60 - ai * 9;
+      return v;
+    }
+    return score(b) - score(a);
+  });
+  var picked = [], usedCats = {};
+  /* 1枚目は相性の良いもの、残りはカテゴリを散らして選ぶ */
+  eligible.forEach(function (def) {
+    if (picked.length >= 3) return;
+    if (picked.length && usedCats[def.cat] && eligible.length > 3) return;
+    picked.push(def); usedCats[def.cat] = true;
+  });
+  if (picked.length < 3) {
+    for (var k = 0; k < eligible.length && picked.length < 3; k++) {
+      var def2 = eligible[(offset + k) % eligible.length];
+      if (picked.indexOf(def2) < 0) picked.push(def2);
+    }
+  }
+  return picked.map(function (def) { return def.id; });
+}
+function renderSkillChoice() {
+  if (skillChoiceIndex == null || !campaign) return;
+  var i = skillChoiceIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
+  var sp = rosterSpRemaining(i);
+  document.getElementById("skillChoiceTitle").textContent =
+    r.name + t.label + "のスキル";
+  document.getElementById("skillChoiceHead").innerHTML =
+    "<img class='face' src='assets/faces/" + faceKeyForRoster(r) +
+      ".webp' alt='" + r.name + "'>" +
+    "<span><b>" + r.name + "</b>　Lv" + campaign.rosterLv[i] + "<br>" +
+      (rosterClass(i) ? rosterClass(i).name : t.label) + "</span>" +
+    "<span class='choiceSp'>習得枠<br><b>" + sp + "</b></span>";
+  document.getElementById("skillChoiceCards").innerHTML =
+    skillChoiceIds.map(function (id) {
+      var def = SKILL_BY_ID[id];
+      var flipped = skillChoiceFlipped === id;
+      var slotFree = rosterEquipped(i).length < equipSlots(i);
+      return "<button class='choiceCard " + (SKILL_CAT_CLASS[def.cat] || "") +
+        (flipped ? " flipped" : "") + "' data-choice-skill='" + id +
+        "' aria-pressed='" + flipped + "' aria-label='" + def.name + "'>" +
+        "<span class='choiceInner'>" +
+          "<span class='choiceFace choiceFront'>" +
+            "<span class='choiceCat'>" + def.cat + "</span>" +
+            "<span class='choiceIcon'>" + def.icon + "</span>" +
+            "<span class='choiceName'>" + def.name + "</span>" +
+            "<span class='choiceShort'>" +
+              (SKILL_SHORT[id] || def.desc) + "</span>" +
+            "<span class='choiceTap'>タップで詳細</span>" +
+          "</span>" +
+          "<span class='choiceFace choiceBack'>" +
+            "<span class='choiceCat'>" + def.cat + "</span>" +
+            "<span class='choiceIcon'>" + def.icon + "</span>" +
+            "<span class='choiceName'>" + def.name + "</span>" +
+            "<span class='choiceDesc'>" + def.desc + "</span>" +
+            "<span class='choiceMeta'>" +
+              "<span>装備枠 <b>" + rosterEquipped(i).length + "/" +
+                equipSlots(i) + "</b></span>" +
+              "<span>" + (slotFree ? "習得すると<b>自動で装備</b>" :
+                "枠が埋まっているため<b>未装備</b>で習得") + "</span>" +
+            "</span>" +
+            "<span class='choiceAcquire'>もう一度タップで習得</span>" +
+          "</span>" +
+        "</span></button>";
+    }).join("");
+  document.getElementById("skillChoiceMsg").textContent = skillChoiceMsg;
+}
+function openSkillChoice(i, returnTo, silent) {
+  if (!campaign || !rosterAvailable(i)) return false;
+  if (rosterSpRemaining(i) <= 0) { openSkill(i, silent); return false; }
+  skillChoiceIndex = i;
+  skillChoiceReturn = returnTo || "formation";
+  skillChoiceIds = skillChoiceCandidates(i);
+  skillChoiceFlipped = null;
+  skillChoiceMsg = "";
+  if (!skillChoiceIds.length) { openSkill(i, silent); return false; }
+  formationSelIndex = i;
+  document.getElementById("classOverlay").hidden = true;
+  renderSkillChoice();
+  document.getElementById("skillChoiceOverlay").hidden = false;
+  bgmSyncScene();   /* prep継続 */
+  if (!silent) se("info");
+  return true;
+}
+function closeSkillChoice(toList) {
+  var i = skillChoiceIndex;
+  document.getElementById("skillChoiceOverlay").hidden = true;
+  skillChoiceIndex = null;
+  skillChoiceFlipped = null;
+  bgmSyncScene();
+  if (toList && i != null) {
+    openSkill(i, true);
+    return;
+  }
+  if (skillChoiceReturn === "skill" && i != null) {
+    skillUnitIndex = i;
+    renderSkill();
+    document.getElementById("skillOverlay").hidden = false;
+  }
+  renderFormation();
+  tryShowLevelUp();
+}
+function flipSkillChoice(id) {
+  skillChoiceFlipped = skillChoiceFlipped === id ? null : id;
+  se("select");
+  renderSkillChoice();
+}
+function acquireFromChoice(id) {
+  var i = skillChoiceIndex;
+  if (i == null) return;
+  skillUnitIndex = i;
+  if (!acquireSkill(i, id)) {
+    skillChoiceMsg = skillMsg;
+    renderSkillChoice();
+    return;
+  }
+  formationMsg = skillMsg;
+  document.getElementById("skillChoiceOverlay").hidden = true;
+  skillChoiceIndex = null;
+  skillChoiceFlipped = null;
+  if (skillChoiceReturn === "skill") {
+    renderSkill();
+    document.getElementById("skillOverlay").hidden = false;
+  }
+  renderFormation();
+  bgmSyncScene();
+  tryShowLevelUp();
+}
+document.getElementById("skillChoiceOverlay").addEventListener("click", function (ev) {
+  var card = ev.target.closest ? ev.target.closest("[data-choice-skill]") : null;
+  if (!card) return;
+  if (skillChoiceSuppressClick) { skillChoiceSuppressClick = false; return; }
+  var id = card.getAttribute("data-choice-skill");
+  if (skillChoiceFlipped === id) acquireFromChoice(id);
+  else flipSkillChoice(id);
+});
+document.getElementById("skillChoiceOverlay").addEventListener("pointerdown", function (ev) {
+  var card = ev.target.closest ? ev.target.closest("[data-choice-skill]") : null;
+  if (!card) return;
+  var id = card.getAttribute("data-choice-skill");
+  clearTimeout(skillChoiceLongTimer);
+  skillChoiceLongTimer = setTimeout(function () {
+    skillChoiceSuppressClick = true;
+    if (skillChoiceFlipped !== id) flipSkillChoice(id);
+  }, 550);
+});
+["pointerup", "pointercancel", "pointerleave"].forEach(function (type) {
+  document.getElementById("skillChoiceOverlay").addEventListener(type, function () {
+    clearTimeout(skillChoiceLongTimer);
+  });
+});
+document.getElementById("skillChoiceOverlay").addEventListener("contextmenu", function (ev) {
+  if (ev.target.closest && ev.target.closest("[data-choice-skill]")) ev.preventDefault();
+});
+document.getElementById("skillChoiceCloseBtn").addEventListener("click", function () {
+  se("cancel");
+  closeSkillChoice(false);
+});
+document.getElementById("skillChoiceListBtn").addEventListener("click", function () {
+  se("select");
+  closeSkillChoice(true);
+});
+function acquireSkill(i, id) {
+  var def = SKILL_BY_ID[id];
+  if (!def || !campaign) return false;
+  if (def.classId && (!rosterClass(i) || rosterClass(i).id !== def.classId)) {
+    skillMsg = "「" + def.name + "」はクラス専用スキルです。クラスチェンジ後に取得できます。";
+    se("error"); renderSkill(); return false;
+  }
+  var sk = rosterSkills(i), rank = skillRankOf(sk, id);
+  if (rank >= 1) { skillMsg = def.name + "は習得済みです。"; se("error"); renderSkill(); return false; }
+  var cost = 1;
+  if (rosterSpRemaining(i) < cost) {
+    skillMsg = "習得枠がありません。Lv3とLv5で1つずつ覚えられます。";
+    se("error"); renderSkill(); return false;
+  }
+  sk[id] = rank + 1;
+  disarmConfirm("skillReset");
+  var eq = rosterEquipped(i), autoEq = false;
+  if (eq.indexOf(id) < 0 && eq.length < equipSlots(i)) {
+    eq.push(id); autoEq = true;
+    campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
+  }
+  skillMsg = ALLY_ROSTER[i].name + TYPE[ALLY_ROSTER[i].kind].label + "が「" +
+    def.name + " 段階" + (rank + 1) + "」を取得！" +
+    (autoEq ? "装備しました（効果は装備中のみ）。" :
+     eq.indexOf(id) >= 0 ? "装備中なので効果が上がりました。" :
+     "装備枠が埋まっているので未装備です。「装備する」で付け替えできます。") +
+    (id === "command" && eq.indexOf(id) >= 0 ?
+      "指揮上限が増えたので、編成で兵数を配分できます。" : "");
+  se("skillGet");
+  renderSkill(); renderFormation();
+  return true;
+}
+function toggleEquip(i, id) {
+  var eq = rosterEquipped(i), at = eq.indexOf(id);
+  var def = SKILL_BY_ID[id];
+  if (!def || skillRankOf(rosterSkills(i), id) <= 0) return false;
+  if (at >= 0) {
+    eq.splice(at, 1);
+    skillMsg = "「" + def.name + "」を外しました。効果は無効になります。";
+  } else if (eq.length >= equipSlots(i)) {
+    skillMsg = "装備枠（" + equipSlots(i) + "つ）が埋まっています。" +
+      "先に装備中のスキルを外してください。" +
+      (equipSlots(i) < 2 ? "Lv" + CLASS_CHANGE_LV +
+        "でクラスチェンジすると装備枠が2つになります。" : "");
+    se("error"); renderSkill(); return false;
+  } else {
+    eq.push(id);
+    skillMsg = "「" + def.name + "」を装備しました。";
+  }
+  campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
+  disarmConfirm("skillReset");
+  se(at >= 0 ? "cancel" : "confirm");   /* 外す／装備する */
+  renderSkill(); renderFormation();
+  return true;
+}
+function resetSkills(i) {
+  campaign.rosterSkills[i] = {};
+  campaign.rosterEquipped[i] = [];
+  /* 指揮拡張を外したら兵数を新しい上限に合わせる */
+  campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
+  disarmConfirm("skillReset");
+  skillMsg = "スキルを振り直しました。ポイント" + rosterSpRemaining(i) +
+    "を自由に取得し直せます。";
+  se("cancel");
+  renderSkill(); renderFormation();
+}
+/* ---------- クラスチェンジ画面 ---------- */
+var classUnitIndex = null, classMsg = "";
+function renderClass() {
+  if (classUnitIndex == null || !campaign) return;
+  var i = classUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
+  var lv = campaign.rosterLv[i], cl = rosterClass(i);
+  document.getElementById("classTitle").textContent =
+    r.name + t.label + "のクラスチェンジ";
+  document.getElementById("classHead").innerHTML =
+    (faceKeyForRoster(r) ? "<div class='headFaceRow'>" +
+      faceImgHTML(faceKeyForRoster(r), r.name + t.label) + "<div>" : "") +
+    "現在：<b>" + (cl ? cl.name : t.label) + "</b>　Lv" + lv +
+    "　装備枠 " + rosterEquipped(i).length + "/" + equipSlots(i) + "<br>" +
+    (cl ? "クラスチェンジ済み。装備枠2つ・クラス特有の技・専用スキルが使えます。" :
+      "条件：<b>Lv" + CLASS_CHANGE_LV + "以上</b>（現在Lv" + lv + "）" +
+      (lv >= CLASS_CHANGE_LV ? "　<b>条件を満たしています！</b>" :
+        "　あと経験値 " + (expNeed(lv) - campaign.rosterExp[i]) + " でLv" + (lv + 1)) +
+      "<br>装備枠1→2＋専用技＋専用スキル。分岐は一度だけ。") +
+    (faceKeyForRoster(r) ? "</div></div>" : "");
+  document.getElementById("classMsg").textContent = classMsg;
+  var html = "";
+  (CLASSES[r.kind] || []).forEach(function (def) {
+    var isCur = cl && cl.id === def.id;
+    html += "<div class='classRow" + (isCur ? " current" : "") + "'>" +
+      "<div class='nm'>" + def.icon + "　" + def.name +
+      (isCur ? "（現在のクラス）" : "") + "</div>" +
+      "<div class='desc'>" + def.desc + "<br>" +
+      "専用スキル「" + def.excl.name + "」：" + def.excl.desc +
+      "（取得コスト ポイント2→3、装備中のみ有効）<br>" +
+      (def.excl2 ? "専用スキル「" + def.excl2.name + "」：" + def.excl2.desc +
+        "（取得コスト ポイント" + def.excl2.costs.join("→") +
+        "、装備中のみ有効）<br>" : "") +
+      "装備枠：2つ</div>" +
+      (cl ? "" :
+        "<button data-class='" + def.id + "'" +
+        (lv < CLASS_CHANGE_LV ? " disabled" : "") + ">" +
+        (lv < CLASS_CHANGE_LV ? "Lv" + CLASS_CHANGE_LV + "で解放" :
+          armState.key === "class:" + i + ":" + def.id ? def.name + "？" :
+          def.name + "にする") + "</button>") +
+      "</div>";
+  });
+  document.getElementById("classList").innerHTML = html;
+}
+function openClass(i, silent) {
+  document.getElementById("skillOverlay").hidden = true;
+  classUnitIndex = i;
+  classMsg = "";
+  disarmConfirm("class:");
+  renderClass();
+  document.getElementById("classOverlay").hidden = false;
+  bgmSyncScene();   /* prep継続 */
+  document.getElementById("classScroll").scrollTop = 0;
+  if (!silent) se("info");
+}
+function closeClass() {
+  if (classUnitIndex != null) formationSelIndex = classUnitIndex;
+  se("cancel");
+  document.getElementById("classOverlay").hidden = true;
+  bgmSyncScene();
+  classUnitIndex = null;
+  renderFormation();
+  tryShowLevelUp();
+}
+function classChange(i, classId) {
+  var def = CLASS_BY_ID[classId];
+  if (!def || def.kind !== ALLY_ROSTER[i].kind || rosterClass(i)) return false;
+  if (campaign.rosterLv[i] < CLASS_CHANGE_LV) {
+    classMsg = "Lv" + CLASS_CHANGE_LV + "以上でクラスチェンジできます（現在Lv" +
+      campaign.rosterLv[i] + "）。";
+    se("error"); renderClass(); return false;
+  }
+  campaign.rosterClass[i] = classId;
+  disarmConfirm("class:");
+  classMsg = ALLY_ROSTER[i].name + TYPE[ALLY_ROSTER[i].kind].label + "が" +
+    def.name + "にクラスチェンジ！ 装備枠が2つになり、" + def.desc +
+    "。専用スキル「" + def.excl.name + "」" +
+    (def.excl2 ? "「" + def.excl2.name + "」" : "") + "も取得できます。";
+  formationMsg = classMsg;
+  se("classChange");
+  renderClass(); renderFormation();
+  return true;
+}
+function canAttack(node) {
+  if (!node || !node.template || campaign.owned[node.id] || campaign.over) return false;
+  return nodeAdj(node.id).some(function (id) { return campaign.owned[id]; });
+}
+function restIncome() {
+  var f = 0, m = 0;
+  NODES.forEach(function (n) {
+    if (campaign.owned[n.id]) { f += n.incomeFood; m += n.incomeMen; }
+  });
+  return { food:f, men:m };
+}
+function healRoster(ratio, only) {
+  campaign.rosterHp = campaign.rosterHp.map(function (hp, i) {
+    if (!rosterAvailable(i)) return hp;
+    if (only && only.indexOf(i) < 0) return hp;
+    return Math.min(rosterMax(i), hp + Math.round(rosterMax(i) * ratio));
+  });
+}
+function advanceCampaignTurn() {
+  campaign.turn++;
+  /* 斥候の帰還判定（戦略ターンが進むたびに残りが減る） */
+  Object.keys(campaign.scouts || {}).forEach(function (id) {
+    campaign.scouts[id]--;
+    if (campaign.scouts[id] <= 0) {
+      delete campaign.scouts[id];
+      campaign.intel[id] = true;
+      campaignMsg += " 斥候が帰還し、" + NODES[id].name +
+        "の情報が開いた（敵" + NODES[id].enemyCount + "隊・報酬 物資+" +
+        NODES[id].rewardFood + "・予備+" + NODES[id].rewardMen +
+        (nodeHasRecruit(NODES[id]) ? "・仲間になる敵隊長の噂" : "") + "）。";
+    }
+  });
+  if (!campaign.over && campaign.turn > campaign.limit) {
+    campaign.over = { win:false,
+      text:"戦略ターン" + campaign.limit + "を過ぎ、エストリア軍の反攻でマリティア軍は撤退しました。裏切りの真意は分からないままだった。" };
+  }
+}
+function restCampaign() {
+  if (campaign.over || screenMode !== "strategy") return;
+  var inc = restIncome();
+  campaign.food += inc.food;
+  campaign.men = Math.min(420, campaign.men + inc.men);
+  healRoster(0.15);
+  legitStats().rests++;
+  var legitActual = changeLegitimacy(-4, "駐留・補給");
+  campaignMsg = "補給：物資+" + inc.food + "・予備兵+" + inc.men +
+    "、全部隊の兵力が15%回復。戦略ターンを1消費。" +
+    legitNote(legitActual, "拠点からの補給") + "。";
+  advanceCampaignTurn();
+  se("confirm");
+  updateStrategyUI(); drawStrategy();
+}
+
+
+/* ---------- UI（上部1行＋タップで開く詳細行） ---------- */
+function supplyText(team, label, cls, detail) {
+  var s = supplyOf(team), c = computeSupply(team), tl = turnsLeft(team);
+  return "<b class='" + cls + "'>" + label + "</b> 物資<b>" + s.food + "</b> (" +
+    (c.net >= 0 ? "+" : "") + c.net + "/T)" +
+    (detail && tl !== Infinity ? "・約" + tl + "T" : "");
+}
+var infoText = "";
+function unitInfoHTML(u) {
+  var t = terrainAt(u.x, u.y);
+  var tdef = terrainDefFor(u, t);
+  var cl = classOf(u);
+  return {
+    line1: "<b class='" + (u.team ? "enemyName" : "allyName") + "'>" +
+      unitTitle(u) + "</b>" + (cl ? "（" + cl.name + "）" : "") +
+      " Lv" + u.lv + "　兵" + u.hp + "/" + u.max +
+      "　" + TERRAIN_NAME[t] + (tdef ? "(+" + tdef + ")" : ""),
+    line2: "攻" + u.atk + " 守" + u.def + " 移" + u.mv + " 射" + u.rg +
+      (skillSummary(u.skills, false) ? "　技:" + skillSummary(u.skills, false) : "")
+  };
+}
+/* 敵・行動終了部隊タップ時用: unitInfoHTMLが{line1,line2}になったため、
+   既存の文字列連結の呼び出し側を2行HTMLに読み替える */
+function unitInfoRows(u, note) {
+  var info = unitInfoHTML(u);
+  return "<div class='row1'>" + info.line1 + "</div>" +
+    "<div class='row2'>" + info.line2 + (note ? "　" + note : "") + "</div>";
+}
+function updateSelInfo() {
+  var el = document.getElementById("selInfo");
+  if (sel) {
+    var fav = units.filter(function (e) { return e.team && !e.reinf && matchOf(sel, e) > 0; }).length;
+    var unfav = units.filter(function (e) { return e.team && !e.reinf && matchOf(sel, e) < 0; }).length;
+    var info = unitInfoHTML(sel);
+    el.innerHTML =
+      "<div class='row1'>" + info.line1 + "</div>" +
+      "<div class='row2'>" +
+        "<span class='fav'>▲" + fav + "</span> " +
+        "<span class='unfav'>▼" + unfav + "</span>　" +
+        (units.some(function (e) {
+           return e.team && inAttackRange(sel, e);
+         }) ? "敵タップで攻撃可" :
+         sel.moved ? "射程内に敵なし" : "ドラッグ移動・敵タップ攻撃") +
+        "　" + info.line2 +
+      "</div>";
+  } else if (infoText) {
+    /* infoTextが既にrow1/row2形式ならそのまま、単一行ならrow1で包む */
+    el.innerHTML = infoText.indexOf("class='row1'") >= 0 ?
+      infoText : "<div class='row1'>" + infoText + "</div>";
+  } else {
+    el.innerHTML = "<div class='row1'>部隊をタップで選択</div>";
+  }
+}
+function syncUI() {
+  document.getElementById("turnLabel").textContent = "ターン " + turn;
+  document.getElementById("allySupply").innerHTML = supplyText(0, "マリティア", "blue");
+  document.getElementById("enemySupply").innerHTML =
+    supplyText(1, "エストリア", "red", true);
+  document.getElementById("reserveInfo").textContent =
+    "予備 自" + supply.ally.men + "／敵" + supply.enemy.men +
+    "　拠点" + ownedBases(0).length + "/" + ownedBases(1).length +
+    "　正統" + campaign.legitimacy;
+  document.getElementById("enemyDetail").classList.toggle("open", enemyDetailOn);
+  var eib = document.getElementById("enemyInfoBtn");
+  eib.classList.toggle("on", enemyDetailOn);
+  eib.setAttribute("aria-pressed", enemyDetailOn ? "true" : "false");
+  var rb = document.getElementById("reinforceBtn");
+  var ub = document.getElementById("undoBtn");
+  var wb = document.getElementById("waitBtn");
+  var eb = document.getElementById("endBtn");
+  /* 「未解放」は常設しない。補充が解放されてからボタンを出す
+     （それまでは取消・待機・終了の3ボタン） */
+  rb.hidden = !campaign.unlocked.reinforce;
+  document.getElementById("cmd").classList.toggle(
+    "has-reinforce", !!campaign.unlocked.reinforce);
+  if (sel) {
+    var amount = Math.min(REINF_MAX, sel.max - sel.hp, supply.ally.men);
+    rb.textContent = "補充" + (amount > 0 ? "（+" + amount + "）" : "");
+    rb.disabled = busy || !!over || !canReinforce(sel);
+    ub.disabled = busy || !!over || !sel.moved || !sel.prevPos;
+    wb.disabled = busy || !!over;
+  } else {
+    rb.textContent = "補充";
+    rb.disabled = ub.disabled = wb.disabled = true;
+  }
+  eb.disabled = busy || !!over;
+  updateSelInfo();
+  tryShowLevelUp();
+}
+
+document.getElementById("infoToggle").addEventListener("click", function () {
+  mapInfoOn = !mapInfoOn;
+  this.classList.toggle("on", mapInfoOn);
+  this.setAttribute("aria-pressed", mapInfoOn ? "true" : "false");
+  se("info");
+  draw();
+});
+document.getElementById("enemyInfoBtn").addEventListener("click", function () {
+  enemyDetailOn = !enemyDetailOn;
+  se("info");
+  syncUI();
+});
+document.getElementById("campDetailBtn").addEventListener("click", function () {
+  campDetailOn = !campDetailOn;
+  se("info");
+  updateStrategyUI();
+});
+document.getElementById("reinforceBtn").addEventListener("click", function () {
+  if (!sel || busy || over || !canReinforce(sel)) { se("error"); return; }
+  var u = sel;
+  var r = callReinforcement(u);
+  if (r) {
+    say(unitTitle(u) + "が補充を要請。" + r.fromBase + "から増援隊（兵" + r.hp +
+        "）が出撃。合流するまで守れ。" +
+        (r.legitActual ? " " + legitNote(r.legitActual, "拠点からの補給") : ""));
+    finishUnit(u);   /* 補充音は callReinforcement 側 */
+  } else se("error");
+});
+document.getElementById("undoBtn").addEventListener("click", function () {
+  if (!sel || !sel.moved || !sel.prevPos || busy || over) { se("error"); return; }
+  se("cancel");
+  sel.x = sel.prevPos.x; sel.y = sel.prevPos.y;
+  sel.moved = false; sel.prevPos = null;
+  reach = field([cellOf(sel.x, sel.y)], sel.mv, sel, true);
+  stateVer++; syncUI(); draw();
+});
+document.getElementById("waitBtn").addEventListener("click", function () {
+  if (sel && !busy && !over) { se("wait"); finishUnit(sel); }
+  else se("error");
+});
+document.getElementById("endBtn").addEventListener("click", function () {
+  if (!busy && !over) { se("confirm"); endPlayerPhase(); }
+  else se("error");
+});
+document.getElementById("retryBtn").addEventListener("click", function () {
+  se("cancel");
+  document.getElementById("endOverlay").hidden = true;
+  concludeBattle();
+  bgmSyncScene();
+});
+document.getElementById("retreatBtn").addEventListener("click", function () {
+  if (busy || over) return;
+  confirmTwice("retreat", this, "撤退？",
+    "もう一度押すと損耗を持ち帰って撤退します。", retreatBattle);
+});
+document.getElementById("attackBtn").addEventListener("click", function () {
+  if (marchState) return;
+  var node = NODES[campaign.selected];
+  if (!node || !canAttack(node)) { se("error"); return; }
+  var fromId = campaign.owned[campaign.current] &&
+      nodeAdj(node.id).indexOf(campaign.current) >= 0 ?
+    campaign.current :
+    nodeAdj(node.id).filter(function (id) { return campaign.owned[id]; })[0];
+  SE.unlock();
+  se("confirm");
+  playMarch(fromId, node.id, "進軍 — " + node.name + "へ", function () {
+    startBattle(node.id);
+  });
+});
+document.getElementById("restBtn").addEventListener("click", function () {
+  restCampaign();
+});
+document.getElementById("formationBtn").addEventListener("click", function () { openFormation(); });
+document.getElementById("formationCloseBtn").addEventListener("click", function () {
+  closeFormation();   /* 戻る音は closeFormation 側 */
+});
+function doSave(fromFormation) {
+  if (saveGame()) {
+    formationMsg = "セーブしました（戦略ターン" + campaign.turn + "／制圧" +
+      Object.keys(campaign.owned).length + "拠点）。「ロード」で戻れます。";
+    campaignMsg = formationMsg;
+    se("save");
+  } else if (debugSaveBlocked()) {
+    formationMsg = "デバッグ中は通常セーブへ書きません（ロード・最初からで戻れます）。";
+    campaignMsg = formationMsg;
+    campaignMsgUrgent = true;
+    se("error");
+  } else {
+    formationMsg = "セーブできませんでした（この環境では保存が使えません）。";
+    campaignMsg = formationMsg;
+    se("error");
+  }
+  if (fromFormation) renderFormation();
+  updateStrategyUI();
+}
+document.getElementById("saveBtn").addEventListener("click", function () {
+  doSave(false);
+});
+document.getElementById("formationSaveBtn").addEventListener("click", function () {
+  doSave(true);
+});
+document.getElementById("loadBtn").addEventListener("click", function () {
+  if (!hasSave()) return;
+  confirmTwice("load", this, "ロード？",
+    "もう一度押すとセーブデータを読み込み、今の進行は上書きされます。",
+    loadGame, updateSaveUI);
+});
+document.getElementById("formationOverlay").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+  if (!btn || btn.disabled) return;
+  var act = btn.getAttribute("data-act");
+  var i = parseInt(btn.getAttribute("data-i"), 10);
+  if (act === "select") selectFormationUnit(i);
+  else if (act === "equip") { formationSelIndex = i; openSkill(i); }
+  else if (act === "skill") {
+    formationSelIndex = i;
+    if (rosterSpRemaining(i) > 0) openSkillChoice(i, "formation");
+    else openSkill(i);
+  }
+  else if (act === "class") { formationSelIndex = i; openClass(i); }
+  else if (act === "toggle") toggleDeploy(i);
+  else if (act === "minus") allocHp(i, -ALLOC_STEP);
+  else if (act === "plus") allocHp(i, ALLOC_STEP);
+  else if (act === "fill") allocHp(i, rosterMax(i));
+  else if (act === "scout") dispatchScout(parseInt(btn.getAttribute("data-node"), 10));
+});
+document.getElementById("formationOverlay").addEventListener("input", function (ev) {
+  var slider = ev.target;
+  if (!slider || slider.id !== "formationHpSlider") return;
+  var i = parseInt(slider.getAttribute("data-i"), 10);
+  var target = parseInt(slider.value, 10);
+  var max = rosterMax(i);
+  slider.style.setProperty("--fill", Math.round(target / max * 100) + "%");
+  slider.classList.toggle("nearCap", target >= max * 0.9);
+  var num = document.getElementById("formationHpNum");
+  if (num) {
+    var from = parseInt(num.textContent, 10) || campaign.rosterHp[i];
+    formationHpAnim = { i: i, from: from, to: target };
+    animateFormationHp();
+    var row = num.closest ? num.closest(".heroHpRow") : null;
+    if (row) row.classList.toggle("nearCap", target >= max * 0.9);
+  }
+});
+document.getElementById("formationOverlay").addEventListener("change", function (ev) {
+  var slider = ev.target;
+  if (!slider || slider.id !== "formationHpSlider") return;
+  var i = parseInt(slider.getAttribute("data-i"), 10);
+  var target = parseInt(slider.value, 10);
+  if (target !== campaign.rosterHp[i]) allocHp(i, target - campaign.rosterHp[i]);
+  else renderFormation();
+});
+document.getElementById("skillOverlay").addEventListener("click", function (ev) {
+  if (skillUnitIndex == null) return;
+  var choiceBtn = ev.target.closest ? ev.target.closest("button[data-choice]") : null;
+  if (choiceBtn) {
+    document.getElementById("skillOverlay").hidden = true;
+    openSkillChoice(skillUnitIndex, "skill");
+    return;
+  }
+  var eqBtn = ev.target.closest ? ev.target.closest("button[data-equip]") : null;
+  if (eqBtn && !eqBtn.disabled) {
+    toggleEquip(skillUnitIndex, eqBtn.getAttribute("data-equip"));
+    return;
+  }
+  var btn = ev.target.closest ? ev.target.closest("button[data-skill]") : null;
+  if (!btn || btn.disabled) return;
+  acquireSkill(skillUnitIndex, btn.getAttribute("data-skill"));
+});
+document.getElementById("skillCloseBtn").addEventListener("click", function () {
+  closeSkill();
+});
+document.getElementById("skillResetBtn").addEventListener("click", function () {
+  if (skillUnitIndex == null) return;
+  if (!skillSpent(rosterSkills(skillUnitIndex))) {
+    skillMsg = "まだスキルを取得していません。";
+    se("error"); renderSkill(); return;
+  }
+  var msg = "取得済みスキルをすべて外してポイントを戻します。" +
+    "もう一度「振り直す？」を押してください。";
+  if (!confirmTwice("skillReset", this, "振り直す？", msg,
+        function () { resetSkills(skillUnitIndex); }, renderSkill)) {
+    skillMsg = msg;
+    renderSkill();
+  }
+});
+document.getElementById("classOverlay").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-class]") : null;
+  if (!btn || btn.disabled || classUnitIndex == null) return;
+  var id = btn.getAttribute("data-class");
+  var def = CLASS_BY_ID[id];
+  var msg = def.name + "への分岐は一度だけです。もう一度「" + def.name +
+    "？」を押すと確定します。";
+  if (!confirmTwice("class:" + classUnitIndex + ":" + id, btn, def.name + "？",
+        msg, function () { classChange(classUnitIndex, id); }, renderClass)) {
+    classMsg = msg;
+    renderClass();
+  }
+});
+document.getElementById("classCloseBtn").addEventListener("click", function () {
+  closeClass();
+});
+document.getElementById("resetCampaignBtn").addEventListener("click", function () {
+  var msg = "進軍を最初からやり直します（セーブデータは残ります）。" +
+    "もう一度「最初から？」を押してください。";
+  if (!confirmTwice("reset", this, "最初から？", msg, function () {
+        document.getElementById("formationOverlay").hidden = true;
+        resetCampaign();
+        se("confirm");
+      })) {
+    formationMsg = msg;
+    renderFormation();
+  }
+});
+document.getElementById("campaignRetryBtn").addEventListener("click", function () {
+  resetCampaign();
+  se("confirm");
+});
+document.getElementById("stratCv").addEventListener("pointerdown", function (ev) {
+  if (campaign.over || marchState) return;
+  var r = this.getBoundingClientRect();
+  var px = (ev.clientX - r.left) * SW / r.width;
+  var py = (ev.clientY - r.top) * SH / r.height;
+  var best = null, bd = 1e9;
+  NODES.forEach(function (n) {
+    var np = nodeXY(n);
+    var d = Math.hypot(np.x - px, np.y - py);
+    if (d < 42 && d < bd) { bd = d; best = n; }
+  });
+  if (best) {
+    campaign.selected = best.id;
+    if (campaign.owned[best.id]) campaign.current = best.id;
+    se("select");
+    updateStrategyUI(); drawStrategy();
+  }
+});
+document.getElementById("startBtn").addEventListener("click", function () {
+  SE.unlock();   /* iOS対策: 開始ボタンで音を解禁 */
+  document.getElementById("helpOverlay").hidden = true;
+  se(battleStarted ? "cancel" : "confirm");
+  if (!battleStarted) {
+    battleStarted = true;
+    if (battleNode && battleNode.guide)
+      showGuide("node" + battleNode.id, battleNode.guide[0], battleNode.guide[1]);
+  }
+  flushToast();
+  tryShowLevelUp();
+});
+document.getElementById("nodeInfo").addEventListener("click", function (ev) {
+  var btn = ev.target.closest ? ev.target.closest("button[data-scout]") : null;
+  if (btn) {
+    if (!btn.disabled) dispatchScout(parseInt(btn.getAttribute("data-scout"), 10));
+    return;
+  }
+  /* 横画面は左パネルに詳細が常時出ているので開かない */
+  if (!landscapeMode) { se("info"); showNodeDetail(); }
+});
+
+/* ---------- 入力（部隊ドラッグ移動。タップ判定半径40px。地図スクロールなし） ---------- */
+function pointerPos(ev) {
+  var r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * W / r.width,
+           y: (ev.clientY - r.top) * H / r.height };
+}
+function unitAt(p) {
+  var best = null, bd = 1e9;
+  units.forEach(function (u) {
+    var d = dist(u, p);
+    if (d < Math.max(u.r + 6, TAP_R) && d < bd) { bd = d; best = u; }
+  });
+  return best;
+}
+function selectUnit(u) {
+  sel = u;
+  reach = u.moved ? null : field([cellOf(u.x, u.y)], u.mv, u, true);
+  intentEnemy = null; infoText = ""; selectedBaseId = null;
+  se("select");
+  syncUI(); draw();
+}
+cv.addEventListener("pointerdown", function (ev) {
+  if (busy || over) return;
+  ev.preventDefault();
+  var p = pointerPos(ev);
+  var u = unitAt(p);
+  /* 攻撃タップを最優先: 選択中の部隊がいて、敵の円の中をタップしたら
+     移動前でも攻撃する。接敵時は味方の円と重なり、中心が近い味方の
+     選択に吸われて攻撃できないことがあったため、敵の円内タップは
+     味方選択より攻撃を優先する。 */
+  if (sel && !sel.done) {
+    var tapped = units.filter(function (e) {
+      return e.team && dist(p, e) <= e.r + 4 && inAttackRange(sel, e);
+    }).sort(function (a, b) { return dist(p, a) - dist(p, b); })[0];
+    if (tapped) {
+      var atk0 = sel;
+      doAttack(atk0, tapped);
+      if (!over) finishUnit(atk0);
+      return;
+    }
+  }
+  if (u && !u.team && !u.reinf && !u.done) {
+    selectUnit(u);
+    drag = { unit: u, startX: u.x, startY: u.y, moved: false };
+    cv.setPointerCapture(ev.pointerId);
+    return;
+  }
+  if (u && u.team) {
+    if (sel && !sel.done && inAttackRange(sel, u)) {
+      var a = sel;
+      doAttack(a, u);
+      if (!over) finishUnit(a);
+      return;
+    }
+    /* 攻撃できない理由を必ず出す（無言で意図表示に落ちない） */
+    se(sel ? "error" : "info");
+    if (sel && sel.done) {
+      say(unitTitle(sel) + "は行動済みのため攻撃できない。");
+    } else if (sel) {
+      var short = Math.ceil(dist(sel, u) - attackReach(sel, u));
+      say(sel.moved ?
+        "射程外（あと約" + short + "）で攻撃できない。移動済みのため待機か補充を。" :
+        "射程外（あと約" + short + "）。近づいてから敵をタップ。射程内なら移動せず攻撃できる。");
+    } else {
+      var canHit = units.filter(function (o) {
+        return !o.team && !o.reinf && !o.done && inAttackRange(o, u);
+      })[0];
+      if (canHit) say(unitTitle(canHit) +
+        "が射程内。選んで敵をタップすれば移動せず攻撃できる。");
+    }
+    selectedBaseId = null;
+    if (!campaign.unlocked.intent) {
+      intentEnemy = null;
+      infoText = unitInfoRows(u, "敵の狙い表示は石橋の関で解放");
+      syncUI(); draw(); return;
+    }
+    intentEnemy = u;
+    var plan = aiPlan(u);
+    infoText = unitInfoRows(u, "次の狙い：" + (plan.reinforce ? "補充要請" :
+          plan.guarding ? plan.objective.name + "の守備" :
+          plan.target ? unitTitle(plan.target) + "への攻撃" :
+          plan.objective ? plan.objective.name + "への進軍" : "進軍"));
+    syncUI(); draw();
+    return;
+  }
+  if (u && !u.team) {
+    se("info");
+    selectedBaseId = null;
+    infoText = u.reinf ? "<b>マリティア増援隊</b>　兵" + u.hp + "　合流先へ自動で進みます"
+                       : unitInfoRows(u, "行動終了");
+    syncUI(); draw();
+  } else if (!u) {
+    se("info");
+    intentEnemy = null;
+    var b = baseAt(p.x, p.y);
+    selectedBaseId = b ? b.id : null;
+    if (b) {
+      infoText = "<div class='row1'><b>" + b.name + "</b>（" + OWNER_NAME[b.owner] + "）　" +
+          (b.kind === "castle" ? "城" : "街") + "</div>" +
+          "<div class='row2'>物資+" + b.food + "/T・予備+" + b.men + "/T・守+" +
+          (b.kind === "castle" ? "15" : "5") + "　部隊が入ると制圧</div>";
+    } else {
+      var tt = terrainAt(p.x, p.y), td = TERRAIN_DEF[tt] || 0;
+      var tnote = tt === "forest" ? "移動が遅い" :
+        tt === "ford" ? "移動が遅い" :
+        tt === "road" ? "移動が速い" :
+        tt === "bridge" ? "狭い橋は1隊で封鎖できる" : "";
+      infoText = "<div class='row1'><b>" + TERRAIN_NAME[tt] + "</b>" +
+        (td ? "　守+" + td : "") + "</div>" +
+        (tnote ? "<div class='row2'>" + tnote + "</div>" : "");
+    }
+    syncUI(); draw();
+  }
+});
+cv.addEventListener("pointermove", function (ev) {
+  if (busy || over || !drag) return;
+  var u = drag.unit;
+  if (u.moved || !reach) return;
+  var p = pointerPos(ev);
+  var best = null, bd = 1e18;
+  var ci = Math.floor(p.x / S), cj = Math.floor(p.y / S), R = 26;
+  for (var j = Math.max(0, cj - R); j <= Math.min(GH - 1, cj + R); j++) {
+    for (var i = Math.max(0, ci - R); i <= Math.min(GW - 1, ci + R); i++) {
+      var k = j * GW + i;
+      if (reach[k] > u.mv) continue;
+      var cp = cellPos(k);
+      var d = dist(cp, p);
+      if (d < bd) { bd = d; best = cp; }
+    }
+  }
+  if (best) {
+    u.x = best.x; u.y = best.y;
+    if (dist(u, { x: drag.startX, y: drag.startY }) > 10) drag.moved = true;
+    stateVer++;
+    updateSelInfo();
+    draw();
+  }
+});
+function endDrag() {
+  if (!drag) return;
+  var u = drag.unit;
+  if (drag.moved && !u.moved) {
+    if (!freeSpot(u, u)) {
+      var placed = false;
+      for (var ring = 1; ring < 12 && !placed; ring++) {
+        for (var a = 0; a < 16; a++) {
+          var p = { x: u.x + Math.cos(a / 16 * Math.PI * 2) * ring * 11,
+                    y: u.y + Math.sin(a / 16 * Math.PI * 2) * ring * 11 };
+          var k = cellOf(p.x, p.y);
+          if (reach && reach[k] <= u.mv && clear[k] && freeSpot(p, u)) {
+            u.x = p.x; u.y = p.y; placed = true; break;
+          }
+        }
+      }
+      if (!placed && reach) {
+        /* 救済: 自由に止まれる到達先が無い（味方に囲まれて重なった等）
+           場合は、開始位置より他の部隊から離れられる到達セルのうち
+           最も離れた場所へ置く。ドラッグが無効になって行動不能に
+           なることを防ぐ（次ターンにさらに離れられる）。 */
+        function separation(p) {
+          var m = 1e9;
+          units.forEach(function (o) {
+            if (o === u || o.hp <= 0) return;
+            m = Math.min(m, dist(p, o) - (o.r + u.r));
+          });
+          return m;
+        }
+        var startSep = separation({ x: drag.startX, y: drag.startY });
+        var bestP = null, bestSep = startSep + 4;
+        for (var kk = 0; kk < GW * GH; kk++) {
+          if (reach[kk] > u.mv || !clear[kk]) continue;
+          var pp = cellPos(kk);
+          if (dist(pp, { x: drag.startX, y: drag.startY }) <= 10) continue;
+          var sep = separation(pp);
+          if (sep > bestSep) { bestSep = sep; bestP = pp; }
+        }
+        if (bestP) { u.x = bestP.x; u.y = bestP.y; placed = true; }
+      }
+      if (!placed) { u.x = drag.startX; u.y = drag.startY; drag.moved = false; }
+    }
+    if (drag.moved) {
+      u.prevPos = { x: drag.startX, y: drag.startY };
+      u.moved = true;
+      reach = null;
+      se("step");
+      checkMerges();
+      var captured = checkCaptures();
+      if (!checkEnd() && !captured.length) {
+        var targets = units.filter(function (e) { return e.team && inAttackRange(u, e); });
+        say(unitTitle(u) + "移動確定。" + (targets.length ?
+          "射程内の敵をタップで攻撃。" : "攻撃できる敵なし。補充か待機を。"));
+      }
+    }
+  }
+  drag = null;
+  stateVer++; syncUI(); draw();
+}
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+
+/* 効果音・BGMエンジン本体（SE / BGM）はスクリプト冒頭に定義。
+   ここではオン/オフボタンとの連動だけを行う（設定は保存される）。 */
+function syncAudioButtons() {
+  document.getElementById("seBtn").textContent = seOn ? "SEオン" : "SEオフ";
+  document.getElementById("bgmBtn").textContent = bgmOn ? "BGMオン" : "BGMオフ";
+}
+syncAudioButtons();
+document.getElementById("seBtn").addEventListener("click", function () {
+  seOn = !seOn;
+  SE.setEnabled(seOn);
+  saveAudioSettings();
+  syncAudioButtons();
+  if (seOn) { SE.unlock(); se("select"); }
+});
+document.getElementById("bgmBtn").addEventListener("click", function () {
+  BGM.setEnabled(!bgmOn);
+  syncAudioButtons();
+  if (bgmOn) se("select");
+});
