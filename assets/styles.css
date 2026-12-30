@@ -2064,3 +2064,219 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   .formationCard { transition:none; }
   #scoutOverlay:not([hidden]) .card { animation:none; }
 }
+
+/* ============================================================
+   7. 編成画面の情報階層化（批評3点の適用）
+   - 数値カード「規模」化＋5列の高さ・枠線を完全一致
+   - 操作ログ行を廃止し上部トーストへ（JS: showFormationToast）
+   - 下部は「出撃確定／戻る」主導線＋脇のセーブ。「最初から」は
+     ヘルプ下部のシステム欄へ移設。判定・数値は変更しない。
+   ============================================================ */
+/* ヘッダー情報バー: ピル型バッジ（ラベル小・数値だけ太字等幅） */
+#formationSummary {
+  display:grid; grid-template-columns:1fr .82fr 1fr 1.32fr; gap:6px;
+  background:none; border:none; padding:0; margin:6px 0 2px;
+  white-space:normal;
+}
+#formationSummary .sumItem {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:0; min-height:44px; padding:3px 4px 4px; border-radius:999px;
+  background:linear-gradient(180deg,rgba(29,58,95,.92),rgba(13,30,54,.92));
+  border:1px solid rgba(217,180,95,.42);
+  box-shadow:inset 0 1px 0 rgba(255,240,200,.14);
+  line-height:1.15; white-space:nowrap;
+}
+#formationSummary .sumDim {
+  font-size:10.5px; font-weight:800; letter-spacing:.04em;
+  color:rgba(216,198,156,.78);
+}
+#formationSummary .sumItem b {
+  font-size:17px; font-weight:900; color:#fff3cf;
+  font-variant-numeric:tabular-nums;
+}
+#formationSummary .sumUnit { font-size:11.5px; font-weight:800;
+  color:rgba(216,198,156,.72); }
+
+/* 部隊ストリップ: 旗バッジ＋枠色で出撃中を統一、未出撃は彩度を落とす。
+   タップ領域は縦48px以上を確保（顔は中央に置く） */
+#formationFaces { gap:4px; padding:6px 1px 5px; }
+#formationFaces .facePick {
+  min-width:40px; min-height:52px !important; aspect-ratio:auto;
+  display:grid; place-items:center;
+}
+#formationFaces .facePick img.faceImg {
+  width:100%; height:auto; aspect-ratio:1;
+}
+#formationFaces .facePick.deployed img.faceImg {
+  border-color:#2f7fe0;
+  box-shadow:0 0 0 1.5px rgba(236,205,126,.65), 0 3px 9px rgba(0,0,0,.45);
+}
+#formationFaces .facePick.bench img.faceImg {
+  filter:grayscale(.88) brightness(.52);
+  border-color:#46525f;
+}
+#formationFaces .facePick.selected img.faceImg {
+  border-color:#f2c94c;
+  box-shadow:0 0 0 2px #fff3c0, 0 0 14px rgba(242,201,76,.75);
+}
+#formationFaces .facePick.bench.selected img.faceImg {
+  filter:grayscale(.3) brightness(.82);
+}
+#formationFaces .facePick img.faceFlag {
+  position:absolute; left:-3px; top:0; z-index:2;
+  width:auto; height:24px; border:none; border-radius:0;
+  background:none; box-shadow:none;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.65));
+}
+#formationFaces .faceLv { bottom:0; font-variant-numeric:tabular-nums; }
+
+/* 数値カード5列: 高さ・枠線を完全一致、折り返し禁止 */
+.heroStats { grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; }
+.heroStat {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:48px; padding:3px 1px 4px;
+}
+.heroStat span, .heroStat b { white-space:nowrap; }
+.heroStat b { font-variant-numeric:tabular-nums; }
+
+/* 兵数: 数字タップで直接入力（破線の下線が入力できる合図） */
+.heroHpNum {
+  width:3.4ch; padding:0 1px; margin:0; border:none; border-radius:6px;
+  border-bottom:2px dashed rgba(236,205,126,.55);
+  background:rgba(6,16,30,.35); color:inherit; font:inherit;
+  text-align:right; -moz-appearance:textfield; appearance:textfield;
+}
+.heroHpNum::-webkit-outer-spin-button,
+.heroHpNum::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.heroHpNum:focus {
+  outline:2px solid rgba(242,201,76,.85); outline-offset:1px;
+  border-bottom-color:transparent; background:rgba(6,16,30,.72);
+}
+.formationCard:not(.current) .heroHpNum { pointer-events:none; }
+
+/* スライダー: 10%刻みの目盛り（ステップの目安） */
+.sliderWrap { position:relative; display:block; min-width:0; }
+.sliderWrap .formationHpSlider { display:block; }
+.sliderTicks {
+  position:absolute; left:15px; right:15px; bottom:2px; height:7px;
+  pointer-events:none;
+  background:repeating-linear-gradient(90deg,
+    rgba(236,205,126,.8) 0 1px, transparent 1px calc(100% / 10));
+  background-size:calc(100% - 1px) 100%;
+}
+
+/* 丸ボタン: 「チェンジ」＋解放条件のサブ行。タップ領域62px */
+.formationCard .roundEntry { width:62px; min-height:62px; }
+.formationCard .heroDeployBtn { min-height:62px; }
+.roundEntry .roundLabel { white-space:nowrap; }
+.roundEntry .roundSub {
+  font-size:10px; font-weight:800; line-height:1.25; white-space:nowrap;
+  color:rgba(216,198,156,.8);
+}
+.roundEntry.ready .roundSub { color:#6e521f; }
+.roundEntry.locked .roundIcon, .roundEntry.locked .roundLabel { opacity:.75; }
+
+/* 下部アクション: セーブメタはセーブの直上、主導線は出撃確定 */
+#saveStatus {
+  flex:none; margin:6px 2px 0; text-align:left;
+  font-size:12px; line-height:1.3; color:rgba(216,198,156,.78);
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis;
+}
+#formationOverlay .formFoot {
+  grid-template-columns:.82fr .82fr 1.5fr; gap:8px; margin-top:5px;
+  align-items:stretch;
+}
+#formationOverlay .formFoot button { min-height:54px; font-size:17px; }
+#formationOverlay .formFoot button.sub {
+  min-height:54px; font-size:15.5px;
+  background:linear-gradient(180deg,#16294a,#0d1e36);
+  border:1px solid rgba(217,180,95,.4); color:#e8dcc0;
+  box-shadow:none;
+}
+#formationOverlay .formFoot button.saveSub {
+  background:transparent; border-style:dashed;
+  color:rgba(232,220,192,.88);
+}
+#formationConfirmBtn { font-size:19px !important; font-weight:900; }
+
+/* 編成トースト: 画面上部・編成ウインドウの上、1〜2秒で消える */
+#toast.formationToast {
+  top:calc(54px + env(safe-area-inset-top, 0px)); bottom:auto; z-index:65;
+  width:min(362px, calc(100% - 28px));
+  padding:9px 14px; font-size:14px; line-height:1.45;
+  text-align:center; font-weight:800;
+  background:rgba(16,38,72,.97);
+  border:1.5px solid rgba(236,205,126,.9);
+  box-shadow:0 10px 28px rgba(0,0,0,.62), 0 0 16px rgba(242,201,76,.28);
+}
+/* 主役の顔を少し大きくしてカード内の余白を埋める */
+.formationCard .heroCoin { width:clamp(96px, min(35vw, 27vh), 148px); }
+
+/* ヘルプ下部のシステム欄（「最初から」の移設先） */
+#systemBox {
+  flex:none; display:flex; align-items:center; gap:10px;
+  margin-top:10px; padding:8px 10px; border-radius:12px;
+  border:1px solid rgba(217,180,95,.32);
+  background:rgba(13,30,54,.72);
+}
+#systemBox .systemLabel {
+  flex:none; font-size:13px; font-weight:900; letter-spacing:.08em;
+  color:rgba(216,198,156,.85);
+}
+#systemMsg {
+  flex:1; min-width:0; font-size:12.5px; line-height:1.45; color:#ffb3a3;
+}
+#systemBox #resetCampaignBtn {
+  flex:none; width:auto; min-height:44px; margin:0; padding:4px 16px;
+  font-size:14.5px; color:#ffb3a3;
+  background:transparent; border:1px solid rgba(255,150,120,.55);
+  box-shadow:none;
+}
+
+@media (max-width:560px) {
+  #formationOverlay .card { padding-left:10px; padding-right:10px; }
+  #formationCarousel { margin-inline:-10px; }
+  #formationSummary { gap:5px; }
+  #formationSummary .sumItem { min-height:42px; }
+  #formationSummary .sumItem b { font-size:16px; }
+  #formationSummary .sumDim { font-size:10px; }
+  .heroStat { min-height:44px; }
+  .formationCard .roundEntry { width:58px; min-height:58px; }
+  .formationCard .heroDeployBtn { min-height:58px; }
+  #formationOverlay .formFoot button { min-height:52px; }
+  #formationOverlay .formFoot button.sub { min-height:52px; }
+}
+/* 横画面（広い）: カルーセルの覗き余白を維持 */
+@media (min-width: 860px) and (min-height: 540px) and (min-aspect-ratio: 5/4) {
+  #formationCarousel { margin-inline:-34px; }
+  #formationSummary .sumItem { min-height:48px; }
+  #toast.formationToast { left:50%; right:auto; transform:translate(-50%,16px) scale(.97); }
+  #toast.formationToast.show { transform:translate(-50%,0) scale(1); }
+  #toast.formationToast.leaving { transform:translate(-50%,10px) scale(.98); }
+}
+/* 横画面（低い）: ログ行・リセット行が消えた分、左列を詰める */
+@media (orientation: landscape) and (max-height: 560px) {
+  #formationOverlay .card {
+    grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto;
+    grid-template-areas:
+      "head carousel" "summary carousel" "flags carousel"
+      "faces carousel" "spacer carousel" "save carousel" "foot carousel";
+  }
+  #formationSummary { grid-template-columns:1fr 1fr; }
+  #formationSummary .sumItem { min-height:38px; }
+  #formationFaces .facePick { min-height:48px !important; }
+  #saveStatus { grid-area:save; margin-top:3px; font-size:11.5px; }
+  #formationOverlay .formFoot { grid-area:foot; grid-template-columns:.8fr .8fr 1.4fr; }
+  #formationOverlay .formFoot button,
+  #formationOverlay .formFoot button.sub { min-height:44px; font-size:15px; }
+  .formationCard .roundEntry { width:52px; min-height:52px; }
+  .formationCard .heroDeployBtn { min-height:52px; }
+  .heroStat { min-height:42px; }
+  .formationCard .heroCoin { width:clamp(72px,22vh,104px); }
+  #toast.formationToast { top:8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #toast.formationToast, #toast.formationToast.show,
+  #toast.formationToast.leaving { transform:translateX(-50%); }
+}

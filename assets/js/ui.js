@@ -289,8 +289,10 @@ document.getElementById("recruitCloseBtn").addEventListener("click", function ()
 function flushToast() {
   if (pendingToast) {
     var t = pendingToast, u = pendingToastUrgent;
+    var ms = pendingToastMs, cls = pendingToastCls;
     pendingToast = null; pendingToastUrgent = false;
-    say(t, u);
+    pendingToastMs = null; pendingToastCls = null;
+    say(t, u, ms, cls);
   }
 }
 document.getElementById("guideBar").addEventListener("click", function () {
@@ -552,14 +554,15 @@ function helpCats() {
        "加入後も出撃は最大" + DEPLOY_MAX + "隊で、編成で入れ替える。</li>" +
      "<li>カードを横にフリック、または上の顔一覧をタップで隊を切り替える" +
      "（出撃中は青リング、待機は暗く、選択中は金リング）。" +
-     "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」で予備兵と兵数を配分。" +
+     "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」、または兵数の数字をタップして直接入力で配分。" +
        "兵数は最低1、上限は指揮上限。増やす配分は徴発で、累計30兵ごとにLEGITIMACY-1" +
        "（減らす分は下がらない）。</li>" +
      "<li>待機部隊は戦闘に出ない。「補給」の15%回復は全部隊、勝利の40%回復は出撃部隊のみ。</li>" +
      "<li><b>セーブ：</b>戦略マップか編成の「セーブ」で1枠に保存（進行・兵力・Lv・経験値・" +
        "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
        "「ロード」は2回押し（4秒以内）で今の進行を上書きして読み込む。</li>" +
-     "<li>編成の「最初から」は進行をリセットする（セーブデータは残る）。</li>" +
+     "<li>進行のリセットはヘルプ下部の「システム＞最初から」（2回押し。セーブデータは残る）。" +
+     "編成下部は「出撃確定」で戦略マップへ戻る主導線と、脇の「セーブ」に分かれている。</li>" +
      "<li>カードの丸ボタンが装備・スキル・クラスチェンジの入口。装備中スキルは" +
      "顔の横の紋章で常時表示される。上部の旗7本が出撃枠。</li></ul>"],
     ["scout", "斥候", "斥候と敵情報",
@@ -599,7 +602,7 @@ function helpCats() {
      anyLv3 ?
        "<ul>" +
        "<li>条件はLv" + CLASS_CHANGE_LV + "以上。兵種ごとに2分岐から選び、一度だけ（戻れない）。" +
-       "編成の「チェンジ可」から、2回押し（4秒以内）で確定。</li>" +
+       "編成の「チェンジ」から、2回押し（4秒以内）で確定。</li>" +
        "<li>選ぶとスキルの<b>装備枠が1→2</b>になり、クラス特有の技（常時効果）を獲得、" +
        "専用スキルが取得できるようになる（装備中のみ有効）。</li></ul>" +
        "<h3>クラス一覧</h3>" + classHtml :
@@ -717,8 +720,9 @@ document.querySelectorAll(".helpOpenBtn").forEach(function (b) {
    案内・ブリーフィング・ヘルプ表示中は保留し、閉じた後に出す
    （保留中も重要通知が操作ヒントに上書きされない）。 */
 var toastTimer = null, toastHideTimer = null, pendingToast = null, pendingToastUrgent = false;
+var pendingToastMs = null, pendingToastCls = null;
 var toastUrgent = false;
-function say(t, urgent) {
+function say(t, urgent, ms, cls) {
   if (!document.getElementById("storyOverlay").hidden ||
       !document.getElementById("guideBar").hidden ||
       !document.getElementById("helpOverlay").hidden ||
@@ -726,6 +730,8 @@ function say(t, urgent) {
     if (!pendingToast || urgent) {
       pendingToast = t;
       pendingToastUrgent = !!urgent;
+      pendingToastMs = ms || null;
+      pendingToastCls = cls || null;
     }
     return;
   }
@@ -734,6 +740,7 @@ function say(t, urgent) {
   toastUrgent = !!urgent;
   el.textContent = t;
   el.classList.toggle("urgent", !!urgent);
+  el.classList.toggle("formationToast", cls === "formation");
   el.classList.remove("leaving");
   if (el.classList.contains("show")) {
     /* 文面が差し替わったら出現の緩急をやり直す */
@@ -748,10 +755,10 @@ function say(t, urgent) {
     el.classList.add("leaving");
     toastUrgent = false;
     toastHideTimer = setTimeout(function () {
-      el.classList.remove("leaving", "urgent");
+      el.classList.remove("leaving", "urgent", "formationToast");
       toastHideTimer = null;
     }, coinReduceMotion ? 60 : 480);
-  }, urgent ? 5800 : 3400);   /* 重要通知は余韻長め */
+  }, ms || (urgent ? 5800 : 3400));   /* 重要通知は余韻長め */
 }
 
 /* ---------- カットイン（拠点制圧・陥落・増援） ----------
@@ -883,7 +890,7 @@ function disarmConfirm(key) {
   if (armState.btn) armState.btn.textContent = armState.orig;
   armState.key = null; armState.btn = null; armState.onExpire = null;
 }
-function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire) {
+function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire, quiet) {
   if (armState.key === key) {
     var orig = armState.orig;
     clearTimeout(armState.timer);
@@ -899,7 +906,7 @@ function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire) {
   armState.onExpire = onExpire || null;
   if (btn) btn.textContent = armLabel;
   se("error");
-  say(msg);
+  if (!quiet) say(msg);
   clearTimeout(armState.timer);
   armState.timer = setTimeout(function () {
     if (armState.key === key) {
@@ -926,8 +933,11 @@ function animateFormationHp() {
   var el = document.querySelector(
     ".formationCard[data-i='" + anim.i + "'] .heroHpNum");
   if (!el || formationSelIndex !== anim.i) return;
+  var setNum = function (v) {
+    if (el.tagName === "INPUT") el.value = v; else el.textContent = v;
+  };
   if (coinReduceMotion || window.__FAST) {
-    el.textContent = anim.to;
+    setNum(anim.to);
     return;
   }
   var token = ++formationHpAnimToken;
@@ -936,10 +946,10 @@ function animateFormationHp() {
     if (token !== formationHpAnimToken || !el.isConnected) return;
     var p = Math.min(1, (now - t0) / dur);
     var eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = Math.round(anim.from + (anim.to - anim.from) * eased);
+    setNum(Math.round(anim.from + (anim.to - anim.from) * eased));
     if (p < 1) requestAnimationFrame(step);
   }
-  el.textContent = anim.from;
+  setNum(anim.from);
   requestAnimationFrame(step);
 }
 function formationCardEl(i) {
@@ -1075,13 +1085,15 @@ function formationCardHTML(i, dep) {
           "<div class='heroStat'><span>守</span><b>" + st.def + "</b></div>" +
           "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
           "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
-          "<div class='heroStat'><span>大きさ</span><b>" + (st.r * 2) + "</b></div>" +
+          "<div class='heroStat'><span>規模</span><b>" + (st.r * 2) + "</b></div>" +
         "</div>" +
       "</div>" +
     "</div>" +
     "<div class='heroHpRow" + (nearCap ? " nearCap" : "") + "'>" +
       "<span class='heroHpLabel'>兵数</span>" +
-      "<span class='heroHpNum'>" + hp + "</span>" +
+      "<input class='heroHpNum' type='number' inputmode='numeric' min='1' max='" +
+        sliderMax + "' step='1' value='" + hp + "' data-i='" + i +
+        "' aria-label='" + r.name + "の兵数を直接入力' title='タップで兵数を入力'>" +
       "<span class='heroHpMax'>/ " + max + "（指揮上限）</span>" +
       "<span class='heroHpState'>" + (on ? "出撃中" : "待機") + "</span>" +
     "</div>" +
@@ -1089,10 +1101,11 @@ function formationCardHTML(i, dep) {
     "<div class='heroSliderRow'>" +
       "<button data-act='minus' data-i='" + i + "'" +
         (hp <= 1 ? " disabled" : "") + ">−" + ALLOC_STEP + "</button>" +
-      "<input type='range' min='1' max='" + sliderMax +
+      "<span class='sliderWrap'><input type='range' min='1' max='" + sliderMax +
         "' step='1' value='" + hp + "' data-i='" + i +
         "' class='formationHpSlider" + (nearCap ? " nearCap" : "") +
         "' style='--fill:" + fillPct + "%' aria-label='" + r.name + "の兵数'>" +
+        "<span class='sliderTicks' aria-hidden='true'></span></span>" +
       "<button data-act='plus' data-i='" + i + "'" +
         (hp >= max || campaign.men <= 0 ? " disabled" : "") +
         ">＋" + ALLOC_STEP + "</button>" +
@@ -1114,12 +1127,17 @@ function formationCardHTML(i, dep) {
           (sp > 0 ? "<span class='roundBadge'>" + sp + "</span>" : "") +
         "</button>" +
         "<button class='roundEntry" + (!cl && lv >= CLASS_CHANGE_LV ? " ready" : "") +
+          (!cl && lv < CLASS_CHANGE_LV ? " locked" : "") +
           "' data-act='class' data-i='" + i + "'" +
           (!cl && lv < CLASS_CHANGE_LV ? " disabled" : "") +
-          " aria-label='クラスチェンジ'><span class='roundIcon'>" +
+          " aria-label='クラスチェンジ" +
+          (!cl && lv < CLASS_CHANGE_LV ? "（Lv" + CLASS_CHANGE_LV + "で解放）" : "") +
+          "'><span class='roundIcon'>" +
           (cl ? cl.icon : "変") + "</span><span class='roundLabel'>" +
-          (cl ? cl.name : lv >= CLASS_CHANGE_LV ? "チェンジ" :
-            "Lv" + CLASS_CHANGE_LV) + "</span></button>" +
+          (cl ? cl.name : "チェンジ") + "</span>" +
+          (cl ? "" : "<span class='roundSub'>" +
+            (lv >= CLASS_CHANGE_LV ? "可能" : "Lv" + CLASS_CHANGE_LV + "で解放") +
+            "</span>") + "</button>" +
       "</div>" +
     "</div></article>";
 }
@@ -1164,14 +1182,14 @@ function renderFormation() {
   var available = availableRosterIndices();
   if (available.indexOf(formationSelIndex) < 0)
     formationSelIndex = available[0] != null ? available[0] : 0;
-  /* 上部情報バーは1行（戦略T・物資・予備兵・LEGIT） */
+  /* 上部情報バー: ピル型バッジ4つ（ラベル小・数値太字等幅）。LEGITには補助ラベル */
   document.getElementById("formationSummary").innerHTML =
-    "<span class='sumItem'><span class='sumDim'>戦略T</span> <b>" +
+    "<span class='sumItem'><span class='sumDim'>戦略T</span><b>" +
       Math.min(campaign.turn, campaign.limit) + "/" + campaign.limit + "</b></span>" +
-    "<span class='sumItem'><span class='sumDim'>物資</span> <b>" + campaign.food + "</b></span>" +
-    "<span class='sumItem'><span class='sumDim'>予備兵</span> <b>" + campaign.men + "</b></span>" +
-    "<span class='sumItem'><span class='sumDim'>LEGIT</span> <b>" + campaign.legitimacy +
-      "</b><span class='sumDim'>/100</span></span>";
+    "<span class='sumItem'><span class='sumDim'>物資</span><b>" + campaign.food + "</b></span>" +
+    "<span class='sumItem'><span class='sumDim'>予備兵</span><b>" + campaign.men + "</b></span>" +
+    "<span class='sumItem legit'><span class='sumDim'>LEGIT・正統性</span><b>" +
+      campaign.legitimacy + "<span class='sumUnit'>/100</span></b></span>";
   var flags = "<span class='flagLabel'>出撃</span>";
   for (var fi = 0; fi < DEPLOY_MAX; fi++) {
     flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
@@ -1180,7 +1198,7 @@ function renderFormation() {
   flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
     "隊　全" + available.length + "隊</span>";
   document.getElementById("deployFlags").innerHTML = flags;
-  document.getElementById("formationMsg").textContent = formationMsg;
+  showFormationToast();
 
   /* 顔一覧: 出撃中=青リング、待機=暗く、選択中=金リング。タップでジャンプ */
   document.getElementById("formationFaces").innerHTML = available.map(function (i) {
@@ -1191,7 +1209,8 @@ function renderFormation() {
       "' data-act='select' data-i='" + i + "' aria-pressed='" +
       (i === formationSelIndex) + "' aria-label='" + r.name +
       (on ? "（出撃中）" : "（待機）") + "'>" +
-      "<img src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      (on ? "<img class='faceFlag' src='assets/flag-ally.webp' alt='' aria-hidden='true'>" : "") +
       "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
       (sp > 0 ? "<span class='faceSp' aria-label='習得枠" + sp + "'>" + sp + "</span>" : "") +
       "</button>";
@@ -1205,6 +1224,22 @@ function renderFormation() {
   scrollFormationTo(formationSelIndex, false);
   animateFormationHp();
 }
+/* 編成の操作ログは常設行に置かず、画面上部のトーストで1〜2秒だけ出す。
+   斥候・スキル等の子ウインドウ表示中は出さず、編成に戻った時に1回だけ出す */
+var lastFormationToast = { msg: "", at: 0 };
+function showFormationToast() {
+  if (!formationMsg) return;
+  var hidden = function (id) { return document.getElementById(id).hidden; };
+  if (hidden("formationOverlay") || !hidden("scoutOverlay") ||
+      !hidden("skillOverlay") || !hidden("classOverlay") ||
+      !hidden("skillChoiceOverlay") || !hidden("manualOverlay")) return;
+  var now = Date.now();
+  if (lastFormationToast.msg === formationMsg &&
+      now - lastFormationToast.at < 700) return;
+  lastFormationToast = { msg: formationMsg, at: now };
+  say(formationMsg, false, 2000, "formation");
+  formationMsg = "";   /* 表示したら消費し、再描画で古い文面を繰り返さない */
+}
 function openFormation(silent) {
   formationMsg = "";
   document.getElementById("formationOverlay").hidden = false;
@@ -1216,7 +1251,7 @@ function openFormation(silent) {
   });
   if (canCC && !seenGuides.classChange) {
     showGuide("classChange", "クラスチェンジ",
-      "Lv" + CLASS_CHANGE_LV + "以上の部隊は「チェンジ可」から上位クラスを選べます。" +
+      "Lv" + CLASS_CHANGE_LV + "以上の部隊は「チェンジ」から上位クラスを選べます。" +
       "装備枠が2つになり、専用技と専用スキルが使えます。");
   } else {
     showGuide("formationSkill", "編成・スキル・斥候",
@@ -1225,12 +1260,14 @@ function openFormation(silent) {
       "クラスチェンジへ進めます。斥候は右上の「斥候」から。");
   }
 }
-function closeFormation() {
-  se("cancel");
+function closeFormation(confirmed) {
+  se(confirmed ? "confirm" : "cancel");
   document.getElementById("scoutOverlay").hidden = true;
   document.getElementById("formationOverlay").hidden = true;
   bgmSyncScene();   /* strategyへ戻る */
   updateStrategyUI(); drawStrategy();
+  if (confirmed)
+    say("出撃部隊を確定した（" + deployedIndices().length + "隊）。", false, 2000);
   tryShowLevelUp();
 }
 /* ---------- スキル取得画面 ---------- */
@@ -1251,7 +1288,7 @@ function renderSkill() {
     "Lv" + lv + "　<span class='sp'>習得枠の残り " + sp + "</span>" +
     "（合計" + (spTotalForLv(lv) + spBonusOf(i)) + "・使用" + skillSpent(sk) + "）<br>" +
     "攻" + st.atk + " 守" + st.def + " 移動" + st.mv + " 射程" + st.rg +
-    " 大きさ" + (st.r * 2) + "　兵数 " + campaign.rosterHp[i] + "/" + rosterMax(i) + "<br>" +
+    " 規模" + (st.r * 2) + "　兵数 " + campaign.rosterHp[i] + "/" + rosterMax(i) + "<br>" +
     "クラス：" + (cl ? cl.name : t.label + "（未チェンジ）") +
     "　<b>装備枠 " + rosterEquipped(i).length + "/" + equipSlots(i) + "</b>" +
     "（効果は装備中のみ）<br>" +
@@ -1893,6 +1930,9 @@ document.getElementById("formationBtn").addEventListener("click", function () { 
 document.getElementById("formationCloseBtn").addEventListener("click", function () {
   closeFormation();   /* 戻る音は closeFormation 側 */
 });
+document.getElementById("formationConfirmBtn").addEventListener("click", function () {
+  closeFormation(true);
+});
 function doSave(fromFormation) {
   if (saveGame()) {
     formationMsg = "セーブしました（戦略ターン" + campaign.turn + "／制圧" +
@@ -1984,7 +2024,8 @@ document.getElementById("formationOverlay").addEventListener("input", function (
   var card = slider.closest ? slider.closest(".formationCard") : null;
   var num = card ? card.querySelector(".heroHpNum") : null;
   if (num) {
-    var from = parseInt(num.textContent, 10) || campaign.rosterHp[i];
+    var from = parseInt(num.value != null ? num.value : num.textContent, 10) ||
+      campaign.rosterHp[i];
     formationHpAnim = { i: i, from: from, to: target };
     animateFormationHp();
     var row = num.closest ? num.closest(".heroHpRow") : null;
@@ -1992,13 +2033,25 @@ document.getElementById("formationOverlay").addEventListener("input", function (
   }
 });
 document.getElementById("formationOverlay").addEventListener("change", function (ev) {
-  var slider = ev.target;
-  if (!slider || !slider.classList ||
-      !slider.classList.contains("formationHpSlider")) return;
-  var i = parseInt(slider.getAttribute("data-i"), 10);
-  var target = parseInt(slider.value, 10);
+  var el = ev.target;
+  if (!el || !el.classList) return;
+  var isSlider = el.classList.contains("formationHpSlider");
+  var isNum = el.classList.contains("heroHpNum");
+  if (!isSlider && !isNum) return;
+  var i = parseInt(el.getAttribute("data-i"), 10);
+  var target = parseInt(el.value, 10);
+  if (isNum) {
+    /* 直接入力: 1〜指揮上限へ丸める（予備兵不足分は allocHp 側で止まる） */
+    if (isNaN(target)) { renderFormation(); return; }
+    target = Math.max(1, Math.min(rosterMax(i), target));
+  }
   if (target !== campaign.rosterHp[i]) allocHp(i, target - campaign.rosterHp[i]);
   else renderFormation();
+});
+/* 兵数の数字タップで全選択し、そのまま打ち替えられるようにする */
+document.getElementById("formationOverlay").addEventListener("focusin", function (ev) {
+  if (ev.target.classList && ev.target.classList.contains("heroHpNum") &&
+      ev.target.select) ev.target.select();
 });
 document.getElementById("skillOverlay").addEventListener("click", function (ev) {
   if (skillUnitIndex == null) return;
@@ -2050,16 +2103,21 @@ document.getElementById("classOverlay").addEventListener("click", function (ev) 
 document.getElementById("classCloseBtn").addEventListener("click", function () {
   closeClass();
 });
+/* 「最初から」は編成の主導線から外し、ヘルプ下部のシステム欄に置く */
 document.getElementById("resetCampaignBtn").addEventListener("click", function () {
   var msg = "進軍を最初からやり直します（セーブデータは残ります）。" +
     "もう一度「最初から？」を押してください。";
+  var sysMsg = document.getElementById("systemMsg");
   if (!confirmTwice("reset", this, "最初から？", msg, function () {
-        document.getElementById("formationOverlay").hidden = true;
+        sysMsg.textContent = "";
+        ["manualOverlay", "formationOverlay", "scoutOverlay", "skillOverlay",
+         "classOverlay", "skillChoiceOverlay"].forEach(function (id) {
+          document.getElementById(id).hidden = true;
+        });
         resetCampaign();
         se("confirm");
-      })) {
-    formationMsg = msg;
-    renderFormation();
+      }, function () { sysMsg.textContent = ""; }, true)) {
+    sysMsg.textContent = msg;
   }
 });
 document.getElementById("campaignRetryBtn").addEventListener("click", function () {

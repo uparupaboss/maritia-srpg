@@ -79,16 +79,15 @@
     <div id="formationSummary"></div>
     <div id="deployFlags" aria-label="出撃枠"></div>
     <div id="formationFaces" aria-label="隊員一覧"></div>
-    <div id="formationMsg" aria-live="polite"></div>
     <div id="formationCarousel" aria-label="キャラカード（横フリックで切り替え）">
       <div id="formationTrack"></div>
     </div>
-    <div class="formFoot">
-      <button id="formationSaveBtn">セーブ</button>
-      <button class="sub" id="formationCloseBtn">戻る</button>
-    </div>
     <div id="saveStatus"></div>
-    <button class="sub" id="resetCampaignBtn">最初から</button>
+    <div class="formFoot">
+      <button class="sub saveSub" id="formationSaveBtn">セーブ</button>
+      <button class="sub" id="formationCloseBtn">戻る</button>
+      <button id="formationConfirmBtn">出撃確定</button>
+    </div>
   </div>
 </div>
 <div class="overlay" id="scoutOverlay" hidden>
@@ -211,6 +210,11 @@
     <div id="helpNow"></div>
     <div id="helpChips"></div>
     <div class="scroll" id="helpScroll"><div id="helpContent"></div></div>
+    <div id="systemBox">
+      <span class="systemLabel">システム</span>
+      <span id="systemMsg" aria-live="polite"></span>
+      <button class="sub" id="resetCampaignBtn">最初から</button>
+    </div>
     <button id="manualCloseBtn2">閉じる</button>
   </div>
 </div>
