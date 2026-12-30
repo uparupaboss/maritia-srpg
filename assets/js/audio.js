@@ -632,7 +632,6 @@ function bgmSceneForState() {
   if (story && !story.hidden) return "title";
   if (!document.getElementById("formationOverlay").hidden ||
       !document.getElementById("skillOverlay").hidden ||
-      !document.getElementById("skillChoiceOverlay").hidden ||
       !document.getElementById("classOverlay").hidden)
     return "prep";
   if (campaign && campaign.over)

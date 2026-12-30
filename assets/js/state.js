@@ -236,7 +236,7 @@ var NODES = [
     baseNames:["マリティア軍本陣","西の畑小屋","東の畑小屋","街道の宿場","エストリア前哨","エストリア倉庫","川辺の村"],
     learn:["味方をドラッグして移動し、指を離すと移動確定",
            "部隊を選ぶと敵に▲有利／▼不利が表示される（相性有利は攻撃+30%）",
-           "戦うと経験値が入り、レベルアップで指揮兵数上限が増え、Lv3とLv5でスキルを1つ覚える（編成の「スキル」）",
+           "戦うと経験値が入り、レベルアップで指揮兵数上限とスキルポイント（SP）が増える（編成の「スキル」で習得）",
            "村に入ると制圧でき、物資収入と増援の出撃地点になる"],
     guide:["第1段階：基本操作",
            "味方部隊をドラッグで動かし、射程内の敵をタップして攻撃（接していれば移動せず攻撃できます）。部隊を選ぶと敵に▲有利／▼不利が出ます。北の村に入れば制圧できます。"],
@@ -573,15 +573,18 @@ var CONTACT_GAP = 20;
 function attackReach(a, b) { return Math.max(a.rg, a.r + b.r + CONTACT_GAP); }
 function inAttackRange(a, b) { return dist(a, b) <= attackReach(a, b); }
 function inAttackRangeFrom(a, p, b) { return dist(p, b) <= attackReach(a, b); }
-/* ---------- スキル（スキルポイント制＋装備枠） ----------
-   レベルアップで指揮値（兵数上限+30）の他にスキルポイント+3。
-   編成画面から好きに取得でき、効果が高いものほどコストが重い。
-   ただし装備できるのは1つだけ（クラスチェンジで2つ）。効果は装備中のみ有効で、
-   編成画面で付け替えできる。振り直しは編成中いつでも可能。
-   効果は攻撃・防御・移動・サイズ・射程・増援・地形判定すべてに反映する。 */
+/* ---------- スキル（SP制＋装備枠） ----------
+   レベルアップごとにスキルポイント（SP）+1。編成の「スキル」で
+   全スキル一覧から任意に選び、SPを消費して習得する。
+   習得しただけでは発動せず、装備すると発動する。装備枠は初期1つ、
+   クラスチェンジするごとに+1（rosterClassCountで数える）。
+   消費SPは skillCost（定義の costs[0]+1）＝2〜5。旧仕様
+   （Lv3・5・10で各1スキル）と同程度のペースに合わせた値:
+   Lv3で累計2SP（SP2のスキル1つ）、Lv5で4SP、Lv10で9SP
+   （SP3のスキル3つ、またはSP2を4つ＋余り1）。
+   振り直しで消費SPは全額返る。付け替えは自由。 */
 var SP_PER_LV = 1;
 var LV_MAX = 20;
-var LEARN_LVS = [3, 5, 10];   /* このレベルでスキルを1つ覚える（10はクラスチェンジ後の専用技用） */
 var SKILL_CATS = ["基本強化", "機動・射程・サイズ", "補給", "地の利", "特殊", "クラス専用"];
 /* クラスチェンジ: Lv3で兵種ごとに2分岐。装備枠1→2になり、
    クラス特有の技（常時効果）を獲得し、専用スキルが取得可能になる。
@@ -776,6 +779,10 @@ Object.keys(CLASSES).forEach(function (kind) {
 });
 var SKILL_BY_ID = {};
 SKILLS.forEach(function (sk) { SKILL_BY_ID[sk.id] = sk; });
+/* 習得に必要なSP（2〜5）。段階は1段階のみ習得できる現行仕様 */
+function skillCost(def) {
+  return ((def && def.costs && def.costs[0]) || 1) + 1;
+}
 function skillRankOf(skills, id) {
   if (!skills) return 0;
   var sk = SKILL_BY_ID[id];
@@ -791,11 +798,12 @@ function hasLastStand(u) {
 function skillSpent(skills) {
   var sum = 0;
   SKILLS.forEach(function (sk) {
-    if (skillRankOf(skills, sk.id) > 0) sum += 1;
+    if (skillRankOf(skills, sk.id) > 0) sum += skillCost(sk);
   });
   return sum;
 }
-function spTotalForLv(lv) { return LEARN_LVS.filter(function (x) { return lv >= x; }).length; }
+/* そのLvまでに獲得したSP累計（Lv1開始時は0、レベルアップごとに+1） */
+function spTotalForLv(lv) { return Math.max(0, lv - 1) * SP_PER_LV; }
 function spRemainingFor(lv, skills) {
   return Math.max(0, spTotalForLv(lv) - skillSpent(skills));
 }
@@ -804,12 +812,19 @@ function rosterSkills(i) {
   if (!campaign.rosterSkills[i]) campaign.rosterSkills[i] = {};
   return campaign.rosterSkills[i];
 }
-/* 装備枠: 通常1つ、クラスチェンジで2つ。効果は装備中のみ有効 */
+/* 装備枠: 初期1つ、クラスチェンジするごとに+1。効果は装備中のみ有効。
+   回数は rosterClassCount に持ち、将来2回目のCCでもそのまま増える */
 function rosterClass(i) {
   return campaign.rosterClass && campaign.rosterClass[i] ?
     CLASS_BY_ID[campaign.rosterClass[i]] : null;
 }
-function equipSlots(i) { return rosterClass(i) ? 2 : 1; }
+function classChangeCount(i) {
+  if (!campaign) return 0;
+  var n = campaign.rosterClassCount ? campaign.rosterClassCount[i] : null;
+  if (typeof n !== "number" || isNaN(n)) return rosterClass(i) ? 1 : 0;
+  return Math.max(0, Math.floor(n));
+}
+function equipSlots(i) { return 1 + classChangeCount(i); }
 function rosterEquipped(i) {
   if (!campaign.rosterEquipped) campaign.rosterEquipped = [];
   if (!Array.isArray(campaign.rosterEquipped[i])) campaign.rosterEquipped[i] = [];
@@ -824,10 +839,11 @@ function equippedSkills(i) {
   });
   return out;
 }
-/* デバッグで付与した習得枠（通常プレイでは常に0。セーブにも書かない） */
+/* SP補填（旧仕様セーブの移行換算＋デバッグ付与。通常プレイでは0。
+   デバッグ中は通常セーブへ書かないので、移行分だけがセーブに残る） */
 function spBonusOf(i) {
   return campaign && campaign.spBonus ?
-    Math.max(0, Math.min(9, campaign.spBonus[i] || 0)) : 0;
+    Math.max(0, Math.min(99, campaign.spBonus[i] || 0)) : 0;
 }
 function rosterSpRemaining(i) {
   return Math.max(0, spTotalForLv(campaign.rosterLv[i]) + spBonusOf(i) -

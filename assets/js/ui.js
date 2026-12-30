@@ -89,9 +89,8 @@ function levelUpRowsFor(cur) {
   if (after.maxHp !== before.maxHp)
     rows.push({ label: "指揮上限", old: before.maxHp, value: after.maxHp,
                 delta: "+" + (after.maxHp - before.maxHp) });
-  if (LEARN_LVS.indexOf(cur.lv) >= 0)
-    rows.push({ label: "スキル習得枠", old: spTotalForLv(cur.prevLv),
-                value: spTotalForLv(cur.lv), delta: "+1" });
+  rows.push({ label: "スキルポイント", old: spTotalForLv(cur.prevLv),
+              value: spTotalForLv(cur.lv), delta: "+" + SP_PER_LV + " SP" });
   if (after.r !== before.r)
     rows.push({ label: "部隊の大きさ", old: before.r * 2, value: after.r * 2,
                 delta: "+" + ((after.r - before.r) * 2) });
@@ -126,7 +125,7 @@ function revealLevelUp(all) {
 function tryShowLevelUp() {
   if (levelUpCurrent || !levelUpQueue.length || busy) return;
   var blockers = ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay", "marchOverlay",
-                  "formationOverlay", "skillOverlay", "skillChoiceOverlay", "classOverlay", "campaignEnd",
+                  "formationOverlay", "skillOverlay", "classOverlay", "campaignEnd",
                   "recruitOverlay"];
   for (var i = 0; i < blockers.length; i++)
     if (!document.getElementById(blockers[i]).hidden) return;
@@ -154,7 +153,7 @@ function tryShowLevelUp() {
       row.value + "　" + row.delta + "</span></div>";
   }).join("");
   document.getElementById("levelUpText").textContent =
-    screenMode === "strategy" ? "" : "戦闘後は編成でスキルを取得できます。";
+    screenMode === "strategy" ? "" : "戦闘後は編成でSPを使ってスキルを習得できます。";
   var ov = document.getElementById("levelUpOverlay");
   ov.classList.remove("revealed");
   ov.hidden = false;
@@ -450,9 +449,9 @@ function helpCats() {
     if (cat === "クラス専用") return;
     skillHtml += "<h3>" + cat + "</h3>";
     SKILLS.filter(function (d) { return d.cat === cat; }).forEach(function (d) {
-      skillHtml += "<div class='helpRow'><b>" + d.icon + " " + d.name + "</b>" +
-        "<br>" +
-        d.desc + "</div>";
+      skillHtml += "<div class='helpRow'><b>" + d.icon + " " + d.name +
+        "</b>（SP" + skillCost(d) + "）<br>" +
+        d.desc.replace(/／段階/g, "") + "</div>";
     });
   });
   var classHtml = "";
@@ -461,11 +460,12 @@ function helpCats() {
       classHtml += "<h3>" + TYPE[kind].label + "（" + kind + "）から</h3>";
       CLASSES[kind].forEach(function (cl) {
         classHtml += "<div class='helpRow'><b>" + cl.icon + " " + cl.name + "</b><br>" +
-          cl.desc + "<br>専用スキル「" + cl.excl.name + "」：" + cl.excl.desc +
-          "（最大2段階・コスト 2→3）" +
-          (cl.excl2 ? "<br>専用スキル「" + cl.excl2.name + "」：" + cl.excl2.desc +
-            "（最大" + cl.excl2.max + "段階・コスト " +
-            cl.excl2.costs.join("→") + "）" : "") + "</div>";
+          cl.desc + "<br>専用スキル「" + cl.excl.name + "」：" +
+          cl.excl.desc.replace(/／段階/g, "") +
+          "（SP" + skillCost(SKILL_BY_ID[cl.excl.id]) + "）" +
+          (cl.excl2 ? "<br>専用スキル「" + cl.excl2.name + "」：" +
+            cl.excl2.desc.replace(/／段階/g, "") +
+            "（SP" + skillCost(SKILL_BY_ID[cl.excl2.id]) + "）" : "") + "</div>";
       });
     });
   }
@@ -599,29 +599,30 @@ function helpCats() {
      "（複数人は1人ずつ、最後のタップで閉じる）。</li>" +
      "<li><b>経験値：</b>与えたダメージの8分の1（切り上げ）＋撃破5＋制圧5＋" +
        "勝利100（出撃して生き残った部隊）。スキル「経験値アップ」などで増える。</li>" +
-     "<li>レベルアップで指揮兵数上限+" + LV_STEP + "。Lv3とLv5でスキルを1つ覚える。" +
+     "<li>レベルアップで指揮兵数上限+" + LV_STEP + "、スキルポイント（SP）+" + SP_PER_LV + "。" +
        "円は少しだけ大きくなり（直径56→最大68）、Lv差は顔リングの太さと" +
        "Lvバッジ・兵力で分かる。</li></ul>" +
-     helpTable(["Lv", "次まで", "上限+", "直径", "習得"], lvRows) +
+     helpTable(["Lv", "次まで", "上限+", "直径", "累計SP"], lvRows) +
      "<ul><li>大きい部隊はZOC・封鎖に少し強いが、場所を取り狭い橋・峠道を通りにくい。" +
      "スキル「小回り」で1段階ずつ小さくできる（最小直径48）。</li>" +
      "<li>Lv・経験値は戦略マップを通して引き継ぎ、セーブにも含まれる。敵のLvも段階で上がる。</li></ul>"],
     ["skill", "スキル", "スキルと装備枠",
      "<ul>" +
-     "<li>Lv3とLv5でスキルを1つずつ覚える。習得枠が開くと3択カードが出る。" +
-     "カードをタップ／長押しで裏返して詳細、もう一度タップで習得。" +
-     "「あとで選ぶ」や一覧からの取得もできる。</li>" +
-     "<li><b>装備中のみ有効。</b>装備枠は1つ、クラスチェンジで2つ。" +
-       "枠が空いていれば取得時に自動で装備される。付け替えは自由。</li>" +
-     "<li>「振り直す」で取得を全リセットして取り直せる（編成中いつでも）。" +
-       "指揮拡張を外すと兵数は新しい上限に切り詰められる。</li></ul>" +
+     "<li>レベルアップごとにスキルポイント（SP）+" + SP_PER_LV + "。" +
+     "編成の「スキル」で全スキル一覧から任意に選び、SPを消費して習得する" +
+     "（候補を絞られることはない）。消費SPはスキルごとに2〜5で、" +
+     "一覧と詳細に表示される。</li>" +
+     "<li><b>習得しただけでは発動しない。装備すると発動する。</b>" +
+       "装備枠は初期1つ、クラスチェンジするごとに1つ増える。付け替えは自由。</li>" +
+     "<li>「振り直す」で習得を全リセットし、消費したSPが全額返る" +
+       "（編成中いつでも）。指揮拡張を外すと兵数は新しい上限に切り詰められる。</li></ul>" +
      "<h3>スキル一覧</h3>" + skillHtml],
     ["class", "クラス", "クラスチェンジ",
      anyLv3 ?
        "<ul>" +
        "<li>条件はLv" + CLASS_CHANGE_LV + "以上。兵種ごとに2分岐から選び、一度だけ（戻れない）。" +
        "編成の「チェンジ」から、2回押し（4秒以内）で確定。</li>" +
-       "<li>選ぶとスキルの<b>装備枠が1→2</b>になり、クラス特有の技（常時効果）を獲得、" +
+       "<li>選ぶとスキルの<b>装備枠が1つ増え</b>（初期1→2）、クラス特有の技（常時効果）を獲得、" +
        "専用スキルが取得できるようになる（装備中のみ有効）。</li></ul>" +
        "<h3>クラス一覧</h3>" + classHtml :
        helpLock("クラスチェンジ",
@@ -1452,8 +1453,8 @@ function formationCardHTML(i, dep) {
           "<span>経験値 <b>" + (lv >= LV_MAX ? "MAX" :
             campaign.rosterExp[i] + "/" + expNeed(lv)) + "</b></span>" +
           "<span>" + (cl ? "<b>" + cl.name + "</b>" : "未チェンジ") + "</span>" +
-          (sp > 0 ? "<span class='spReady'>習得枠 " + sp + "</span>" :
-                    "<span>習得枠 0</span>") +
+          (sp > 0 ? "<span class='spReady'>SP残り " + sp + "</span>" :
+                    "<span>SP 0</span>") +
         "</div>" +
         "<div class='heroStats'>" +
           "<div class='heroStat'><span>攻</span><b>" + st.atk + "</b></div>" +
@@ -1493,7 +1494,7 @@ function formationCardHTML(i, dep) {
         (on ? "<img src='assets/flag-ally.webp' alt=''>出撃中" : "出撃させる") +
       "</button>" +
       "<div class='heroRoundBtns'>" +
-        "<button class='roundEntry" + (sp > 0 ? " ready" : "") +
+        "<button class='roundEntry" + (sp >= 2 ? " ready" : "") +
           "' data-act='skill' data-i='" + i + "' aria-label='スキル'>" +
           "<span class='roundIcon'>技</span><span class='roundLabel'>スキル</span>" +
           (sp > 0 ? "<span class='roundBadge'>" + sp + "</span>" : "") +
@@ -1584,7 +1585,7 @@ function renderFormation() {
       "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
       (on ? "<img class='faceFlag' src='assets/flag-ally.webp' alt='' aria-hidden='true'>" : "") +
       "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
-      (sp > 0 ? "<span class='faceSp' aria-label='習得枠" + sp + "'>" + sp + "</span>" : "") +
+      (sp > 0 ? "<span class='faceSp' aria-label='SP残り" + sp + "'>" + sp + "</span>" : "") +
       "</button>";
   }).join("");
 
@@ -1604,7 +1605,7 @@ function showFormationToast() {
   var hidden = function (id) { return document.getElementById(id).hidden; };
   if (hidden("formationOverlay") || !hidden("scoutOverlay") ||
       !hidden("skillOverlay") || !hidden("classOverlay") ||
-      !hidden("skillChoiceOverlay") || !hidden("manualOverlay")) return;
+      !hidden("manualOverlay")) return;
   var now = Date.now();
   if (lastFormationToast.msg === formationMsg &&
       now - lastFormationToast.at < 700) return;
@@ -1628,7 +1629,7 @@ function openFormation(silent) {
   } else {
     showGuide("formationSkill", "編成・スキル・斥候",
       "カードを横にフリック、または上の顔をタップで隊を切り替え。" +
-      "スライダーと＋／−で兵数を配分し、丸ボタンから装備・スキル3択・" +
+      "スライダーと＋／−で兵数を配分し、丸ボタンからスキル（全スキルから任意に習得・装備）・" +
       "クラスチェンジへ進めます。斥候は右上の「斥候」から。");
   }
 }
@@ -1642,14 +1643,11 @@ function closeFormation(confirmed) {
     say("出撃部隊を確定した（" + deployedIndices().length + "隊）。", false, 2000);
   tryShowLevelUp();
 }
-/* ---------- スキル画面（スロット→獲得／脱着の2段構造） ----------
-   上段: 装備スロット（タップで外す／差し替え）＋3択の獲得ボタン。
-   下段: 所持スキル（脱着）と覚える一覧（獲得）を分ける。 */
+/* ---------- スキル画面（SPで全スキル一覧から任意に習得・脱着） ----------
+   上段: 装備スロット。下段: カテゴリ別の全スキル一覧（消費SP表示）。
+   習得しただけでは発動せず、装備すると発動する。 */
 var skillUnitIndex = null, skillMsg = "";
 var skillSlotSel = null; /* {at, mode:"menu"|"swap"|"equip"} */
-function skillShortText(def) {
-  return SKILL_SHORT[def.id] || def.desc;
-}
 var skillPick = null;   /* 詳細表示中のスキルid */
 var SK_STAT = [["atk","攻"],["def","守"],["mv","移動"],["rg","射程"],["r","規模"],["maxHp","兵上限"]];
 function skStats(i, ids) {
@@ -1664,8 +1662,6 @@ function renderSkill() {
   var lv = campaign.rosterLv[i], sk = rosterSkills(i), sp = rosterSpRemaining(i);
   var slots = equipSlots(i), eq = rosterEquipped(i).slice(0, slots), st = rosterStats(i);
   var exp = lv >= LV_MAX ? 100 : Math.round(campaign.rosterExp[i] / expNeed(lv) * 100);
-  var next = LEARN_LVS.filter(function (x) { return x > lv && (x < CLASS_CHANGE_LV || cl); })[0];
-  var rec = sp > 0 ? skillChoiceCandidates(i) : [];
   document.getElementById("skillTitle").textContent = "スキル";
   var slotHtml = "";
   for (var a = 0; a < slots; a++) {
@@ -1682,8 +1678,9 @@ function renderSkill() {
       return "<span><small>" + k[1] + "</small><b>" + st[k[0]] + "</b></span>";
     }).join("") + "</div><div class='skSlots'>" + slotHtml + "</div>";
   document.getElementById("skillMsg").textContent = skillMsg;
-  var html = "<div class='skBar'><b>" + (sp > 0 ? "習得できる：あと" + sp + "つ" : "習得枠なし") + "</b><span>" +
-    (sp > 0 ? "★はおすすめ" : next ? "次はLv" + next : "") + "</span></div>";
+  var html = "<div class='skBar'><b>SP残り " + sp + "</b><span>" +
+    (sp >= 2 ? "全スキルから任意に選べます" :
+     "レベルアップでSP+" + SP_PER_LV) + "</span></div>";
   SKILL_CATS.forEach(function (cat) {
     var defs = SKILLS.filter(function (d) {
       return d.cat === cat && (!d.classId || (cl && d.classId === cl.id));
@@ -1691,9 +1688,11 @@ function renderSkill() {
     if (!defs.length) return;
     html += "<h3 class='skCat'>" + cat + "</h3><div class='skGrid'>" + defs.map(function (d) {
       var own = skillRankOf(sk, d.id) > 0, on = eq.indexOf(d.id) >= 0;
-      return "<button class='skTile" + (on ? " on" : own ? " own" : sp > 0 ? " can" : " off") +
+      return "<button class='skTile" + (on ? " on" : own ? " own" :
+          sp >= skillCost(d) ? " can" : " off") +
         (skillPick === d.id ? " pick" : "") + "' data-pick='" + d.id + "'><i>" + d.icon + "</i><b>" + d.name +
-        "</b><small>" + (on ? "装備中" : own ? "習得済" : rec.indexOf(d.id) >= 0 ? "★" : "") + "</small></button>";
+        "</b><small>" + (on ? "装備中" : own ? "習得済" : "SP" + skillCost(d)) +
+        "</small></button>";
     }).join("") + "</div>";
   });
   document.getElementById("skillList").innerHTML = html;
@@ -1713,13 +1712,18 @@ function renderSkillDetail(i, eq, slots, sp) {
     var v = k[0] === "r" ? 2 : 1;
     return "<span class='" + (b[k[0]] > a[k[0]] ? "up" : "down") + "'>" + k[1] + " " + a[k[0]] * v + "→" + b[k[0]] * v + "</span>";
   }).join("");
-  var btns = !own ? "<button data-sk='learn'" + (sp < 1 ? " disabled" : "") + ">" + (sp < 1 ? "習得枠なし" : "習得する") + "</button>" :
+  var cost = skillCost(d);
+  var btns = !own ? "<button data-sk='learn'" + (sp < cost ? " disabled" : "") + ">" +
+      (sp < cost ? "SP不足（必要" + cost + "）" : "SP" + cost + "で習得する") + "</button>" :
     on ? "<button class='sub' data-sk='toggle'>外す</button>" :
     eq.length < slots ? "<button data-sk='toggle'>装備する</button>" :
     eq.map(function (id, at) {
       return "<button data-sk='swap' data-at='" + at + "'>" + SKILL_BY_ID[id].name + "と交換</button>";
     }).join("");
-  box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name + "</b></div><p>" + d.desc.replace(/／段階/g, "") +
+  box.innerHTML = "<div class='skDName'><i>" + d.icon + "</i><b>" + d.name + "</b>" +
+    (own ? "" : "<span class='skCost'>SP" + cost + "</span>") + "</div><p>" +
+    d.desc.replace(/／段階/g, "") +
+    (own ? "" : "（習得しただけでは発動せず、装備すると発動）") +
     "</p><div class='skDiff'>" + diff + "</div><div class='skBtns'>" + btns + "</div>";
 }
 function openSkill(i, silent) {
@@ -1746,194 +1750,6 @@ function closeSkill() {
   tryShowLevelUp();
 }
 
-/* ---------- スキル3択（習得枠が開いたときの提示） ----------
-   カードをタップ／長押しで裏返して詳細、もう一度タップで習得。
-   一覧画面からの取得・装備・振り直しも従来どおり使える。 */
-var skillChoiceIndex = null, skillChoiceIds = [], skillChoiceFlipped = null;
-var skillChoiceReturn = "formation", skillChoiceMsg = "";
-var skillChoiceLongTimer = null, skillChoiceSuppressClick = false;
-var SKILL_SHORT = {
-  atk:"攻撃+4", def:"防御+3", command:"指揮上限+20",
-  move:"移動力+10", range:"射程+10", compact:"部隊が小さくなる",
-  ghost:"味方をすり抜ける", breakthrough:"敵と封鎖をすり抜ける",
-  supply:"補給が速く、遠くで合流", frugal:"維持費−3",
-  forest:"森で防御+6・移動速い", bridge:"橋で攻+4・守+6",
-  plain:"平原・街道で攻+3", waterside:"浅瀬・湿地で守+6",
-  match:"相性有利が強くなる", exp:"経験値+25%"
-};
-var SKILL_CAT_CLASS = {
-  "基本強化":"cat-basic", "機動・射程・サイズ":"cat-move",
-  "補給":"cat-supply", "地の利":"cat-terrain",
-  "特殊":"cat-special", "クラス専用":"cat-class"
-};
-function skillChoiceCandidates(i) {
-  var r = ALLY_ROSTER[i], cl = rosterClass(i), sk = rosterSkills(i);
-  var affinity = {
-    "騎":["move","plain","match","atk"], "重":["def","command","bridge","frugal"],
-    "弓":["range","forest","atk","move"], "歩":["def","atk","exp","command"],
-    "術":["range","atk","exp","move"], "槍":["def","bridge","match","command"],
-    "巨":["def","command","plain","atk"]
-  }[r.kind] || [];
-  var eligible = SKILLS.filter(function (def) {
-    if (skillRankOf(sk, def.id) > 0) return false;
-    if (def.classId) return cl && def.classId === cl.id;
-    return true;
-  });
-  var offset = (i * 3 + campaign.rosterLv[i] + skillSpent(sk) * 5) %
-    Math.max(1, eligible.length);
-  eligible.sort(function (a, b) {
-    function score(def) {
-      var v = 0;
-      if (def.classId) v += 100;
-      var ai = affinity.indexOf(def.id);
-      if (ai >= 0) v += 60 - ai * 9;
-      return v;
-    }
-    return score(b) - score(a);
-  });
-  var picked = [], usedCats = {};
-  /* 1枚目は相性の良いもの、残りはカテゴリを散らして選ぶ */
-  eligible.forEach(function (def) {
-    if (picked.length >= 3) return;
-    if (picked.length && usedCats[def.cat] && eligible.length > 3) return;
-    picked.push(def); usedCats[def.cat] = true;
-  });
-  if (picked.length < 3) {
-    for (var k = 0; k < eligible.length && picked.length < 3; k++) {
-      var def2 = eligible[(offset + k) % eligible.length];
-      if (picked.indexOf(def2) < 0) picked.push(def2);
-    }
-  }
-  return picked.map(function (def) { return def.id; });
-}
-function renderSkillChoice() {
-  if (skillChoiceIndex == null || !campaign) return;
-  var i = skillChoiceIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
-  var sp = rosterSpRemaining(i);
-  document.getElementById("skillChoiceTitle").textContent =
-    r.name + t.label + "のスキル";
-  document.getElementById("skillChoiceHead").innerHTML =
-    "<img class='face' src='assets/faces/" + faceKeyForRoster(r) +
-      ".webp' alt='" + r.name + "'>" +
-    "<span><b>" + r.name + "</b>　Lv" + campaign.rosterLv[i] + "<br>" +
-      (rosterClass(i) ? rosterClass(i).name : t.label) + "</span>" +
-    "<span class='choiceSp'>習得枠 <b>" + sp + "</b></span>";
-  document.getElementById("skillChoiceCards").innerHTML =
-    skillChoiceIds.map(function (id) {
-      var def = SKILL_BY_ID[id];
-      var flipped = skillChoiceFlipped === id;
-      var slotFree = rosterEquipped(i).length < equipSlots(i);
-      return "<button class='choiceCard " + (SKILL_CAT_CLASS[def.cat] || "") +
-        (flipped ? " flipped" : "") + "' data-choice-skill='" + id +
-        "' aria-pressed='" + flipped + "' aria-label='" + def.name + "'>" +
-        "<span class='choiceInner'>" +
-          "<span class='choiceFace choiceFront'>" +
-            "<span class='choiceCat'>" + def.cat + "</span>" +
-            "<span class='choiceIcon'>" + def.icon + "</span>" +
-            "<span class='choiceName'>" + def.name + "</span>" +
-            "<span class='choiceShort'>" +
-              (SKILL_SHORT[id] || def.desc) + "</span>" +
-            "<span class='choiceTap'>タップで詳細</span>" +
-          "</span>" +
-          "<span class='choiceFace choiceBack'>" +
-            "<span class='choiceCat'>" + def.cat + "</span>" +
-            "<span class='choiceIcon'>" + def.icon + "</span>" +
-            "<span class='choiceName'>" + def.name + "</span>" +
-            "<span class='choiceDesc'>" + def.desc + "</span>" +
-            "<span class='choiceMeta'>" +
-              "<span>装備枠 <b>" + rosterEquipped(i).length + "/" +
-                equipSlots(i) + "</b></span>" +
-              "<span>" + (slotFree ? "<b>自動で装備</b>" :
-                "枠満杯：<br><b>未装備</b>で習得") + "</span>" +
-            "</span>" +
-            "<span class='choiceAcquire'>再タップで習得</span>" +
-          "</span>" +
-        "</span></button>";
-    }).join("");
-  document.getElementById("skillChoiceMsg").textContent = skillChoiceMsg;
-}
-function openSkillChoice(i, returnTo, silent) {
-  if (!campaign || !rosterAvailable(i)) return false;
-  openSkill(i, silent); return true;
-}
-function closeSkillChoice(toList) {
-  var i = skillChoiceIndex;
-  document.getElementById("skillChoiceOverlay").hidden = true;
-  skillChoiceIndex = null;
-  skillChoiceFlipped = null;
-  bgmSyncScene();
-  if (toList && i != null) {
-    openSkill(i, true);
-    return;
-  }
-  if (skillChoiceReturn === "skill" && i != null) {
-    skillUnitIndex = i;
-    renderSkill();
-    document.getElementById("skillOverlay").hidden = false;
-  }
-  renderFormation();
-  tryShowLevelUp();
-}
-function flipSkillChoice(id) {
-  skillChoiceFlipped = skillChoiceFlipped === id ? null : id;
-  se("select");
-  renderSkillChoice();
-}
-function acquireFromChoice(id) {
-  var i = skillChoiceIndex;
-  if (i == null) return;
-  skillUnitIndex = i;
-  if (!acquireSkill(i, id)) {
-    skillChoiceMsg = skillMsg;
-    renderSkillChoice();
-    return;
-  }
-  formationMsg = skillMsg;
-  document.getElementById("skillChoiceOverlay").hidden = true;
-  skillChoiceIndex = null;
-  skillChoiceFlipped = null;
-  if (skillChoiceReturn === "skill") {
-    renderSkill();
-    document.getElementById("skillOverlay").hidden = false;
-  }
-  renderFormation();
-  bgmSyncScene();
-  tryShowLevelUp();
-}
-document.getElementById("skillChoiceOverlay").addEventListener("click", function (ev) {
-  var card = ev.target.closest ? ev.target.closest("[data-choice-skill]") : null;
-  if (!card) return;
-  if (skillChoiceSuppressClick) { skillChoiceSuppressClick = false; return; }
-  var id = card.getAttribute("data-choice-skill");
-  if (skillChoiceFlipped === id) acquireFromChoice(id);
-  else flipSkillChoice(id);
-});
-document.getElementById("skillChoiceOverlay").addEventListener("pointerdown", function (ev) {
-  var card = ev.target.closest ? ev.target.closest("[data-choice-skill]") : null;
-  if (!card) return;
-  var id = card.getAttribute("data-choice-skill");
-  clearTimeout(skillChoiceLongTimer);
-  skillChoiceLongTimer = setTimeout(function () {
-    skillChoiceSuppressClick = true;
-    if (skillChoiceFlipped !== id) flipSkillChoice(id);
-  }, 550);
-});
-["pointerup", "pointercancel", "pointerleave"].forEach(function (type) {
-  document.getElementById("skillChoiceOverlay").addEventListener(type, function () {
-    clearTimeout(skillChoiceLongTimer);
-  });
-});
-document.getElementById("skillChoiceOverlay").addEventListener("contextmenu", function (ev) {
-  if (ev.target.closest && ev.target.closest("[data-choice-skill]")) ev.preventDefault();
-});
-document.getElementById("skillChoiceCloseBtn").addEventListener("click", function () {
-  se("cancel");
-  closeSkillChoice(false);
-});
-document.getElementById("skillChoiceListBtn").addEventListener("click", function () {
-  se("select");
-  closeSkillChoice(true);
-});
 function acquireSkill(i, id) {
   var def = SKILL_BY_ID[id];
   if (!def || !campaign) return false;
@@ -1943,24 +1759,17 @@ function acquireSkill(i, id) {
   }
   var sk = rosterSkills(i), rank = skillRankOf(sk, id);
   if (rank >= 1) { skillMsg = def.name + "は習得済みです。"; se("error"); renderSkill(); return false; }
-  var cost = 1;
+  var cost = skillCost(def);
   if (rosterSpRemaining(i) < cost) {
-    skillMsg = "習得枠がありません（Lv3・Lv5で解放）。";
+    skillMsg = "SPが足りません（必要" + cost + "／残り" +
+      rosterSpRemaining(i) + "）。レベルアップでSP+" + SP_PER_LV + "。";
     se("error"); renderSkill(); return false;
   }
   sk[id] = rank + 1;
   disarmConfirm("skillReset");
-  var eq = rosterEquipped(i), autoEq = false;
-  if (eq.indexOf(id) < 0 && eq.length < equipSlots(i)) {
-    eq.push(id); autoEq = true;
-    campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
-  }
-  skillMsg = "「" + def.name + "」を取得" +
-    (autoEq ? "・装備しました。" :
-     eq.indexOf(id) >= 0 ? "しました（装備中）。" :
-     "しました。スロットが満杯のため未装備です。") +
-    (id === "command" && eq.indexOf(id) >= 0 ?
-      "編成で兵数を増やせます。" : "");
+  /* 習得しただけでは発動しない。装備は詳細の「装備する」で行う */
+  skillMsg = "「" + def.name + "」を習得しました（SP-" + cost +
+    "／残り" + rosterSpRemaining(i) + "）。装備すると発動します。";
   skillSlotSel = null;
   se("skillGet");
   renderSkill(); renderFormation();
@@ -2007,7 +1816,7 @@ function resetSkills(i) {
   campaign.rosterHp[i] = Math.max(1, Math.min(rosterMax(i), campaign.rosterHp[i]));
   disarmConfirm("skillReset");
   skillSlotSel = null;
-  skillMsg = "振り直しました。習得枠 " + rosterSpRemaining(i) + "。";
+  skillMsg = "振り直しました。SPが返り、残り " + rosterSpRemaining(i) + "。";
   se("cancel");
   renderSkill(); renderFormation();
 }
@@ -2024,11 +1833,11 @@ function renderClass() {
       faceImgHTML(faceKeyForRoster(r), r.name + t.label) + "<div>" : "") +
     "現在：<b>" + (cl ? cl.name : t.label) + "</b>　Lv" + lv +
     "　装備枠 " + rosterEquipped(i).length + "/" + equipSlots(i) + "<br>" +
-    (cl ? "クラスチェンジ済み。装備枠2つ・クラス特有の技・専用スキルが使えます。" :
+    (cl ? "クラスチェンジ済み。装備枠" + equipSlots(i) + "つ・クラス特有の技・専用スキルが使えます。" :
       "条件：<b>Lv" + CLASS_CHANGE_LV + "以上</b>（現在Lv" + lv + "）" +
       (lv >= CLASS_CHANGE_LV ? "　<b>条件を満たしています！</b>" :
         "　あと経験値 " + (expNeed(lv) - campaign.rosterExp[i]) + " でLv" + (lv + 1)) +
-      "<br>装備枠1→2＋専用技＋専用スキル。分岐は一度だけ。") +
+      "<br>装備枠+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）＋専用技＋専用スキル。分岐は一度だけ。") +
     (faceKeyForRoster(r) ? "</div></div>" : "");
   document.getElementById("classMsg").textContent = classMsg;
   var html = "";
@@ -2038,12 +1847,14 @@ function renderClass() {
       "<div class='nm'>" + def.icon + "　" + def.name +
       (isCur ? "（現在のクラス）" : "") + "</div>" +
       "<div class='desc'>" + def.desc + "<br>" +
-      "専用スキル「" + def.excl.name + "」：" + def.excl.desc +
-      "（取得コスト ポイント2→3、装備中のみ有効）<br>" +
-      (def.excl2 ? "専用スキル「" + def.excl2.name + "」：" + def.excl2.desc +
-        "（取得コスト ポイント" + def.excl2.costs.join("→") +
-        "、装備中のみ有効）<br>" : "") +
-      "装備枠：2つ</div>" +
+      "専用スキル「" + def.excl.name + "」：" +
+      def.excl.desc.replace(/／段階/g, "") +
+      "（SP" + skillCost(SKILL_BY_ID[def.excl.id]) + "で習得、装備中のみ有効）<br>" +
+      (def.excl2 ? "専用スキル「" + def.excl2.name + "」：" +
+        def.excl2.desc.replace(/／段階/g, "") +
+        "（SP" + skillCost(SKILL_BY_ID[def.excl2.id]) +
+        "で習得、装備中のみ有効）<br>" : "") +
+      "装備枠：+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）</div>" +
       (cl ? "" :
         "<button data-class='" + def.id + "'" +
         (lv < CLASS_CHANGE_LV ? " disabled" : "") + ">" +
@@ -2083,9 +1894,12 @@ function classChange(i, classId) {
     se("error"); renderClass(); return false;
   }
   campaign.rosterClass[i] = classId;
+  if (!Array.isArray(campaign.rosterClassCount))
+    campaign.rosterClassCount = ALLY_ROSTER.map(function () { return 0; });
+  campaign.rosterClassCount[i] = classChangeCount(i) + 1;
   disarmConfirm("class:");
   classMsg = ALLY_ROSTER[i].name + TYPE[ALLY_ROSTER[i].kind].label + "が" +
-    def.name + "にクラスチェンジ！ 装備枠が2つになり、" + def.desc +
+    def.name + "にクラスチェンジ！ 装備枠が" + equipSlots(i) + "つになり、" + def.desc +
     "。専用スキル「" + def.excl.name + "」" +
     (def.excl2 ? "「" + def.excl2.name + "」" : "") + "も取得できます。";
   formationMsg = classMsg;
@@ -2392,11 +2206,7 @@ document.getElementById("formationOverlay").addEventListener("click", function (
   var i = parseInt(btn.getAttribute("data-i"), 10);
   if (act === "select") selectFormationUnit(i, true);
   else if (act === "equip") { formationSelIndex = i; openSkill(i); }
-  else if (act === "skill") {
-    formationSelIndex = i;
-    if (rosterSpRemaining(i) > 0) openSkillChoice(i, "formation");
-    else openSkill(i);
-  }
+  else if (act === "skill") { formationSelIndex = i; openSkill(i); }
   else if (act === "class") { formationSelIndex = i; openClass(i); }
   else if (act === "toggle") toggleDeploy(i);
   else if (act === "minus") allocHp(i, -ALLOC_STEP);
@@ -2466,7 +2276,7 @@ document.getElementById("skillResetBtn").addEventListener("click", function () {
     skillMsg = "まだスキルを取得していません。";
     se("error"); renderSkill(); return;
   }
-  var msg = "取得済みをすべて外し、習得枠を戻します。もう一度押すと確定。";
+  var msg = "習得済みをすべて外し、消費したSPを全額返します。もう一度押すと確定。";
   if (!confirmTwice("skillReset", this, "振り直す？", msg,
         function () { resetSkills(skillUnitIndex); }, renderSkill, true)) {
     skillMsg = msg;
@@ -2497,7 +2307,7 @@ document.getElementById("resetCampaignBtn").addEventListener("click", function (
   if (!confirmTwice("reset", this, "本当に初期化？", msg, function () {
         sysMsg.textContent = "";
         ["manualOverlay", "formationOverlay", "scoutOverlay", "skillOverlay",
-         "classOverlay", "skillChoiceOverlay"].forEach(function (id) {
+         "classOverlay"].forEach(function (id) {
           document.getElementById(id).hidden = true;
         });
         resetCampaign();

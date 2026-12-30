@@ -29,12 +29,11 @@ function debugInBattle() {
 function debugHideOverlays() {
   ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay",
    "campaignEnd", "recruitOverlay", "levelUpOverlay", "formationOverlay",
-   "skillOverlay", "skillChoiceOverlay", "classOverlay"].forEach(function (id) {
+   "skillOverlay", "classOverlay"].forEach(function (id) {
     document.getElementById(id).hidden = true;
   });
   currentGuideKey = null; pendingGuides = [];
   clearLevelUpTimers(); levelUpQueue = []; levelUpCurrent = null;
-  skillChoiceIndex = null; skillChoiceFlipped = null;
   cutinQueue = []; dismissCutin();
   cancelMarch();
   bgmSyncScene();
@@ -168,7 +167,7 @@ function debugSetLv(lv) {
     campaign.rosterHp[i] = rosterMax(i);
   });
   document.getElementById("debugLv").value = String(lv);
-  debugMsg = "全員Lv" + lv + "・兵力全回復にした（習得枠の残り合計" +
+  debugMsg = "全員Lv" + lv + "・兵力全回復にした（SP残り合計" +
     totalSpRemaining() + "）。";
   debugSyncBattleUnits();
   debugSyncAll();
@@ -336,10 +335,10 @@ function debugAction(act, btn) {
     debugTouch();
     if (!campaign.spBonus) campaign.spBonus = ALLY_ROSTER.map(function () { return 0; });
     ALLY_ROSTER.forEach(function (r, i) {
-      campaign.spBonus[i] = Math.min(9, (campaign.spBonus[i] || 0) + 1);
+      campaign.spBonus[i] = Math.min(99, (campaign.spBonus[i] || 0) + 2);
     });
-    debugMsg = "全員にスキル習得枠+1（残り合計" + totalSpRemaining() +
-      "）。編成の「スキル」で取得できます。";
+    debugMsg = "全員にSP+2（残り合計" + totalSpRemaining() +
+      "）。編成の「スキル」で習得できます。";
     debugSyncAll(); return;
   }
   if (act === "cc-enable") {
@@ -366,6 +365,7 @@ function debugAction(act, btn) {
     debugTouch();
     ALLY_ROSTER.forEach(function (r, i) {
       campaign.rosterClass[i] = null;
+      if (campaign.rosterClassCount) campaign.rosterClassCount[i] = 0;
       var sk = rosterSkills(i);
       SKILLS.forEach(function (def) { if (def.classId) delete sk[def.id]; });
       campaign.rosterEquipped[i] = rosterEquipped(i).filter(function (sid) {
@@ -584,19 +584,18 @@ function debugAction(act, btn) {
   if (act === "fx-levelup") {
     toggleDebugPanel(false);
     debugHideOverlays();
-    /* 習得枠の行も見えるよう、次に習得が開くLvで再生する */
-    var fxLv = campaign.rosterLv[0] < 3 ? 3 :
-      campaign.rosterLv[0] < 5 ? 5 : campaign.rosterLv[0] + 1;
+    /* SPの行も見えるよう、次のLvで再生する */
+    var fxLv = campaign.rosterLv[0] + 1;
     queueLevelUp({ rosterIndex: 0, name: ALLY_ROSTER[0].name,
                    kind: ALLY_ROSTER[0].kind, lv: Math.min(LV_MAX, fxLv) });
     return;
   }
-  if (act === "fx-skillchoice") {
+  if (act === "fx-skill") {
     toggleDebugPanel(false);
     debugHideOverlays();
     if (screenMode !== "strategy") showStrategy();
     var choiceI = availableRosterIndices().filter(function (i) {
-      return rosterSpRemaining(i) > 0;
+      return rosterSpRemaining(i) >= 2;
     })[0];
     if (choiceI == null) {
       debugTouch();
@@ -604,11 +603,11 @@ function debugAction(act, btn) {
         campaign.spBonus = ALLY_ROSTER.map(function () { return 0; });
       choiceI = 0;
       campaign.spBonus[choiceI] =
-        Math.min(9, (campaign.spBonus[choiceI] || 0) + 1);
+        Math.min(99, (campaign.spBonus[choiceI] || 0) + 2);
     }
     formationSelIndex = choiceI;
     openFormation(true);
-    openSkillChoice(choiceI, "formation");
+    openSkill(choiceI);
     return;
   }
   if (act === "fx-story") {

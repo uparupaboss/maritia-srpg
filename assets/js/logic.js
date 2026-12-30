@@ -18,6 +18,7 @@ function resetCampaign() {
     rosterSkills: ALLY_ROSTER.map(function () { return {}; }),
     rosterEquipped: ALLY_ROSTER.map(function () { return []; }),
     rosterClass: ALLY_ROSTER.map(function () { return null; }),
+    rosterClassCount: ALLY_ROSTER.map(function () { return 0; }),
     over: null, battles: 0, wins: 0,
     recruited: { gusto:false }, recruitPending: false,
     legitimacy: LEGIT_INIT, legitStats: {}, levyAccum: 0,
@@ -192,7 +193,7 @@ function saveGame() {
   if (debugSaveBlocked()) return false;
   try {
     window.localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 2, savedAt: Date.now(), campaign: campaign,
+      v: 3, savedAt: Date.now(), campaign: campaign,
       seenGuides: seenGuides, campaignMsg: campaignMsg
     }));
   } catch (e) { return false; }
@@ -267,9 +268,10 @@ function normalizeCampaign(c, saveVersion) {
   c.rosterSkills = c.rosterSkills || [];
   c.rosterEquipped = c.rosterEquipped || [];
   c.rosterClass = c.rosterClass || [];
+  c.rosterClassCount = Array.isArray(c.rosterClassCount) ? c.rosterClassCount : [];
   c.spBonus = Array.isArray(c.spBonus) ? c.spBonus : [];
   ALLY_ROSTER.forEach(function (r, i) {
-    c.spBonus[i] = Math.max(0, Math.min(9, c.spBonus[i] || 0));
+    c.spBonus[i] = Math.max(0, Math.min(99, c.spBonus[i] || 0));
     c.rosterLv[i] = Math.max(1, Math.min(LV_MAX, c.rosterLv[i] || 1));
     if (r.recruit && c.recruitPending) {
       /* 救済加入は通常加入と同じくLv2・満員で加わる */
@@ -277,30 +279,32 @@ function normalizeCampaign(c, saveVersion) {
       c.rosterHp[i] = undefined;
     }
     c.rosterExp[i] = Math.max(0, c.rosterExp[i] || 0);
-    /* スキル取得状態を検証（未知ID・段階超過・ポイント超過を切り詰める） */
+    /* スキル習得状態を検証（未知ID・クラス不一致だけを落とす。
+       SP超過でも習得済みは消さない） */
     var cl = CLASS_BY_ID[c.rosterClass[i]];
     c.rosterClass[i] = cl && cl.kind === r.kind ? cl.id : null;
+    /* CC回数（装備枠=1+回数）。旧セーブはクラス有無から換算 */
+    var ccRaw = c.rosterClassCount[i];
+    c.rosterClassCount[i] = !c.rosterClass[i] ? 0 :
+      Math.max(1, typeof ccRaw === "number" && !isNaN(ccRaw) ?
+        Math.floor(ccRaw) : 1);
     var raw = c.rosterSkills[i] || {}, sk = {};
     SKILLS.forEach(function (def) {
       if (def.classId && def.classId !== c.rosterClass[i]) return;
       var rank = skillRankOf(raw, def.id);
       if (rank > 0) sk[def.id] = rank;
     });
-    while (skillSpent(sk) > spTotalForLv(c.rosterLv[i]) + c.spBonus[i]) {
-      var trimmed = false;
-      for (var k = SKILLS.length - 1; k >= 0; k--) {
-        if (sk[SKILLS[k].id] > 0) {
-          sk[SKILLS[k].id]--;
-          if (!sk[SKILLS[k].id]) delete sk[SKILLS[k].id];
-          trimmed = true; break;
-        }
-      }
-      if (!trimmed) break;
+    /* 旧仕様セーブ（v2以前）の移行換算: 習得済みスキルの
+       新SP換算が獲得累計を超える分を補填し、SP残りが負にならず、
+       振り直しでも消費分がそのまま返るようにする */
+    if (saveVersion == null || saveVersion < 3) {
+      var spDiff = skillSpent(sk) - spTotalForLv(c.rosterLv[i]) - c.spBonus[i];
+      if (spDiff > 0) c.spBonus[i] += spDiff;
     }
     c.rosterSkills[i] = sk;
     /* 装備中スキルを検証（取得済みのみ・重複なし・枠数まで）。
        装備情報がない旧セーブは取得済みの先頭を自動装備する */
-    var slots = c.rosterClass[i] ? 2 : 1, eqList = [];
+    var slots = 1 + c.rosterClassCount[i], eqList = [];
     if (Array.isArray(c.rosterEquipped[i])) {
       c.rosterEquipped[i].forEach(function (id) {
         if (sk[id] > 0 && eqList.indexOf(id) < 0 && eqList.length < slots)
@@ -325,6 +329,8 @@ function normalizeCampaign(c, saveVersion) {
   c.rosterSkills.length = ALLY_ROSTER.length;
   c.rosterEquipped.length = ALLY_ROSTER.length;
   c.rosterClass.length = ALLY_ROSTER.length;
+  c.rosterClassCount.length = ALLY_ROSTER.length;
+  c.spBonus.length = ALLY_ROSTER.length;
   c.battles = c.battles || 0;
   c.wins = c.wins || 0;
   c.legitimacy = Math.max(0, Math.min(100,
@@ -629,7 +635,7 @@ function fillBriefing() {
     "制圧勝利：+3／全滅勝利：-3（目安内制圧：+4）。最短制圧の目安 " +
     (node.par || "-") + "ターン以内。</li>" +
     (totalSpRemaining() > 0 ?
-      "<li>覚えられるスキル数  " + totalSpRemaining() + "（戦闘後の編成で取得）</li>" : "") +
+      "<li>SP残り合計 " + totalSpRemaining() + "（戦闘後の編成でスキル習得）</li>" : "") +
     "<li>出撃：" + battleDeployed.map(function (i) {
         return ALLY_ROSTER[i].name + ALLY_ROSTER[i].kind + "Lv" + campaign.rosterLv[i] +
           "・兵" + campaign.rosterHp[i];
@@ -707,8 +713,8 @@ function concludeBattle() {
       (recruitedNow ? recruitName() +
         "が仲間になった（編成で出撃させられる）。" : "") +
       (levelUpLog.length ? "レベルアップ：" + levelUpLog.join("、") + "。" : "") +
-      (totalSpRemaining() > 0 ? "覚えられるスキル数 " + totalSpRemaining() +
-        "は「編成」から取得できます。" : "") +
+      (totalSpRemaining() > 0 ? "SP残り合計 " + totalSpRemaining() +
+        "は「編成」のスキルで使えます。" : "") +
       legitSummary + "次に進める拠点が開いた。";
     if (node.id === 7) {
       campaign.over = { win:true,
@@ -721,8 +727,8 @@ function concludeBattle() {
     if (back != null) campaign.current = back;
     campaign.selected = node.id;
     campaignMsg = node.name + "攻略に失敗し撤退。損耗と物資消費は持ち帰った（兵力10%回復）。" +
-      (totalSpRemaining() > 0 ? "覚えられるスキル数 " + totalSpRemaining() +
-        "は「編成」から取得できます。" : "") +
+      (totalSpRemaining() > 0 ? "SP残り合計 " + totalSpRemaining() +
+        "は「編成」のスキルで使えます。" : "") +
       legitSummary + "「補給」で立て直すか、別ルートを攻めよ。";
   }
   campaign.food = Math.min(850, campaign.food);

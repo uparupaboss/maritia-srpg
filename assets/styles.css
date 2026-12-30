@@ -7,7 +7,7 @@
      3. UIテーマ（濃紺＋金）・金縁の質感・UI整理（3層）
      4. 演出（カットイン・行軍線・LEGITIMACY強調・トースト）
      5. デバッグモード（入口はヘルプのシステムタブ内／?debug=1）
-     6. UIスタイリッシュ化（編成の主役表示・レベルアップ・スキル3択）
+     6. UIスタイリッシュ化（編成の主役表示・レベルアップ）
    後半の追補で完全に上書きされていた宣言は削除済み。
    ============================================================ */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1360,19 +1360,19 @@ body.debug-on #toast { padding-left:88px; }
 
 /* ============================================================
    UIスタイリッシュ化: 主役を大きく、脇役を静かに。
-   レベルアップ演出／編成の主役表示／スキル3択。
+   レベルアップ演出／編成の主役表示。
    紺＋金縁の世界観は維持し、判定・数値は変更しない。
    ============================================================ */
 button { transition:transform .08s ease, filter .12s ease, box-shadow .12s ease; }
 button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:brightness(1.08); }
-#formationOverlay .card, #skillOverlay .card, #classOverlay .card,
-#skillChoiceOverlay .card { position:relative; overflow:hidden; }
+#formationOverlay .card, #skillOverlay .card, #classOverlay .card
+{ position:relative; overflow:hidden; }
 #formationOverlay:not([hidden]) .card, #skillOverlay:not([hidden]) .card,
-#classOverlay:not([hidden]) .card, #skillChoiceOverlay:not([hidden]) .card {
+#classOverlay:not([hidden]) .card {
   animation:uiSlideIn .34s cubic-bezier(.16,.9,.24,1);
 }
 #formationOverlay .card::before, #skillOverlay .card::before,
-#classOverlay .card::before, #skillChoiceOverlay .card::before {
+#classOverlay .card::before {
   content:""; position:absolute; left:0; right:0; top:0; height:2px; z-index:3;
   background:linear-gradient(90deg,transparent,#fff3c0 45%,#eccd7e 55%,transparent);
   transform:translateX(-100%); animation:uiGoldLine .55s ease .05s forwards;
@@ -1697,109 +1697,17 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   transition:color .2s ease; }
 #levelUpOverlay.revealed #levelUpHint { color:#eccd7e; font-weight:900; }
 
-/* ---------- スキル3択 ---------- */
-#skillChoiceOverlay { z-index:62; padding-bottom:var(--reserve); }
-#skillChoiceOverlay .card { height:auto; max-height:calc(100% - 14px); width:min(760px,100%); }
-#skillChoiceHead {
-  flex:none; display:flex; align-items:center; gap:12px; margin:5px 0 4px;
-  font-size:15px; color:var(--sub);
-}
-#skillChoiceHead img.face {
-  width:58px; height:58px; border-radius:50%; object-fit:cover; flex:none;
-  border:5px solid #2f7fe0; background:#10233c; box-shadow:0 0 0 2px #eccd7e;
-}
-#skillChoiceHead b { color:#fff3cf; font-size:18px; }
-#skillChoiceHead .choiceSp { margin-left:auto; text-align:right; }
-#skillChoiceHead .choiceSp b { font-size:25px; color:#ffe9a8; }
-#skillChoiceCards {
-  flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,1fr);
-  gap:10px; align-items:stretch; padding:12px 1px 8px;
-}
-.choiceCard {
-  min-height:292px; margin:0 !important; padding:0 !important; border:none !important;
-  background:transparent !important; box-shadow:none !important; perspective:760px;
-  color:#f4ecd8 !important; cursor:pointer;
-}
-.choiceInner {
-  display:block; position:relative; width:100%; height:100%; min-height:292px;
-  transform-style:preserve-3d; transition:transform .52s cubic-bezier(.2,.8,.3,1);
-}
-.choiceCard.flipped .choiceInner { transform:rotateY(180deg); }
-.choiceFace {
-  position:absolute; inset:0; overflow:hidden; border-radius:17px; padding:16px 12px 14px;
-  display:flex; flex-direction:column; align-items:center; text-align:center;
-  backface-visibility:hidden; -webkit-backface-visibility:hidden;
-  border:2px solid transparent;
-  background:
-    radial-gradient(circle at 50% 20%,var(--choiceGlow,rgba(122,95,208,.42)),transparent 48%),
-    linear-gradient(180deg,#1d3a5f,#0d2138) padding-box,
-    var(--gold-edge) border-box;
-  box-shadow:inset 0 1px 0 rgba(255,246,210,.22),0 9px 24px rgba(0,0,0,.45);
-}
-.choiceBack { transform:rotateY(180deg); justify-content:flex-start; }
-.choiceCat, .choiceName, .choiceShort, .choiceTap,
-.choiceDesc, .choiceMeta, .choiceAcquire { display:block; }
-.choiceCat { font-size:12.5px; font-weight:900; letter-spacing:.12em; color:var(--sub); }
-.choiceIcon {
-  width:76px; height:76px; margin:17px 0 13px; border-radius:50%;
-  display:grid; place-items:center; font-size:37px; font-weight:900; color:#fff;
-  background:var(--choiceColor,#6d4fc0); border:4px solid #eccd7e;
-  box-shadow:0 7px 20px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.38);
-}
-.choiceName { font-size:21px; font-weight:900; line-height:1.3; color:#fff8e6; }
-.choiceShort { margin-top:9px; font-size:15px; line-height:1.55; color:#efe3c2; }
-.choiceTap { margin-top:auto; font-size:12.5px; font-weight:900; color:#eccd7e; }
-.choiceBack .choiceIcon { width:56px; height:56px; font-size:27px; margin:8px 0 9px; }
-.choiceDesc { font-size:15.5px; line-height:1.65; color:#f4ecd8; }
-.choiceMeta {
-  width:100%; margin-top:12px; padding-top:10px; display:grid; gap:4px;
-  border-top:1px solid rgba(236,205,126,.36); font-size:13.5px; color:var(--sub);
-}
-.choiceMeta b { color:#ffe9a8; }
-.choiceAcquire {
-  margin-top:auto; width:100%; padding:11px 6px; border-radius:11px;
-  font-size:17px; font-weight:900; color:#2b2413;
-  background:linear-gradient(180deg,#fff0b8,#f2c94c);
-  border:1px solid #8a6220; box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
-}
-.choiceCard.cat-basic { --choiceColor:#b9822e; --choiceGlow:rgba(242,201,76,.34); }
-.choiceCard.cat-move { --choiceColor:#1e8a76; --choiceGlow:rgba(46,204,170,.30); }
-.choiceCard.cat-supply { --choiceColor:#2f7fe0; --choiceGlow:rgba(80,160,255,.32); }
-.choiceCard.cat-terrain { --choiceColor:#4c8a3c; --choiceGlow:rgba(110,205,90,.30); }
-.choiceCard.cat-special { --choiceColor:#7a5fd0; --choiceGlow:rgba(150,120,255,.36); }
-.choiceCard.cat-class { --choiceColor:#a83a5e; --choiceGlow:rgba(255,110,160,.30); }
-#skillChoiceMsg { flex:none; min-height:23px; font-size:14px; font-weight:800; color:#8fc2ff; }
-#skillChoiceOverlay .formFoot { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-#skillChoiceOverlay .formFoot button { margin-top:0; }
-@media (max-width:560px) {
-  #skillChoiceOverlay .card { padding-left:12px; padding-right:12px; }
-  #skillChoiceCards { gap:7px; }
-  .choiceCard, .choiceInner { min-height:268px; }
-  .choiceFace { padding:12px 7px 11px; border-radius:14px; }
-  .choiceIcon { width:58px; height:58px; font-size:29px; margin:12px 0 9px; }
-  .choiceName { font-size:17px; }
-  .choiceShort { font-size:13.5px; line-height:1.45; }
-  .choiceDesc { font-size:14px; line-height:1.55; }
-  .choiceBack { padding:9px 7px; }
-  .choiceBack .choiceCat { display:none; }
-  .choiceBack .choiceIcon { width:38px; height:38px; font-size:20px; margin:2px 0 5px; }
-  .choiceBack .choiceName { font-size:16px; }
-  .choiceBack .choiceDesc { font-size:13px; line-height:1.45; }
-  .choiceMeta { margin-top:7px; padding-top:7px; font-size:12px; gap:2px; }
-  .choiceAcquire { font-size:14px; padding:8px 3px; }
-}
 @media (prefers-reduced-motion: reduce) {
   button { transition:none; }
   button:active:not(:disabled) { transform:none; }
   #formationOverlay:not([hidden]) .card, #skillOverlay:not([hidden]) .card,
-  #classOverlay:not([hidden]) .card, #skillChoiceOverlay:not([hidden]) .card,
+  #classOverlay:not([hidden]) .card,
   #formationOverlay .card::before, #skillOverlay .card::before,
-  #classOverlay .card::before, #skillChoiceOverlay .card::before,
+  #classOverlay .card::before,
   .heroCoin.flip .heroCoinInner, #levelUpFace, #levelUpClassIcon,
   #levelUpRing, #levelUpRing2, #levelUpLvNum { animation:none !important; }
   #levelUpRing, #levelUpRing2 { display:none; }
   .luRow { transition:opacity .12s ease; transform:none; }
-  .choiceInner { transition:none; }
 }
 
 /* 縦画面: 主役を圧縮して隊リストを2隊以上見せる */
@@ -2408,8 +2316,7 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
 }
 
 /* ============================================================
-   スキル画面: スロット→獲得／脱着の2段構造。
-   上段=装備スロット＋3択獲得、下段=所持（脱着）／覚える（獲得）。
+   スキル画面: 装備スロット＋全スキル一覧（任意に習得／脱着）。
    文章は短く、数値は編成画面と同じ5列バッジに揃える。
    ============================================================ */
 #skillHead { padding:12px; line-height:1.4; }
@@ -2523,25 +2430,6 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   color:rgba(216,198,156,.8);
 }
 
-/* 獲得（3択）は独立ボタン＋習得枠バッジ */
-.card button.skillAcquire {
-  display:flex; align-items:center; justify-content:center; gap:12px;
-  width:100%; min-height:56px; margin:12px 0 0; padding:6px 14px;
-  font-size:18px; font-weight:900; letter-spacing:.04em; cursor:pointer;
-}
-.skillAcquire .spBadge {
-  padding:2px 12px; border-radius:999px; font-size:14px; font-weight:900;
-  color:#ffe9a8; background:rgba(13,30,54,.88);
-  border:1px solid rgba(236,205,126,.75);
-  font-variant-numeric:tabular-nums; white-space:nowrap;
-}
-.card button.skillAcquire:disabled {
-  background:linear-gradient(180deg,#3d434c,#2c3138);
-  color:#b9b3a4; border-color:#5c6058; box-shadow:none; cursor:default;
-}
-.skillAcquire:disabled .spBadge {
-  color:#b9b3a4; background:rgba(20,24,30,.7); border-color:#5c6058;
-}
 .skillNext {
   margin-top:6px; text-align:center; font-size:13.5px; font-weight:700;
   color:rgba(216,198,156,.85);
@@ -2656,101 +2544,10 @@ body.debug-on #toast { padding-left:14px; }
   .slotHead { margin:9px 2px 5px; font-size:15px; }
   .card button.skillSlot { min-height:54px; }
   .slotIc { width:36px; height:36px; font-size:17px; }
-  .card button.skillAcquire { min-height:46px; margin-top:9px; font-size:16.5px; }
   #skillList .skillRow { padding:6px 10px; margin:5px 0; }
   #skillList .skillRow .ic { width:38px; height:38px; font-size:18px; }
   #skillList .skillRow button { min-height:42px; }
   .card button#skillResetBtn, #skillCloseBtn { min-height:44px; }
-}
-
-/* ============================================================
-   スキル3択: 重なり・はみ出しの解消
-   - 下部余白(--reserve)はオーバーレイ側で確保済み。カード側で
-     二重に引くとカード領域が潰れ、最小高さのカードが下部
-     ボタンへはみ出して重なっていた。
-   - 列は minmax(0,1fr) にして、説明文の最小幅で列が広がって
-     画面幅を超えないようにする。文はカード内で折り返す。
-   - カード高さは残り高さに追随させ（最小高さで溢れさせない）、
-     表裏とも カテゴリ→アイコン→名前→効果 の階層を揃える。
-   ============================================================ */
-#skillChoiceOverlay .card {
-  height:100%; max-height:100%;
-  padding:14px 14px 12px;
-}
-/* DEBUGチップ（画面最上部中央）とタイトルが重ならないよう帯を空ける */
-body.debug-on #skillChoiceOverlay .card { padding-top:38px; }
-#skillChoiceOverlay .ovHead h1 { font-size:23px; }
-#skillChoiceHead { margin:2px 0 0; }
-#skillChoiceHead img.face { width:50px; height:50px; border-width:4px; }
-#skillChoiceHead .choiceSp {
-  flex:none; white-space:nowrap; padding:5px 13px; border-radius:999px;
-  border:1px solid rgba(217,180,95,.5); background:rgba(13,30,54,.85);
-  font-size:13px; font-weight:800; color:var(--sub);
-}
-#skillChoiceHead .choiceSp b { font-size:19px; margin-left:3px; }
-#skillChoiceCards {
-  flex:1 1 auto; min-height:0; max-height:470px;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  grid-template-rows:minmax(0,1fr);
-  padding:10px 1px 6px;
-}
-.choiceCard, .choiceInner { min-height:0; height:100%; }
-.choiceCard { min-width:0; }
-.choiceFace { padding:13px 9px 12px; }
-.choiceCat, .choiceName, .choiceShort, .choiceTap,
-.choiceDesc, .choiceMeta, .choiceAcquire {
-  width:100%; min-width:0;
-  overflow-wrap:anywhere; word-break:break-word;
-}
-.choiceCat { flex:none; }
-.choiceIcon {
-  flex:none; width:62px; height:62px; font-size:31px; margin:13px 0 10px;
-}
-.choiceName { flex:none; font-size:19px; }
-.choiceShort { font-size:14px; line-height:1.5; }
-.choiceBack .choiceIcon { width:42px; height:42px; font-size:22px; margin:9px 0 7px; }
-.choiceBack .choiceName { font-size:17px; }
-.choiceDesc {
-  margin-top:7px; font-size:13.5px; line-height:1.55;
-  min-height:0; overflow-y:auto; scrollbar-width:none;
-}
-.choiceDesc::-webkit-scrollbar { display:none; }
-.choiceMeta {
-  flex:none; margin-top:9px; padding-top:8px;
-  font-size:12.5px; line-height:1.45;
-}
-.choiceAcquire {
-  flex:none; white-space:nowrap; font-size:15px; padding:10px 4px;
-}
-#skillChoiceMsg { min-height:0; }
-#skillChoiceMsg:not(:empty) { padding:4px 2px 6px; }
-#skillChoiceOverlay .formFoot button { min-height:52px; }
-@media (max-width:560px) {
-  #skillChoiceOverlay .card { padding-left:12px; padding-right:12px; }
-  #skillChoiceOverlay .ovHead h1 { font-size:21px; }
-  .choiceFace { padding:11px 7px 10px; }
-  .choiceCat { font-size:11px; letter-spacing:.02em; white-space:nowrap; }
-  .choiceIcon { width:54px; height:54px; font-size:27px; margin:10px 0 8px; }
-  .choiceName { font-size:15.5px; }
-  .choiceShort { font-size:13px; }
-  .choiceBack .choiceCat { display:block; }
-  .choiceBack .choiceIcon { width:36px; height:36px; font-size:19px; margin:7px 0 6px; }
-  .choiceBack .choiceName { font-size:15.5px; }
-  .choiceDesc { font-size:12.5px; line-height:1.5; margin-top:6px; }
-  .choiceMeta { font-size:11.5px; margin-top:7px; padding-top:7px; }
-  .choiceAcquire { font-size:13.5px; padding:9px 2px; }
-}
-/* 低い画面（横画面など）: 頭部とカード内を詰めて下部ボタンを守る */
-@media (max-height:640px) {
-  #skillChoiceOverlay .card { padding-top:10px; }
-  body.debug-on #skillChoiceOverlay .card { padding-top:36px; }
-  #skillChoiceOverlay .ovHead h1 { font-size:19px; }
-  #skillChoiceHead img.face { width:40px; height:40px; }
-  #skillChoiceCards { padding-top:7px; }
-  .choiceIcon { width:44px; height:44px; font-size:22px; margin:7px 0 6px; }
-  .choiceBack .choiceIcon { width:30px; height:30px; font-size:16px; margin:5px 0 4px; }
-  .choiceDesc { font-size:12px; line-height:1.45; }
-  #skillChoiceOverlay .formFoot button { min-height:46px; }
 }
 
 /* ---------- スキル画面（統合版） ---------- */
@@ -2766,7 +2563,10 @@ body.debug-on #skillChoiceOverlay .card { padding-top:38px; }
 #skillOverlay .skSlot{flex:1;display:flex;gap:8px;align-items:center;text-align:left;padding:6px 10px;border:1px dashed var(--gold-dim);border-radius:10px;background:#0004;color:var(--ink)}
 #skillOverlay .skSlot.on{border:2px solid var(--gold);background:linear-gradient(120deg,#4a3a14,#14233f)}
 .skSlot i,.skDName i{font-style:normal;font-size:22px;color:var(--gold);font-weight:900}.skSlot small{display:block;font-size:11px;color:var(--sub)}
-.skBar{display:flex;justify-content:space-between;color:var(--gold)}
+.skBar{display:flex;justify-content:space-between;gap:8px;color:var(--gold)}
+.skBar b,.skBar span{white-space:nowrap}
+.skBar span{font-size:13px}
+.skCost{color:var(--gold);font-weight:900;font-size:13px}
 .skCat{font-size:12px;color:var(--sub);margin:8px 0 4px;font-weight:700}
 .skGrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #skillOverlay .skTile{display:flex;align-items:center;gap:6px;text-align:left;padding:8px;border:1px solid #ffffff22;border-radius:8px;background:#16294a;color:var(--ink);font-size:13px}
