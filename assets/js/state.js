@@ -1315,6 +1315,38 @@ var STAND_ART = {
   "allen": {
     "paladin": "assets/stand/allen-paladin.webp",
     "lancer": "assets/stand/allen-lancer.webp"
+  },
+  "baldo": {
+    "hero": "assets/stand/baldo-hero.webp",
+    "guard": "assets/stand/baldo-guard.webp"
+  },
+  "reena": {
+    "sniper": "assets/stand/reena-sniper.webp",
+    "ranger": "assets/stand/reena-ranger.webp"
+  },
+  "lugna": {
+    "general": "assets/stand/lugna-general.webp",
+    "fortress": "assets/stand/lugna-fortress.webp"
+  },
+  "theo": {
+    "sage": "assets/stand/theo-sage.webp",
+    "warlock": "assets/stand/theo-warlock.webp"
+  },
+  "dorgan": {
+    "titan": "assets/stand/dorgan-titan.webp",
+    "behemoth": "assets/stand/dorgan-behemoth.webp"
+  },
+  "noa": {
+    "dragoon": "assets/stand/noa-dragoon.webp",
+    "pike": "assets/stand/noa-pike.webp"
+  },
+  "kai": {
+    "paladin": "assets/stand/kai-paladin.webp",
+    "lancer": "assets/stand/kai-lancer.webp"
+  },
+  "gusto": {
+    "hero": "assets/stand/gusto-hero.webp",
+    "guard": "assets/stand/gusto-guard.webp"
   }
 };
 function standArtFor(r, classId) {
