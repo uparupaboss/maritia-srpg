@@ -1603,9 +1603,9 @@ function formationCardHTML(i, dep) {
           (!cl && lv < CLASS_CHANGE_LV ? "（Lv" + CLASS_CHANGE_LV + "で解放）" : "") +
           "'><img class='roundIconImg' src='assets/class-icons/class-change-button.webp' alt=''>" +
           "<span class='roundLabel'>" +
-          (cl ? cl.name : "チェンジ") + "</span>" +
+          (cl ? cl.name : "クラス") + "</span>" +
           (cl ? "" : "<span class='roundSub'>" +
-            (lv >= CLASS_CHANGE_LV ? "可能" : "Lv" + CLASS_CHANGE_LV + "で解放") +
+            (lv >= CLASS_CHANGE_LV ? "可能" : "Lv" + CLASS_CHANGE_LV) +
             "</span>") + "</button>" +
       "</div>" +
     "</div></article>";
