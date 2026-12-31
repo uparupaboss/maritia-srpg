@@ -690,6 +690,9 @@ var helpCatsCache = null;
 var helpSpySuppressUntil = 0;
 function helpStoryHtml() {
   return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」プロローグ</h2>" +
+    "<figure class='helpWorldMap'><img src='assets/world-map.webp' " +
+    "alt='世界地図。聖フェルラーン王国、エストリア王国、マリティア王国などが描かれた羊皮紙風の地図'>" +
+    "<figcaption>世界地図</figcaption></figure>" +
     storyFullHtml() +
     "<figure class='helpFerlara'><img src='assets/flag-ferlara.webp' " +
     "alt='聖フェルラーン王国の国旗（白地に金の竜と三頭のライオン）'>" +

@@ -29,8 +29,12 @@ function talkEl() {
 }
 function talkBgCss(bg, tint) {
   if (!bg) return "";
+  /* tint "map" は世界地図用: 国名が読めるよう暗幕は薄くする
+     （表示側の contain・羊皮紙色・見出し色は styles.css の .mapBg） */
   var grad = tint === "red" ?
     "linear-gradient(rgba(40,8,10,.45),rgba(20,4,8,.88))" :
+    tint === "map" ?
+    "linear-gradient(rgba(24,18,8,.05),rgba(24,18,8,.08) 60%,rgba(11,24,48,.28))" :
     "linear-gradient(rgba(6,14,28,.35),rgba(6,14,28,.85))";
   return grad + ",url('" + bg + "')";
 }
@@ -47,6 +51,7 @@ function openTalk(lines, bg, title, opts) {
   });
   var el = talkEl();
   el.classList.remove("fx-shake");
+  el.classList.remove("mapBg");
   el.style.backgroundImage = talkBgCss(bg);
   el.querySelector(".tkHead b").textContent = title || "";
   talkState = { list: list, at: -1, timer: null, cast: cast,
@@ -94,10 +99,15 @@ function advanceTalk() {
   }
   if (++t.at >= t.list.length) { closeTalk(); return; }
   var line = t.list[t.at], n = 0;
-  if (line.bg && line.bg !== t.bg) {
+  /* 同じ背景でも tint が変われば暗幕を差し替える（Scene 01 の地図の
+     薄い暗幕、Scene 02→03 の同じ村背景への赤味など）。初回行も
+     openTalk 側は tint なしで描くため、ここで必ず合わせる */
+  if (line.bg && (line.bg !== t.bg || line.tint !== t.tint)) {
     t.bg = line.bg;
+    t.tint = line.tint;
     el.style.backgroundImage = talkBgCss(line.bg, line.tint);
   }
+  el.classList.toggle("mapBg", line.tint === "map");
   if (line.head && line.head !== t.head) {
     t.head = line.head;
     el.querySelector(".tkHead b").textContent = line.head;
@@ -157,8 +167,9 @@ function openSortieTalk(node) {
    STORY_PAGES のまま（会話行の外側の「」だけ名前プレート表示に合わせて
    外す）。背景と紋章はシーンごと、Scene 03 は鬨の声で画面が揺れる。 */
 var PROLOGUE_SCENE_ART = [
-  { bg: "assets/strategy-bg-ch1.webp",
-    emblems: ["assets/emblem-ferlara.webp", "assets/emblem-maritia.webp"] },
+  /* Scene 01 は世界説明なので世界地図を背景にし、紋章は出さず
+     地図の国名を見せる（ナレーション窓は紺地でそのまま読める） */
+  { bg: "assets/world-map.webp", tint: "map" },
   { bg: "assets/field-village.webp" },
   { bg: "assets/field-village.webp", tint: "red", shake: true },
   { bg: "assets/field-bridge.webp" },

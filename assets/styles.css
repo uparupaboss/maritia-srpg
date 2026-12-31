@@ -3013,6 +3013,15 @@ body.debug-on #toast { padding-left:14px; }
 .helpFerlara figcaption {
   margin-top:8px; font-size:13.5px; letter-spacing:.06em; color:#eccd7e;
 }
+/* ヘルプのあらすじタブ冒頭の世界地図（プロローグ全文の前） */
+.helpWorldMap { margin:12px 0 6px; text-align:center; }
+.helpWorldMap img {
+  width:min(420px,100%); height:auto; border-radius:4px;
+  box-shadow:0 0 0 1px rgba(236,205,126,.75), 0 8px 20px rgba(0,0,0,.5);
+}
+.helpWorldMap figcaption {
+  margin-top:8px; font-size:13.5px; letter-spacing:.06em; color:#eccd7e;
+}
 @media (max-width:560px) {
   #storyFerlara { gap:11px; padding:8px 12px; }
   #storyFerlara img { width:54px; height:54px; }
@@ -4145,53 +4154,75 @@ header {
 .tkBox i{position:absolute;right:14px;bottom:8px;font-style:normal;color:#eccd7e}
 @media (orientation:landscape){.tkActor.face{width:auto}.tkActor.face img{height:45vh;width:auto}.tkBox{min-height:100px}}
 
-/* ---------- タイトル画面 ---------- */
-#titleOverlay{position:fixed;inset:0;z-index:84;color:#f4ecd8;text-align:center;
-  background:linear-gradient(rgba(6,14,28,.55),rgba(6,14,28,.72) 55%,rgba(4,10,22,.94)),
-    url("strategy-bg-ch1.webp") center/cover #0b1830;
+/* ---------- タイトル画面 ----------
+   背景は世界地図（world-map.webp）。国名まで読めるよう地図全体を
+   contain で出し、余白は羊皮紙色でつないで一枚の地図に見せる。
+   暗幕は薄く、題字は地図の文字と同じ濃紺のインク色＋羊皮紙色の
+   ハローで読ませる。題字は上、ボタンは下に寄せ、中央の地図
+   （エストリア／マリティアの国名）を隠さない。紋章は小さく添える */
+#titleOverlay{position:fixed;inset:0;z-index:84;color:#14264a;text-align:center;
+  background:linear-gradient(rgba(24,18,8,.05),rgba(24,18,8,0) 32%,
+      rgba(24,18,8,0) 62%,rgba(11,24,48,.30)) 0 0/100% 100% no-repeat,
+    url("world-map.webp") center/contain no-repeat,
+    radial-gradient(ellipse at center,#e4d0a6,#c9ab7c);
   padding:calc(env(safe-area-inset-top,0px) + 12px) 16px
     calc(max(env(safe-area-inset-bottom,0px),var(--reserve,0px)) + 18px)}
 #titleOverlay[hidden]{display:none}
 .titleInner{height:100%;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:0}
-.titleEmblem{width:min(148px,38vw);height:auto;
-  filter:drop-shadow(0 10px 24px rgba(0,0,0,.65));animation:emblemIn .8s ease backwards}
-.titleKicker{margin-top:14px;font-size:15px;font-weight:800;letter-spacing:.42em;
-  text-indent:.42em;color:#eccd7e;text-shadow:0 2px 8px #000}
+  justify-content:flex-start;gap:0}
+.titleEmblem{width:min(76px,20vw);height:auto;
+  filter:drop-shadow(0 6px 14px rgba(43,31,8,.5));animation:emblemIn .8s ease backwards}
+.titleKicker{margin-top:10px;font-size:15px;font-weight:800;letter-spacing:.42em;
+  text-indent:.42em;color:#5c430f;padding:4px 18px;border-radius:999px;
+  background:rgba(246,238,218,.82);
+  box-shadow:inset 0 0 0 1px rgba(138,106,36,.55),0 2px 10px rgba(43,31,8,.25)}
 .titleName{margin:6px 0 0;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
   font-size:clamp(38px,11vw,54px);font-weight:900;letter-spacing:.14em;text-indent:.14em;
-  line-height:1.25;color:#fff6d8;
-  text-shadow:0 3px 0 #6d5216,0 6px 22px rgba(0,0,0,.8)}
+  line-height:1.25;color:#14264a;
+  text-shadow:0 1px 0 rgba(246,238,218,.95),0 0 18px rgba(246,238,218,.9),
+    0 2px 10px rgba(246,238,218,.75)}
 .titleChapter{display:flex;align-items:center;gap:14px;margin-top:12px;
   font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
-  font-size:19px;font-weight:800;letter-spacing:.5em;text-indent:.5em;color:#eccd7e}
-.titleChapter::before,.titleChapter::after{content:"";width:min(72px,18vw);height:1px;
-  background:linear-gradient(90deg,transparent,#c9a44a)}
-.titleChapter::after{background:linear-gradient(90deg,#c9a44a,transparent)}
-.titleBtns{margin-top:min(7vh,52px);display:flex;flex-direction:column;align-items:center;gap:12px}
+  font-size:19px;font-weight:800;letter-spacing:.5em;text-indent:.5em;color:#5c430f;
+  padding:5px 20px;border-radius:999px;background:rgba(246,238,218,.82);
+  box-shadow:inset 0 0 0 1px rgba(138,106,36,.55),0 2px 10px rgba(43,31,8,.25)}
+.titleChapter::before,.titleChapter::after{content:"";width:min(72px,18vw);height:2px;
+  background:linear-gradient(90deg,transparent,#8a6a24)}
+.titleChapter::after{background:linear-gradient(90deg,#8a6a24,transparent)}
+.titleBtns{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
 .titleBtn{font:inherit;width:min(300px,78vw);min-height:54px;padding:12px 20px;
   font-size:19px;font-weight:900;letter-spacing:.22em;text-indent:.22em;cursor:pointer;
   border-radius:12px;border:2px solid #a67f34;color:#f4ecd8;
   background:linear-gradient(180deg,rgba(22,41,74,.92),rgba(11,24,48,.94));
   box-shadow:0 8px 22px rgba(0,0,0,.55)}
-.titleBtn.primary{color:#2b1f08;border-color:#eccd7e;
+.titleBtn.primary{color:#2b1f08;border-color:#8a6a24;
   background:linear-gradient(180deg,#f3d98b,#c9a44a)}
 .titleBtn:active{transform:translateY(1px);filter:brightness(1.08)}
-#titleSaveInfo{font-size:13px;color:rgba(244,236,216,.85);text-shadow:0 1px 6px #000}
+#titleSaveInfo{font-size:13px;color:#f4ecd8;background:rgba(11,24,48,.85);
+  padding:4px 16px;border-radius:999px}
 #titleOverlay .dbgEntry{position:absolute;right:12px;
   bottom:calc(max(env(safe-area-inset-bottom,0px),var(--reserve,0px)) + 12px);
   min-height:36px;padding:4px 16px;font:inherit;font-size:12px;letter-spacing:.14em;
-  color:rgba(244,236,216,.75);background:rgba(11,24,48,.7);
-  border:1px solid rgba(166,127,52,.7);border-radius:9px;cursor:pointer}
+  color:rgba(244,236,216,.9);background:rgba(11,24,48,.85);
+  border:1px solid rgba(166,127,52,.85);border-radius:9px;cursor:pointer}
 @media (orientation:landscape){
-  .titleEmblem{width:92px}
+  .titleEmblem{width:56px}
+  .titleKicker{margin-top:6px}
   .titleName{font-size:clamp(30px,7vh,44px)}
-  .titleBtns{margin-top:22px}
+  .titleChapter{margin-top:8px}
   .titleBtn{min-height:46px;font-size:17px}
 }
 
 /* ---------- プロローグ（会話シーン仕様の追加分） ---------- */
 #talkOverlay{z-index:82}
+/* Scene 01「王国の盟約」は世界地図が背景。国名が読めるよう全体を
+   contain で出し、余白は羊皮紙色、見出しは濃紺インク色にする。
+   ナレーション窓は従来の紺地のままなので本文はそのまま読める */
+#talkOverlay.mapBg{background-color:#d9bc92;
+  background-size:100% 100%,contain;background-repeat:no-repeat;
+  background-position:center}
+#talkOverlay.mapBg .tkHead b{color:#14264a;
+  text-shadow:0 1px 0 rgba(246,238,218,.9),0 0 14px rgba(246,238,218,.85)}
 .tkCast .tkEmblem{align-self:center;width:min(190px,42vw);height:auto;margin:0 6px;
   filter:drop-shadow(0 12px 26px rgba(0,0,0,.65));animation:emblemIn .7s ease backwards}
 .tkBox.narr p,.tkBox.chapter p{text-align:center}
