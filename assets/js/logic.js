@@ -256,8 +256,9 @@ function normalizeCampaign(c, saveVersion) {
   c.intel = c.intel || {};
   c.scouts = c.scouts || {};
   /* 加入キャラ: 加入済みフラグを検証する。加入実装前のセーブで
-     遠回りノードを制圧済みなら、報酬として加入を救済し、ロード時に
-     加入窓を出す（recruitPending）。二重加入はしない */
+     沼地を制圧済みなら、報酬として加入を救済し、ロード時に
+     加入窓を出す（recruitPending）。加入済みセーブはそのまま引き継ぎ、
+     二重加入はしない */
   c.recruited = (c.recruited && typeof c.recruited === "object") ? c.recruited : {};
   c.recruited[RECRUIT_ID] = !!c.recruited[RECRUIT_ID];
   var detourOwned = NODES.some(function (n) {
@@ -557,8 +558,8 @@ function startBattle(nodeId, force) {
           objective:eslots[i][2],
           skills:enemySkillsFor(node, i, "騎", false, true) }));
     } else if (i === 0 && nodeHasRecruit(node)) {
-      /* 遠回りマップの敵隊長ガスト（顔あり・赤リング）。倒してクリア
-         すると仲間になる。加入後は通常のエストリア歩兵に戻る */
+      /* 沼地だけにいる敵隊長ガスト（顔あり・赤リング）。沼地を
+         クリアすると仲間になる。加入後は通常のエストリア歩兵に戻る */
       var captain = mkUnit(1, "歩", recruitName(),
         eslots[i][0], eslots[i][1] * YS,
         { atk:atkBonus + 2, def:defBonus + 1, lv:enemyLv, hpStart:-25,
@@ -613,8 +614,7 @@ function fillBriefing() {
   var c = computeSupply(0), tl = turnsLeft(0);
   var learnItems = (node.learn || []).slice();
   if (nodeHasRecruit(node))
-    learnItems.push("敵隊長" + recruitName() +
-      "を倒してクリアすると、仲間になる（遠回りの報酬）");
+    learnItems.push("思わぬ仲間と出会えることも？");
   var learn = learnItems.map(function (t) { return "<li>" + t + "</li>"; }).join("");
   var battleHp = battleDeployed.reduce(function (a, i) {
     return a + campaign.rosterHp[i]; }, 0);
@@ -633,10 +633,7 @@ function fillBriefing() {
      node.tier === 2 ? "。敵の一部はスキル持ち（情報欄の「技:」で確認）" : "") + "</li>" +
     (node.rewardFood || node.rewardMen ?
       "<li><b>制圧報酬：</b>物資+" + node.rewardFood + "・予備+" + node.rewardMen +
-      "、出撃部隊の兵力40%回復" +
-      (nodeHasRecruit(node) ?
-        "。敵隊長<b>" + recruitName() + "</b>が仲間になる" : "") +
-      "</li>" : "") +
+      "、出撃部隊の兵力40%回復</li>" : "") +
     "</ul><h2>持ち込み・物資</h2><ul>" +
     "<li>物資 " + broughtFood + "（上限" + (node.capFood || 340) + "）・予備 " + broughtMen +
     "（上限" + (node.capMen || 150) + "）・出撃兵力 " + battleHp + "/" +
@@ -712,9 +709,12 @@ function concludeBattle() {
   var legitSummary = "LEGITIMACY " + legitBefore + "→" + campaign.legitimacy +
     (legitNotes.length ? "（" + legitNotes.join("、") + "）" : "") + "。";
   var recruitedNow = false;
+  /* 出発地（現在地）は勝利で上書きされる前に控える。沼地のように
+     隣接する制圧済み拠点が複数ある場合も、実際に来た道で戻る／進む */
+  var departureId = campaign.current;
   if (win) {
     campaign.wins++;
-    /* 遠回りマップの報酬: 敵隊長が仲間になる（加入済みなら二重加入なし） */
+    /* 沼地だけの報酬: 敵隊長が仲間になる（加入済みなら二重加入なし） */
     recruitedNow = nodeHasRecruit(node) && grantRecruit(node);
     campaign.owned[node.id] = true;
     campaign.current = node.id;
@@ -738,6 +738,8 @@ function concludeBattle() {
   } else {
     healRoster(0.10);
     var back = nodeAdj(node.id).filter(function (id) { return campaign.owned[id]; })[0];
+    if (departureId !== node.id && campaign.owned[departureId] &&
+        nodeAdj(node.id).indexOf(departureId) >= 0) back = departureId;
     if (back != null) campaign.current = back;
     campaign.selected = node.id;
     campaignMsg = node.name + "攻略に失敗し撤退。損耗と物資消費は持ち帰った（兵力10%回復）。" +
@@ -757,6 +759,8 @@ function concludeBattle() {
     marchFrom = nodeAdj(node.id).filter(function (id) {
       return id !== node.id && campaign.owned[id];
     })[0];
+    if (departureId !== node.id && campaign.owned[departureId] &&
+        nodeAdj(node.id).indexOf(departureId) >= 0) marchFrom = departureId;
     marchTo = node.id;
     marchLabel = "制圧 — " + node.name + "に旗が立った";
   } else {
@@ -772,8 +776,8 @@ function concludeBattle() {
     if (campaign.over) updateStrategyUI();   /* 章終了画面は行軍の後に余韻で出す */
     if (wonNode && wonNode.id === 3)
       showGuide("route", "ルート選択",
-        "要塞を制圧しました！次は北の農地か、東の見張り塔を選べます。\n" +
-        "南東の沼地も寄り道です。遠回りすると「敵隊長が仲間になる」という噂もあります。");
+        "要塞を制圧しました！次は北の農地、東の見張り塔、南東の沼地を選べます。\n" +
+        "南東の沼地は寄り道です。思わぬ仲間と出会えることも？");
     if (wonNode && wonNode.id === 7)
       showGuide("clear", "第一章完了",
         "エストリア城を制圧しました！裏切りの真意はまだ謎のままです。\n" +

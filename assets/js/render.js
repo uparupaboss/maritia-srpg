@@ -137,9 +137,12 @@ function updateStrategyUI() {
   if (owned) {
     sub = "駐留収入 物資+" + node.incomeFood + " 予備+" + node.incomeMen + "/回";
   } else if (known) {
-    sub = "敵" + node.enemyCount + "隊 報酬 物資+" + node.rewardFood +
-      " 予備+" + node.rewardMen +
-      (nodeHasRecruit(node) ? " 仲間の噂" : "");
+    /* 仲間ヒント付きは2行カード（幅232px）に収めるため物資・予備を略記 */
+    sub = nodeHasRecruit(node) ?
+      "敵" + node.enemyCount + "隊 物+" + node.rewardFood +
+        " 予+" + node.rewardMen + " 思わぬ仲間？" :
+      "敵" + node.enemyCount + "隊 報酬 物資+" + node.rewardFood +
+        " 予備+" + node.rewardMen;
   } else if (scoutLeft != null) {
     sub = "斥候中 あと" + scoutLeft + "戦略ターンで判明";
   } else {
@@ -161,7 +164,7 @@ function updateStrategyUI() {
         deployMaxFor(node) + "隊／報酬 物資+" +
         node.rewardFood + "・予備+" + node.rewardMen);
     if (!owned && nodeHasRecruit(node))
-      detailLines.push("噂：仲間になる敵隊長がいる（クリアで加入）");
+      detailLines.push("思わぬ仲間と出会えることも？");
     detailLines.push("駐留収入 物資+" + node.incomeFood + "・予備+" +
       node.incomeMen + "/回");
     detailLines.push(node.trait);
