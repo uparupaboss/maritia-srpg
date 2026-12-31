@@ -1327,7 +1327,15 @@ function checkEnd() {
   return over;
 }
 
-/* ---------- AI（敵軍・意図表示で共通。担当正面の目標拠点へ進む） ---------- */
+/* ---------- AI（敵軍・意図表示で共通） ----------
+   優先順位:
+   1. 瀕死（兵力40%以下）の補充要請（迎撃担当からは外れ、別の隊が代わる）
+   2. 本拠地防衛の迎撃（担当隊のみ。下記 homeDefenseFor）
+   3. 拠点制圧
+   4. 攻撃対象の選択（本拠地への脅威＞増援＞撃破可能＞相性込みダメージ＞低兵力）
+   5. 担当正面の目標拠点へ進軍
+   担当外の隊は本拠地へ戻らない。ただし脅威が射程内なら攻撃対象として
+   優先する（その場での迎撃）。 */
 function objectiveBase(e) {
   if (e.objective != null && baseById(e.objective).owner !== e.team)
     return baseById(e.objective);
@@ -1339,31 +1347,128 @@ function objectiveBase(e) {
   });
   return best;
 }
+/* 本拠地への脅威一覧。距離は本拠地までの経路コスト（TO_BASE。街道は
+   速い分だけ小さく出る）で測る。中央の宿場付近（コスト約195）では
+   まだ反応せず、北の街・本拠地手前まで迫った部隊だけを脅威とみなす。
+   このターン本拠地へ大きく近づいた部隊は少し遠くても脅威に数え、
+   逆に本拠地から離れている部隊は差し迫っていない限り数えない。 */
+function homeThreatList(e, foes) {
+  var homeId = e.team ? enemyHomeId : allyHomeId;
+  var home = baseById(homeId);
+  if (!home || home.owner !== e.team || !TO_BASE[homeId]) return [];
+  var list = [];
+  foes.forEach(function (m) {
+    if (m.reinf || m.hp <= 0) return;
+    var dHome = TO_BASE[homeId][cellOf(m.x, m.y)];
+    if (!isFinite(dHome) || dHome > 1e8)
+      dHome = Math.hypot(m.x - home.cx, m.y - home.cy);
+    var approach = 0;
+    if (m.turnStart) {
+      var prev = TO_BASE[homeId][cellOf(m.turnStart.x, m.turnStart.y)];
+      if (isFinite(prev) && prev < 1e8) approach = prev - dHome;
+    }
+    /* 次の移動で本拠地に入りうる距離（騎馬は遠くからでも差し迫る） */
+    var imminent = dHome <= Math.max(105, m.mv * 1.12);
+    if (dHome > 175 + (approach > 40 ? 15 : 0)) return;
+    if (!imminent && approach < -30) return;   /* 退いている部隊は追わない */
+    var severity = Math.max(0, Math.min(1, (210 - dHome) / 140));
+    if (approach > 40) severity = Math.min(1, severity + 0.15);
+    /* 迎撃点: 脅威から本拠地中心へ78px進んだ位置。ここに立てば
+       ZOC（半径約52）が進路を塞ぎ、近接射程（約78）でも届く */
+    var dx = home.cx - m.x, dy = home.cy - m.y;
+    var dl = Math.hypot(dx, dy) || 1;
+    var ahead = dHome <= 1 ? 0 : 78;
+    var intercept = {
+      x: Math.max(40, Math.min(W - 40, m.x + dx / dl * ahead)),
+      y: Math.max(36, Math.min(H - 36, m.y + dy / dl * ahead))
+    };
+    list.push({ unit: m, distHome: dHome, approach: approach,
+                severity: severity, imminent: imminent, intercept: intercept });
+  });
+  list.sort(function (a, b) {
+    return (b.severity - a.severity) || (a.distHome - b.distHome);
+  });
+  return list;
+}
+/* 迎撃担当の割り当て。全軍が本拠地へ戻らないよう担当は最大2隊まで:
+   脅威1隊が差し迫っているときだけ2隊、脅威が複数なら各1隊ずつ。
+   城守備隊（guardBase）は城内で迎えるので担当には数えない。
+   担当は迎撃点への近さ・移動力・相性で選ぶ。この敵ターンで既に
+   迎撃に動いた隊（defendTurn）は担当のまま数え、3隊目を出さない。 */
+function homeDefenseFor(e, foes) {
+  foes = foes || units.filter(function (u) { return u.team !== e.team; });
+  var threats = homeThreatList(e, foes);
+  if (!threats.length) return null;
+  var homeId = e.team ? enemyHomeId : allyHomeId;
+  var eligible = units.filter(function (u) {
+    return u.team === e.team && !u.reinf && u.hp > 0 && u.guardBase == null &&
+      /* この敵ターンで行動済みの隊は担当枠を奪わない（迎撃済みの隊は
+         担当として数え続ける） */
+      (u.actedTurn !== turn || u.defendTurn === turn) &&
+      !(canReinforce(u) && u.hp <= u.max * 0.40);
+  });
+  var assigned = {};   /* unitId -> threat */
+  function assign(threat) {
+    var cands = eligible.filter(function (u) {
+      return !assigned[u.id] &&
+        (u.defendTurn === turn || dist(u, threat.intercept) <= 420);
+    });
+    cands.sort(function (a, b) {
+      function key(u) {
+        return dist(u, threat.intercept) - u.mv * 0.25 -
+          matchOf(u, threat.unit) * 25 -
+          (u.defendTurn === turn ? 10000 : 0);
+      }
+      return key(a) - key(b);
+    });
+    if (cands.length) assigned[cands[0].id] = threat;
+  }
+  threats.slice(0, 2).forEach(assign);
+  if (threats.length === 1 && threats[0].imminent &&
+      Object.keys(assigned).length < 2) assign(threats[0]);
+  var mine = assigned[e.id];
+  if (!mine) return null;
+  return { home: baseById(homeId), threat: mine, threats: threats };
+}
 function aiPlan(e) {
-  /* 戻り値: {dest, target, reinforce, objective, guarding} */
+  /* 戻り値: {dest, target, reinforce, objective, guarding, defending, threat} */
   var foes = units.filter(function (u) { return u.team !== e.team; });
+  var threats = homeThreatList(e, foes);
+  var threatById = {};
+  threats.forEach(function (t) { threatById[t.unit.id] = t; });
+  var defense = homeDefenseFor(e, foes);
   function pickTarget(p) {
     var inRange = foes.filter(function (m) { return inAttackRangeFrom(e, p, m); });
     inRange.sort(function (a, b) {
-      var sa = (a.reinf ? 4000 : 0) + (damageOf(e, a) >= a.hp ? 2400 : 0) - a.hp * 10;
-      var sb = (b.reinf ? 4000 : 0) + (damageOf(e, b) >= b.hp ? 2400 : 0) - b.hp * 10;
-      return sb - sa;
+      function score(m) {
+        var s = (m.reinf ? 4000 : 0) +
+          (damageOf(e, m) >= m.hp ? 2400 : 0) +
+          damageOf(e, m) * 6 - m.hp * 10;      // 相性込みダメージ・低兵力
+        if (threatById[m.id]) s += 5200;        // 本拠地への脅威を最優先
+        if (defense && m === defense.threat.unit) s += 4000;
+        return s;
+      }
+      return score(b) - score(a);
     });
     return inRange[0] || null;
   }
   if (canReinforce(e) && e.hp <= e.max * 0.40) {
     return { dest: { x: e.x, y: e.y }, target: null, reinforce: true,
-             objective: objectiveBase(e), guarding: false };
+             objective: objectiveBase(e), guarding: false,
+             defending: false, threat: null };
   }
-  /* 城の守備隊：城内から出ずに迎撃する（城を空けない） */
+  /* 城の守備隊：城内から出ずに迎撃する（城を空けない）。
+     本拠地への脅威が射程に入る位置を最優先する */
   if (e.guardBase != null) {
     var gb = baseById(e.guardBase);
-    var threat = foes.some(function (m) {
+    var near = foes.some(function (m) {
       return !m.reinf && Math.hypot(m.x - gb.cx, m.y - gb.cy) < 240;
     });
-    if (!threat) {
+    var gThreat = threats.length ? threats[0].unit : null;
+    if (!near) {
       return { dest: { x: e.x, y: e.y }, target: pickTarget(e), reinforce: false,
-               objective: gb, guarding: true };
+               objective: gb, guarding: true,
+               defending: !!gThreat, threat: gThreat };
     }
     var gCan = field([cellOf(e.x, e.y)], e.mv, e, true);
     var gBest = { x: e.x, y: e.y }, gBs = -1e18;
@@ -1374,25 +1479,67 @@ function aiPlan(e) {
       var gt = pickTarget(gp);
       var gs = terrainDefFor(e, grid[gk]) * 10 -
                Math.hypot(gp.x - gb.cx, gp.y - gb.cy) * 0.4;
-      if (gt) gs += 2000 + damageOf(e, gt) * 20 + (damageOf(e, gt) >= gt.hp ? 1400 : 0);
+      if (gt) gs += 2000 + damageOf(e, gt) * 20 +
+        (damageOf(e, gt) >= gt.hp ? 1400 : 0) +
+        (threatById[gt.id] ? 1800 : 0);
       if (gs > gBs) { gBs = gs; gBest = gp; }
     }
     return { dest: gBest, target: pickTarget(gBest), reinforce: false,
-             objective: gb, guarding: true };
+             objective: gb, guarding: true,
+             defending: !!gThreat, threat: gThreat };
   }
   var obj = objectiveBase(e);
   var dmg = {};
   foes.forEach(function (m) { dmg[m.id] = damageOf(e, m); });
   var foeReinf = foes.filter(function (m) { return m.reinf; });
+  /* 迎撃担当: 脅威と本拠地の間（迎撃点）へ回り、ZOCで進路を塞ぐ。
+     脅威への攻撃が最優先で、他の拠点制圧・増援狙いでは逸れない */
+  var dThreat = defense ? defense.threat : null;
+  var dHome = defense ? defense.home : null;
+  var blockUx = 0, blockUy = 0;
+  if (dThreat) {
+    var bdx = dHome.cx - dThreat.unit.x, bdy = dHome.cy - dThreat.unit.y;
+    var bdl = Math.hypot(bdx, bdy) || 1;
+    blockUx = bdx / bdl; blockUy = bdy / bdl;
+  }
+  function targetScore(m) {
+    var s = 850 + dmg[m.id] * 20;               // 攻撃できる位置（相性込み）
+    if (m.reinf) s += defense ? 250 : 850;      // 増援を狙う
+    if (dmg[m.id] >= m.hp) s += defense && m !== dThreat.unit ? 700 : 1400;
+    if (defense && m === dThreat.unit)
+      s += 1700 + dThreat.severity * 1300;      // 迎撃対象への攻撃
+    else if (threatById[m.id])
+      s += 350 + threatById[m.id].severity * 350;  // 担当外でも射程内なら迎撃
+    return s;
+  }
   var can = field([cellOf(e.x, e.y)], e.mv, e, true);
   var best = cellOf(e.x, e.y), bs = -1e18;
   for (var k = 0; k < GW * GH; k++) {
     if (can[k] > e.mv) continue;
     var p = cellPos(k);
     if (!freeSpot(p, e)) continue;
-    var s = obj ? -TO_BASE[obj.id][k] * 1.12 : 0;          // 目標拠点へ進む
+    var s;
+    if (defense) {
+      s = -dist(p, dThreat.intercept) * 3.0;    // 迎撃点へ回る
+      /* 進路封鎖: 脅威の前方（本拠地側）で進路上に立つほど高い。
+         脅威の後ろから攻撃する位置より、塞ぐ位置を優先する */
+      var relX = p.x - dThreat.unit.x, relY = p.y - dThreat.unit.y;
+      var along = relX * blockUx + relY * blockUy;
+      var perp = Math.abs(relX * blockUy - relY * blockUx);
+      var zr = zocR(e);
+      if (along > 30 && along < 150 && perp < zr + 18)
+        s += (1 - perp / (zr + 18)) * 1400;
+      if (TO_BASE[dHome.id][k] < dThreat.distHome) s += 250;  // 脅威より本拠地側
+    } else {
+      s = obj ? -TO_BASE[obj.id][k] * 1.12 : 0; // 目標拠点へ進む
+    }
     if (cellBase[k] >= 0 && BASES[cellBase[k]].owner !== e.team) {
-      s += cellBase[k] === (obj && obj.id) ? 6000 : 4200;   // 拠点制圧
+      if (defense) {
+        /* 迎撃中は制圧で逸れない（相手本陣の制圧＝勝利だけは別） */
+        s += cellBase[k] === (e.team ? allyHomeId : enemyHomeId) ? 6000 : 300;
+      } else {
+        s += cellBase[k] === (obj && obj.id) ? 6000 : 4200;   // 拠点制圧
+      }
       var contested = foes.some(function (m) {
         return !m.reinf && baseAt(m.x, m.y) === BASES[cellBase[k]];
       });
@@ -1401,22 +1548,25 @@ function aiPlan(e) {
     s += terrainDefFor(e, grid[k]) * 16;                   // 地形防御（地の利込み）
     var targets = foes.filter(function (m) { return inAttackRangeFrom(e, p, m); });
     if (targets.length) {
-      targets.sort(function (a, b) { return a.hp - b.hp; });
-      var t = targets[0];
-      s += 850 + dmg[t.id] * 20;                           // 攻撃できる位置
-      if (t.reinf) s += 850;                                // 増援を狙う
-      if (dmg[t.id] >= t.hp) s += 1400;                     // 撃破できる
+      var bestTargetScore = -1e18;
+      targets.forEach(function (m) {
+        bestTargetScore = Math.max(bestTargetScore, targetScore(m));
+      });
+      s += bestTargetScore;
       s -= targets.length * 70;                             // 囲まれすぎを避ける
     }
-    for (var i = 0; i < foeReinf.length; i++) {
-      var d = dist(p, foeReinf[i]);
-      if (d < 180) s -= d * 0.8;                            // 近くの増援を潰しに寄る
+    if (!defense) {
+      for (var i = 0; i < foeReinf.length; i++) {
+        var d = dist(p, foeReinf[i]);
+        if (d < 180) s -= d * 0.8;                          // 近くの増援を潰しに寄る
+      }
     }
     if (s > bs) { bs = s; best = k; }
   }
   var dest = cellPos(best);
   return { dest: dest, target: pickTarget(dest), reinforce: false,
-           objective: obj, guarding: false };
+           objective: defense ? dHome : obj, guarding: false,
+           defending: !!defense, threat: dThreat ? dThreat.unit : null };
 }
 
 function animateMove(u, dest, follow) {
@@ -1450,7 +1600,12 @@ function enemyPhase() {
   enemyTurnActive = true;
   units.forEach(function (u) { if (u.team) u.turnStart = { x: u.x, y: u.y }; });
   syncUI(); draw();
-  say("敵ターン：エストリア軍が攻めてきます。");
+  var homeDefending = units.some(function (u) {
+    return u.team && !u.reinf && u.guardBase == null && !!homeDefenseFor(u);
+  });
+  say(homeDefending ?
+    "敵ターン：エストリア軍が本拠地防衛に動きます。" :
+    "敵ターン：エストリア軍が攻めてきます。");
   se("turnEnemy");
   applySupply(1);
   if (checkEnd()) { busy = false; syncUI(); return Promise.resolve(); }
@@ -1461,6 +1616,8 @@ function enemyPhase() {
     chain = chain.then(function () {
       if (over || units.indexOf(e) < 0) return;
       var plan = aiPlan(e);
+      e.actedTurn = turn;
+      if (plan.defending) e.defendTurn = turn;   /* 迎撃担当は最大2隊まで */
       if (plan.reinforce) {
         var r = callReinforcement(e);
         if (r) say(unitTitle(e) + "が補充を要請。" + r.fromBase + "から増援が出撃！");

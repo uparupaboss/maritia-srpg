@@ -59,15 +59,20 @@ function positionNodeInfo() {
     obs.push({ x: ox + lx * sx, y: oy + ly * sy, w: tw * sx, h: 26 * sy,
                weight: 1 });
   });
-  /* フラッグ（現在地の自軍・エストリア城の敵）も覆わない */
-  var cur = nodeXY(NODES[campaign.current]);
-  obs.push({ x: ox + (cur.x - 10) * sx, y: oy + (cur.y - FLAG_H) * sy,
-             w: 40 * sx, h: FLAG_H * sy, weight: 1 });
-  if (!campaign.owned[7] && campaign.current !== 7) {
-    var cp = nodeXY(NODES[7]);
-    obs.push({ x: ox + (cp.x - 18) * sx, y: oy + (cp.y - FLAG_H) * sy,
-               w: 36 * sx, h: FLAG_H * sy, weight: 1 });
+  /* フラッグ（現在地の自軍・エストリア城の敵）も覆わない。
+     矩形は drawStrategy の stratFlag と同じ配置（竿は左縁、付け根は
+     中心+6、高さは現在地60／城68）から求める */
+  function flagObs(p, r) {
+    var fh = r > 30 ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H;
+    var fw = fh * 500 / 466;
+    obs.push({ x: ox + (p.x - r - 3 - fw * 0.03) * sx,
+               y: oy + (p.y + 6 - fh) * sy,
+               w: fw * sx, h: fh * sy, weight: 1 });
   }
+  flagObs(nodeXY(NODES[campaign.current]),
+          campaign.current === 7 ? 34 : 27);
+  if (!campaign.owned[7] && campaign.current !== 7)
+    flagObs(nodeXY(NODES[7]), 34);
   var maxX = Math.max(6, stageW - w - 6), maxY = Math.max(6, stageH - h - 6);
   var bestX = 6, bestY = 6, bestScore = Infinity;
   function tryPos(x, y) {
@@ -267,15 +272,30 @@ nodeIcons.onload = function () {
   if (campaign && screenMode === "strategy") drawStrategy();
 };
 nodeIcons.src = "assets/node-icons.webp";
-/* 自軍・敵陣フラッグ画像（白背景を透過切り抜きしたWebP、各118x256）。
+/* 自軍・敵陣フラッグ画像。大きい表示は旗竿付きで翻る正式国旗
+   （flag-wave-ally/enemy.webp。マリティア＝紺地＋青十字＋金の
+   ライオン紋章盾＋波・錨・交差剣、エストリア＝深紅地＋橙十字＋
+   赤いライオン紋章盾＋炎・城塔。白背景を透過化済み）。
    戦略マップの現在地（自軍）とエストリア城（敵）、戦術マップの
-   両軍本陣に立てる。デザインが浮く場合は USE_FLAG_IMAGES を false に
-   戻すと従来の自前描画の旗（戦略は現在地のみ、戦術は城の小旗）に戻る。
-   読み込み前・失敗時も従来表示。poleFracは切り抜き画像内の竿の横位置。 */
+   両軍本陣、制圧／陥落カットインに使う。小さい表示（編成の小旗・
+   戦術マップの本陣以外の所有マーク）は円形メダル＋交差槍の
+   アイコン版（flag-icon-ally/enemy.webp）を使い分ける。
+   デザインが浮く場合は USE_FLAG_IMAGES を false に戻すと従来の
+   自前描画の旗（戦略は現在地のみ、戦術は城の小旗）に戻る。
+   読み込み前・失敗時も従来表示。 */
 var USE_FLAG_IMAGES = true;
-var FLAG_H = 66;   /* 旗の高さ（戦略マップ。ノード直径54〜68を隠さない大きさ） */
+var FLAG_H = 66;   /* 旗の高さ（戦術マップ本陣用。戦略マップは下の2値） */
+/* 戦略マップの翻る旗の高さ。現在地はノード直径54よりわずかに大きく、
+   布幅がノードとほぼ同じになる60。最終目標のエストリア城はノード
+   直径68・星形飾り縁に合わせて68とし、現在地より一段大きくして
+   視線が「現在地→城（目標）」へ流れる階層にする。他ノードの所有
+   マーク（アイコン版22px）とは約3倍の差で主従がはっきりする。 */
+var STRAT_FLAG_H = 60;
+var STRAT_FLAG_H_CASTLE = 68;
 var flagAlly = new Image(), flagAllyReady = false;
 var flagEnemy = new Image(), flagEnemyReady = false;
+var flagIconAlly = new Image(), flagIconAllyReady = false;
+var flagIconEnemy = new Image(), flagIconEnemyReady = false;
 function onFlagLoad() {
   if (!campaign) return;
   if (screenMode === "strategy") drawStrategy();
@@ -283,20 +303,64 @@ function onFlagLoad() {
 }
 flagAlly.onload = function () { flagAllyReady = true; onFlagLoad(); };
 flagEnemy.onload = function () { flagEnemyReady = true; onFlagLoad(); };
-flagAlly.src = "assets/flag-ally.webp";
-flagEnemy.src = "assets/flag-enemy.webp";
-/* 竿の下端（poleX, bottomY）に旗を立てる */
-function drawFlagImage(ctx, team, poleX, bottomY, h) {
+flagAlly.src = "assets/flag-wave-ally.webp";
+flagEnemy.src = "assets/flag-wave-enemy.webp";
+flagIconAlly.onload = function () { flagIconAllyReady = true; onFlagLoad(); };
+flagIconEnemy.onload = function () { flagIconEnemyReady = true; onFlagLoad(); };
+flagIconAlly.src = "assets/flag-icon-ally.webp";
+flagIconEnemy.src = "assets/flag-icon-enemy.webp";
+/* 竿の下端（poleX, bottomY）に翻る旗を立てる。画像自体に旗竿と
+   金の先端が含まれ、竿は画像左端から約3%の位置にある。旗布は
+   竿の右へ翻るので、呼び出し側は poleX をノード・拠点中心より
+   左へ寄せて旗布が中心の上に来るようにする。
+   opts.glow（戦略マップ）: 布の輪郭に沿う色付き光彩を先に敷き、
+   背景絵と同系色でも旗が埋もれないようにする（赤旗×赤屋根対策）。
+   opts.ground（戦略マップ）: 竿の付け根に接地影と金具の受け皿を
+   描き、竿がノードの縁に「立っている」ように見せる。 */
+function drawFlagImage(ctx, team, poleX, bottomY, h, opts) {
   var img = team ? flagEnemy : flagAlly;
-  var w = h * img.naturalWidth / img.naturalHeight;
-  var poleFrac = team ? 0.498 : 0.203;
+  var fw = h * img.naturalWidth / img.naturalHeight;
+  var fx = poleX - fw * 0.03;
+  var fy = bottomY - h;
+  if (opts && opts.ground) {
+    /* 接地影: 光源は左上（背景絵と同じ）なので影は右下へ柔らかく */
+    ctx.save();
+    ctx.translate(poleX + h * 0.15, bottomY + 2);
+    ctx.scale(1, 0.3);
+    var gg = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.3);
+    gg.addColorStop(0, "rgba(12,18,10,0.42)");
+    gg.addColorStop(0.65, "rgba(12,18,10,0.2)");
+    gg.addColorStop(1, "rgba(12,18,10,0)");
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(0, 0, h * 0.3, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  if (opts && opts.glow) {
+    ctx.save();
+    ctx.shadowColor = team ? "rgba(255,96,48,0.55)" : "rgba(84,166,255,0.55)";
+    ctx.shadowBlur = 15; ctx.shadowOffsetY = 2;
+    ctx.drawImage(img, fx, fy, fw, h);
+    ctx.restore();
+  }
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
-  ctx.drawImage(img, poleX - w * poleFrac, bottomY - h, w, h);
+  ctx.shadowColor = "rgba(0,0,0,0.5)";
+  ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+  ctx.drawImage(img, fx, fy, fw, h);
   ctx.restore();
+  if (opts && opts.ground) {
+    /* 竿受けの金具: 竿の下端を小さな円盤で受け、浮いて見せない */
+    ctx.save();
+    ctx.beginPath(); ctx.arc(poleX, bottomY - 2, 4.2, 0, 7);
+    ctx.fillStyle = "#241a0e"; ctx.fill();
+    ctx.lineWidth = 1.4; ctx.strokeStyle = "#e8c877"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(poleX, bottomY - 2, 1.4, 0, 7);
+    ctx.fillStyle = "#f6e2a0"; ctx.fill();
+    ctx.restore();
+  }
 }
-/* 勝敗画面の紋章（白背景を透過切り抜きした円形メダルWebP）。
-   勝利＝マリティア紋章、敗北＝エストリア紋章。敗北側も先読みしておく */
+/* 勝敗画面の紋章（円形メダルWebP）。両軍とも正式国旗中央の
+   ライオン紋章盾を切り出したもの。勝利＝マリティア紋章、
+   敗北＝エストリア紋章。敗北側も先読みしておく */
 ["assets/emblem-maritia.webp", "assets/emblem-estria.webp"].forEach(function (src) {
   var im = new Image(); im.src = src;
 });
@@ -554,6 +618,72 @@ function drawStrategy() {
       c.beginPath(); c.arc(p.x, p.y, r + 5.5, 0, 7);
       c.lineWidth = 3; c.strokeStyle = "#fff3cf"; c.stroke();
     }
+    /* 所有マーク（アイコン版22px）: 翻る旗が立つ現在地とエストリア城
+       以外の、所有が分かっているノードの左下の縁に小さく重ねる。
+       右上のバッジ（攻／情）と対角で釣り合い、名前プレート（下）とも
+       重ならない。翻る旗（60〜68）とは約3倍の大小差で主従を付ける。
+       未偵察ノードには出さない（所有を明かさない）。行軍中は現在地の
+       旗が移動するので、出発ノードにもこのマークを残す。 */
+    var waveHere = (isCur && !marchState) || (node.id === 7 && !owned);
+    if (USE_FLAG_IMAGES && !waveHere && (owned || intelKnown(node))) {
+      var oImg = owned ? (flagIconAllyReady ? flagIconAlly : null) :
+                         (flagIconEnemyReady ? flagIconEnemy : null);
+      if (oImg) {
+        var os = 22, ox = p.x - r * 0.72, oy = p.y + r * 0.72;
+        c.save();
+        c.shadowColor = "rgba(0,0,0,0.6)";
+        c.shadowBlur = 4; c.shadowOffsetY = 2;
+        c.drawImage(oImg, ox - os / 2, oy - os / 2, os, os);
+        c.restore();
+        c.beginPath(); c.arc(ox, oy, os / 2 - 0.5, 0, 7);
+        c.lineWidth = 1; c.strokeStyle = "rgba(20,16,8,0.55)"; c.stroke();
+      }
+    }
+  });
+  /* 翻る旗（現在地＝マリティア／エストリア城＝エストリア）。
+     竿はノード左縁の外側（中心から半径+3）に立て、付け根は中心より
+     6px下の縁に置く。布は竿の右へ翻ってノード中心の真上に収まり、
+     アイコンの下半分と名前プレートは隠れない。竿がアイコン中央を
+     貫かないので施設の絵も読める。東端のノード（見張り塔・城）でも
+     布の右端は画面端から30px以上離れ、窮屈にならない。
+     バッジと名前プレートはこの後に描くので、旗布に覆われない。 */
+  function stratFlag(team, p, r) {
+    var fh = r > 30 ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H;
+    drawFlagImage(c, team, p.x - r - 3, p.y + 6, fh,
+                  { glow: true, ground: true });
+  }
+  var castleP = nodeXY(NODES[7]);
+  if (USE_FLAG_IMAGES && flagEnemyReady &&
+      !campaign.owned[7] && campaign.current !== 7)
+    stratFlag(1, castleP, 34);
+  var curNode = NODES[campaign.current];
+  var cur = nodeXY(curNode);
+  if (USE_FLAG_IMAGES && flagAllyReady && !marchState) {
+    stratFlag(0, cur, curNode.id === 7 ? 34 : 27);
+  } else if (!marchState) {
+    /* 従来表示: 自前描画の小旗（竿は画像版と同じく左縁に立てる） */
+    var curR = curNode.id === 7 ? 34 : 27;
+    var poleX = cur.x - curR - 3;
+    c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(poleX, cur.y + 6); c.lineTo(poleX, cur.y - curR - 22);
+    c.stroke();
+    var flagGrd = c.createLinearGradient(poleX, 0, poleX + 27, 0);
+    flagGrd.addColorStop(0, "#2f7fe0"); flagGrd.addColorStop(1, "#1a56a8");
+    c.fillStyle = flagGrd;
+    c.beginPath(); c.moveTo(poleX, cur.y - curR - 22);
+    c.lineTo(poleX + 27, cur.y - curR - 15);
+    c.lineTo(poleX, cur.y - curR - 8); c.closePath(); c.fill();
+    c.lineWidth = 1.2;
+    c.strokeStyle = goldGrad(poleX, cur.y - curR - 22, poleX + 27, cur.y - curR - 8);
+    c.stroke();
+  }
+  /* バッジと名前プレートは旗より手前に描く（UI層が絵に覆われない） */
+  NODES.forEach(function (node) {
+    var owned = !!campaign.owned[node.id];
+    var atk = canAttack(node);
+    var p = nodeXY(node);
+    var r = node.id === 7 ? 34 : 27;
+    var unknown = !owned && !atk && !intelKnown(node);
     /* バッジ: 攻／斥候中／情報あり。未偵察の「？」はメダル自体が示す
        （画像なし・エストリア城のみ「？」バッジ） */
     var bx = p.x + r * 0.8, by = p.y - r * 0.8;
@@ -586,36 +716,6 @@ function drawStrategy() {
     c.fillStyle = "#ffffff";
     c.fillText(node.name, lx + tw / 2, ly + 13.5);
   });
-  /* エストリア城の敵フラッグ（制圧前のみ。現在地の自軍フラッグと対の
-     大きさで、竿の下端はノード中心。旗布はノード上部に少し掛かるだけ
-     で名前プレートは隠れない。従来表示では旗なし） */
-  var castleP = nodeXY(NODES[7]);
-  if (USE_FLAG_IMAGES && flagEnemyReady &&
-      !campaign.owned[7] && campaign.current !== 7)
-    drawFlagImage(c, 1, castleP.x, castleP.y, FLAG_H);
-  /* マリティア軍の現在地（自軍フラッグ。竿の下端はノード中心、旗布は
-     ノードの上に来るのでアイコンと名前プレートを隠さない） */
-  var curNode = NODES[campaign.current];
-  var cur = nodeXY(curNode);
-  if (USE_FLAG_IMAGES && flagAllyReady && !marchState) {
-    drawFlagImage(c, 0, cur.x, cur.y, FLAG_H);
-  } else if (!marchState) {
-    /* 従来表示: 自前描画の小旗 */
-    var curR = curNode.id === 7 ? 34 : 27;
-    var poleX = cur.x - curR + 1;
-    c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(poleX, cur.y + 6); c.lineTo(poleX, cur.y - curR - 22);
-    c.stroke();
-    var flagGrd = c.createLinearGradient(poleX, 0, poleX + 24, 0);
-    flagGrd.addColorStop(0, "#2f7fe0"); flagGrd.addColorStop(1, "#1a56a8");
-    c.fillStyle = flagGrd;
-    c.beginPath(); c.moveTo(poleX, cur.y - curR - 22);
-    c.lineTo(poleX + 24, cur.y - curR - 15);
-    c.lineTo(poleX, cur.y - curR - 8); c.closePath(); c.fill();
-    c.lineWidth = 1.2;
-    c.strokeStyle = goldGrad(poleX, cur.y - curR - 22, poleX + 24, cur.y - curR - 8);
-    c.stroke();
-  }
   /* 行軍線: 金色の線が伸び、旗が先端と一緒に移動する */
   if (marchState) {
     var mf = nodeXY(NODES[marchState.fromId]);
@@ -645,15 +745,17 @@ function drawStrategy() {
     c.beginPath(); c.moveTo(mf.x, mf.y); c.lineTo(mx, my); c.stroke();
     c.setLineDash([]);
     c.restore();
-    /* 移動する自軍旗（画像が無ければ小旗） */
+    /* 移動する自軍旗（現在地と同じ大きさ・竿位置で滑らかにつながる。
+       接地影がルート線の上を一緒に移動し、行軍の実在感を出す） */
     if (USE_FLAG_IMAGES && flagAllyReady) {
-      drawFlagImage(c, 0, mx, my, FLAG_H);
+      drawFlagImage(c, 0, mx - 30, my + 6, STRAT_FLAG_H,
+                    { glow: true, ground: true });
     } else {
       c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(mx, my + 4); c.lineTo(mx, my - 34); c.stroke();
+      c.beginPath(); c.moveTo(mx - 28, my + 6); c.lineTo(mx - 28, my - 40); c.stroke();
       c.fillStyle = "#2f7fe0";
-      c.beginPath(); c.moveTo(mx, my - 34); c.lineTo(mx + 24, my - 27);
-      c.lineTo(mx, my - 20); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(mx - 28, my - 40); c.lineTo(mx - 1, my - 33);
+      c.lineTo(mx - 28, my - 26); c.closePath(); c.fill();
     }
     /* 先端の光点 */
     c.save();
@@ -852,9 +954,18 @@ function drawBases() {
     var useFlagImage = USE_FLAG_IMAGES &&
       ((isAllyHome && flagAllyReady) || (isEnemyHome && flagEnemyReady));
     if (painted) {
-      /* 一枚絵: 建物は描かず、本陣の軍旗画像以外は拠点右上の小旗で
-         所有を示す（白縁＋影で絵の上でも判別できる） */
-      if (!useFlagImage) {
+      /* 一枚絵: 建物は描かず、本陣の翻る旗以外は拠点右上の小さい
+         両軍マークで所有を示す。自軍／敵軍は円形メダルのアイコン版、
+         中立・読み込み前は従来の小旗（白縁＋影で絵の上でも判別できる） */
+      var iconImg = base.owner === 0 && flagIconAllyReady ? flagIconAlly :
+                    base.owner === 1 && flagIconEnemyReady ? flagIconEnemy : null;
+      if (!useFlagImage && USE_FLAG_IMAGES && iconImg) {
+        var iw = 36, ih = iw * iconImg.naturalHeight / iconImg.naturalWidth;
+        g.save();
+        g.shadowColor = "rgba(0,0,0,0.55)"; g.shadowBlur = 4; g.shadowOffsetY = 2;
+        g.drawImage(iconImg, bb.x + bb.w - iw - 4, top + 3, iw, ih);
+        g.restore();
+      } else if (!useFlagImage) {
         var fx = bb.x + bb.w - 13, fy = top + 6;
         g.save();
         g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 4; g.shadowOffsetY = 2;
@@ -914,8 +1025,9 @@ function drawBases() {
     }
     if (useFlagImage) {
       var fh = Math.min(FLAG_H, Math.max(38, bb.h - 6));
-      /* 敵本陣が街表示の戦場では中央の赤屋根に赤い旗布が溶け込むため右へずらす */
-      var poleX = (isEnemyHome && base.kind !== "castle") ? cx + 42 : cx;
+      /* 翻る旗は竿の右へ布が広がる。本陣中央の部隊にライオン紋章を
+         隠されないよう、自軍は左へ、敵軍はやや右へ寄せて立てる */
+      var poleX = isAllyHome ? cx - 54 : cx - 14;
       drawFlagImage(g, isEnemyHome ? 1 : 0, poleX, bb.y + bb.h - 4, fh);
     }
     /* 拠点ラベルは名前だけ常時表示。収入（物・予）は拠点選択時と
@@ -1029,6 +1141,8 @@ function draw() {
       g.beginPath(); g.arc(plan.target.x, plan.target.y, plan.target.r + 9, 0, 7); g.stroke();
     }
     var note = plan.reinforce ? "補充を要請する" :
+      plan.defending && plan.threat ?
+        unitTitle(plan.threat) + "を迎撃（本拠地防衛）" :
       plan.guarding ? plan.objective.short + "を守っている" :
       plan.target ? unitTitle(plan.target) + "を狙う" :
       plan.objective ? plan.objective.short + "へ進む" : "進軍する";

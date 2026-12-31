@@ -1444,12 +1444,18 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   display:flex; flex-direction:column; gap:5px;
 }
 .heroEmblem {
-  width:30px; height:30px; border-radius:50%; display:grid; place-items:center;
+  width:38px; height:38px; border-radius:50%; display:grid; place-items:center;
   font-size:15px; font-weight:900; color:#2b1f08;
   background:linear-gradient(180deg,#fff0b8,#d9b45f);
   border:2px solid #8a6220; box-shadow:0 2px 7px rgba(0,0,0,.45);
 }
+.heroEmblem.img {
+  background:none; border:none; box-shadow:none;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.55));
+}
+.heroEmblem.img img { width:100%; height:100%; display:block; pointer-events:none; }
 .heroEmblem.empty {
+  width:26px; height:26px; margin:4px;
   color:rgba(244,236,216,.38); background:rgba(10,22,40,.72);
   border-color:rgba(217,180,95,.35); box-shadow:none;
 }
@@ -1536,6 +1542,7 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   box-shadow:inset 0 1px 0 rgba(255,246,210,.30),0 3px 9px rgba(0,0,0,.45) !important;
 }
 .roundEntry .roundIcon { font-size:21px; font-weight:900; color:#ffe9a8; }
+.roundEntry .roundIconImg { width:30px; height:30px; display:block; pointer-events:none; }
 .roundEntry .roundLabel { font-size:11.5px; font-weight:900; }
 .roundEntry.ready {
   background:linear-gradient(180deg,#fff0b8,#f2c94c) padding-box,var(--gold-edge-deep) border-box !important;
@@ -1596,7 +1603,7 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   .heroClassIcon { width:58px; height:58px; right:-10px; bottom:-7px; }
   .heroDeployFlag { height:66px; left:-10px; }
   .heroEmblems { right:-8px; top:14px; }
-  .heroEmblem { width:36px; height:36px; font-size:17px; }
+  .heroEmblem { width:44px; height:44px; font-size:17px; }
   .heroInfo { width:100%; }
   .heroName { font-size:31px; }
   .heroSub { justify-content:center; }
@@ -1731,7 +1738,7 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   .heroCoin { width:76px; height:76px; }
   .heroClassIcon { width:34px; height:34px; right:-5px; bottom:-4px; }
   .heroDeployFlag { height:38px; }
-  .heroEmblem { width:26px; height:26px; font-size:13px; }
+  .heroEmblem { width:34px; height:34px; font-size:13px; }
   .heroName { font-size:21px; }
   .heroName .heroKind { font-size:14px; }
   .heroSub { font-size:12.5px; gap:2px 9px; margin-top:2px; }
@@ -1751,6 +1758,7 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   #formationHero .heroDeployBtn { min-height:46px; font-size:16px !important; }
   #formationHero .roundEntry { width:50px; min-height:50px; }
   .roundEntry .roundIcon { font-size:18px; }
+  .roundEntry .roundIconImg { width:26px; height:26px; }
   .roundEntry .roundLabel { font-size:10.5px; }
   .rosterPick { min-height:60px; padding:5px 9px !important; }
   #formationOverlay .formFoot { margin-top:7px; }
@@ -2130,7 +2138,8 @@ button:active:not(:disabled) { transform:translateY(2px) scale(.985); filter:bri
   color:rgba(216,198,156,.8);
 }
 .roundEntry.ready .roundSub { color:#6e521f; }
-.roundEntry.locked .roundIcon, .roundEntry.locked .roundLabel { opacity:.75; }
+.roundEntry.locked .roundIcon, .roundEntry.locked .roundIconImg,
+.roundEntry.locked .roundLabel { opacity:.75; }
 
 /* 下部アクション: セーブメタはセーブの直上、主導線は出撃確定 */
 #saveStatus {
@@ -2628,7 +2637,11 @@ body.debug-on #toast { padding-left:14px; }
 .skIconImg{flex:none;width:36px;height:36px;object-fit:contain;filter:drop-shadow(0 2px 3px #0009)}
 .skSlot .skIconImg{width:38px;height:38px}
 .skDName .skIconImg{width:44px;height:44px}
-.skClassAbility .skIconImg{width:34px;height:34px}
+.skClassAbility .skIconImg{width:36px;height:36px}
+/* クラスチェンジ画面のクラス能力行（共通スキルと同じアイコン枠・サイズ） */
+.classAbilityLine{display:flex;align-items:center;gap:8px;margin:5px 0}
+.classAbilityLine .skIconImg{width:36px;height:36px}
+.classAbilityLine span{flex:1;line-height:1.5}
 #skillOverlay .skTile.off{opacity:.45}#skillOverlay .skTile.own{border-color:var(--gold-dim)}#skillOverlay .skTile.on{background:#4a3a14;border-color:var(--gold)}
 #skillOverlay .skTile.pick{outline:2px solid #fff;outline-offset:-2px}
 #skillDetail{flex:none;border-top:2px solid var(--gold);padding:8px 0 2px;min-height:128px}
@@ -2900,4 +2913,204 @@ body.debug-on #toast { padding-left:14px; }
    pointerdown）。スクロール自体は従来どおり可能 */
 #storyOverlay, #guideBar, #levelUpOverlay, #recruitOverlay {
   touch-action: manipulation;
+}
+
+/* ============================================================
+   9. マリティア／エストリア正式国旗への統一
+   - flag-ally.webp は紺地＋青十字＋金のライオン紋章盾＋波・錨・
+     交差剣、flag-enemy.webp は深紅地＋橙十字＋赤いライオン紋章盾＋
+     炎・城塔の国旗全体（どちらも横長）。旧・縦長ポール旗前提の寸法を、
+     小表示でもライオン紋章が判別できる横長表示へ置き換える。
+   - emblem-maritia.webp / emblem-estria.webp は各国旗中央の盾部分を
+     円形メダル化したもの。マリティア紋章はあらすじ冒頭と勝敗・
+     章終了画面、エストリア紋章は敗北画面で使う。
+   判定・数値は変更しない。
+   ============================================================ */
+#storyEmblem {
+  display:block; flex:none; width:112px; height:112px;
+  margin:auto auto 10px; object-fit:contain;
+  filter:drop-shadow(0 8px 20px rgba(0,0,0,.55));
+}
+#storyChapter { margin-top:0; }
+
+/* 制圧・陥落カットイン: 両軍とも旗竿付きで翻る国旗を大きく見せる
+   （透過画像なので枠・角丸は付けない） */
+#cutinOverlay.ally #cutinFlag, #cutinOverlay.enemy #cutinFlag {
+  height:126px;
+  filter:drop-shadow(0 10px 22px rgba(0,0,0,.55));
+}
+@media (min-width: 860px) and (min-aspect-ratio: 5/4) {
+  #cutinOverlay.ally #cutinFlag, #cutinOverlay.enemy #cutinFlag { height:150px; }
+  #storyEmblem { width:128px; height:128px; }
+}
+
+/* 編成: 出撃枠・顔横・カード顔横・出撃中ボタン
+   （小さい表示は円形メダルのアイコン版 flag-icon-ally.webp。
+   ほぼ正方形なので横長国旗時代より高さが出る分、幅を少し絞る。
+   透過画像なので枠・角丸は付けない） */
+#deployFlags .flagSlot img {
+  width:23px; height:auto;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));
+}
+#deployFlags .flagSlot.empty img {
+  opacity:.18; filter:grayscale(1) brightness(.75);
+}
+#formationFaces .facePick img.faceFlag {
+  left:-5px; top:-2px; width:26px; height:auto;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.65));
+}
+.heroDeployFlag {
+  left:-2px; top:-2px; width:48px; height:auto;
+  filter:drop-shadow(0 4px 8px rgba(0,0,0,.6));
+}
+.heroDeployBtn img {
+  width:38px; height:auto; flex:none;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.45));
+}
+@media (max-width:560px) {
+  #storyEmblem { width:96px; height:96px; margin-bottom:8px; }
+  #deployFlags .flagSlot img { width:21px; }
+  #formationFaces .facePick img.faceFlag { width:24px; }
+  .heroDeployFlag { width:42px; }
+  .heroDeployBtn img { width:34px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #storyEmblem { width:72px; height:72px; margin-bottom:6px; }
+  .heroDeployFlag { width:40px; height:auto; }
+  .heroDeployBtn img { width:32px; }
+}
+@media (min-width: 860px) and (min-height: 540px) and (min-aspect-ratio: 5/4) {
+  .heroDeployFlag { left:-6px; top:-4px; width:60px; }
+  .heroDeployBtn img { width:42px; }
+}
+
+/* ============================================================
+   10. 宗主国・聖フェルラーン王国の国旗／紋章
+   - emblem-ferlara.webp は国旗中央（金の竜＋王冠＋三頭ライオン）を
+     円形メダル化したもの。あらすじ1ページ目（宗主国・聖フェルラーン王国に
+     触れる箇所）だけに小さく添える。
+   - flag-ferlara.webp は国旗全体。ヘルプのあらすじタブで表示する。
+   第一章では直接登場しないため、表示はこの2箇所のみ。
+   判定・数値は変更しない。
+   ============================================================ */
+#storyFerlara {
+  flex:none; display:flex; align-items:center; gap:14px;
+  margin:2px 0 0; padding:10px 14px;
+  border:1px solid transparent; border-radius:12px;
+  background:linear-gradient(180deg,#1a355c,#10233c) padding-box,
+    var(--gold-edge) border-box;
+}
+#storyFerlara[hidden] { display:none; }
+#storyFerlara img {
+  width:64px; height:64px; flex:none; object-fit:contain;
+  filter:drop-shadow(0 4px 10px rgba(0,0,0,.55));
+}
+#storyFerlara figcaption {
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:15px; letter-spacing:.08em; color:#eccd7e; line-height:1.6;
+}
+.helpFerlara { margin:14px 0 4px; text-align:center; }
+.helpFerlara img {
+  width:min(320px,100%); height:auto; border-radius:4px;
+  box-shadow:0 0 0 1px rgba(236,205,126,.75), 0 8px 20px rgba(0,0,0,.5);
+}
+.helpFerlara figcaption {
+  margin-top:8px; font-size:13.5px; letter-spacing:.06em; color:#eccd7e;
+}
+@media (max-width:560px) {
+  #storyFerlara { gap:11px; padding:8px 12px; }
+  #storyFerlara img { width:54px; height:54px; }
+  #storyFerlara figcaption { font-size:14px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #storyFerlara img { width:46px; height:46px; }
+  #storyFerlara figcaption { font-size:13px; }
+}
+
+/* ============================================================
+   11. プロローグ（Scene 01〜05）
+   - 見出しは「PROLOGUE ― Scene NN」＋Scene題。章タイトル
+     「第一章　裏切りの同盟」は Scene 05 の最後にだけ出す。
+   - ナレーションは地の文として中央寄せ、会話は話者名＋顔グラ
+     （talkRow）で左寄せ。Scene 03 は画面が揺れる。
+   - 紋章は Scene 03 だけエストリア、他はマリティア（ui.js が切替）。
+     聖フェルラーン王国の紋章は Scene 01 の #storyFerlara のみ。
+   判定・数値は変更しない。
+   ============================================================ */
+#storyChapter { font-size:14px; letter-spacing:.28em; text-indent:.28em; }
+#storyTitle { font-size:32px; margin:8px 0 20px; }
+#storyText { min-height:9em; }
+#storyText .storyNarr { text-align:center; margin:0 0 .95em; }
+#storyText .talkRow { margin:10px 0; gap:11px; font-size:17.5px; line-height:1.75; }
+#storyText .talkRow img { width:52px; height:52px; border-width:4px; }
+#storyText .talkName {
+  font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  font-size:.82em; letter-spacing:.1em; color:#eccd7e;
+}
+#storyText .storyChapterTitle {
+  margin:1.1em 0 0; text-align:center;
+  font-size:27px; font-weight:900; letter-spacing:.14em; text-indent:.14em;
+  color:#f7e3ac; text-shadow:0 2px 14px rgba(0,0,0,.6);
+}
+#storyText.type-done .storyChapterTitle { animation:storyChapterIn .8s ease backwards; }
+@keyframes storyChapterIn {
+  from { opacity:0; transform:translateY(12px); }
+  to { opacity:1; transform:none; }
+}
+#storyOverlay.fx-shake .card { animation:storyShake .55s ease; }
+@keyframes storyShake {
+  0%,100% { transform:none; }
+  15% { transform:translate(-7px,3px); }
+  35% { transform:translate(6px,-3px); }
+  55% { transform:translate(-4px,-2px); }
+  75% { transform:translate(3px,2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #storyOverlay.fx-shake .card,
+  #storyText.type-done .storyChapterTitle { animation:none; }
+}
+@media (max-width:560px) {
+  #storyTitle { font-size:28px; margin-bottom:16px; }
+  #storyText .talkRow { font-size:16.5px; }
+  #storyText .talkRow img { width:46px; height:46px; }
+  #storyText .storyChapterTitle { font-size:23px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #storyTitle { font-size:24px; margin:4px 0 12px; }
+  #storyText { min-height:0; }
+  #storyText .talkRow img { width:42px; height:42px; }
+}
+/* ヘルプのあらすじタブ: プロローグ全文 */
+#helpContent .helpStory .storySceneHead {
+  margin:20px 0 8px; padding-bottom:4px;
+  border-bottom:1px solid rgba(236,205,126,.35);
+  color:#f7e3ac; letter-spacing:.06em;
+}
+#helpContent .helpStory .storySceneHead:first-of-type { margin-top:10px; }
+#helpContent .helpStory .storyNarr { line-height:1.95; margin:10px 0; }
+#helpContent .helpStory .talkRow { margin:10px 0; line-height:1.75; }
+#helpContent .helpStory .talkRow img { width:52px; height:52px; border-width:4px; }
+#helpContent .helpStory .storyChapterTitle {
+  margin:18px 0 6px; text-align:center;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:21px; font-weight:900; letter-spacing:.14em; text-indent:.14em;
+  color:#f7e3ac;
+}
+/* プロローグ: スマホ幅では送り表示（ドット＋タップ案内）まで
+   1画面に収める。会話は名前をセリフと同行にして行数を抑える */
+@media (max-width:560px) {
+  #storyOverlay .card { padding:16px 22px 12px; }
+  #storyEmblem { width:68px; height:68px; margin-bottom:6px; }
+  #storyChapter { font-size:12.5px; }
+  #storyTitle { font-size:25px; margin:5px 0 13px; }
+  #storyText { font-size:16.5px; line-height:1.78; min-height:0; }
+  #storyText .storyNarr { margin-bottom:.68em; }
+  #storyText .talkRow { margin:8px 0; gap:10px; font-size:15.5px; line-height:1.62; }
+  #storyText .talkRow img { width:42px; height:42px; border-width:3px; }
+  #storyText .talkBody br { display:none; }
+  #storyText .talkName { margin-right:.55em; }
+  #storyText .storyChapterTitle { font-size:21px; margin-top:.9em; }
+  #storyFerlara { margin-top:4px; padding:7px 12px; }
+  #storyFerlara img { width:46px; height:46px; }
+  #storyFoot { margin-top:13px; font-size:13.5px; }
 }

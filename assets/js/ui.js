@@ -227,9 +227,9 @@ function showRecruit() {
     { text: "エストリア歩兵隊長" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
       "）がマリティア軍に加わった。" },
     { br: 2 },
-    { talk: true, text: "「同盟を裏切れなんて命令、最初から納得いかなかった。" +
-      "……あんたらの戦いぶりを見て決めた。俺の槍と盾はあんたらに預ける。" +
-      "城で真意を確かめるまで、共に戦わせてくれ」" },
+    { talk: true, text: "「同盟を裏切るなんて、最初から納得いかなかった。" +
+      "理由も聞かされちゃいない。……あんたらの戦いぶりを見て決めた。" +
+      "俺の槍と盾はあんたらに預ける。城で真意を確かめるまで、共に戦わせてくれ」" },
     { br: 2 },
     { text: "編成画面で出撃部隊に入れられます（出撃は最大" + DEPLOY_MAX + "隊のまま）。" }
   ]);
@@ -315,53 +315,122 @@ document.getElementById("guideBar").addEventListener("pointerdown", function (ev
   hideGuide();
 });
 
-/* ---------- あらすじ（第一章「裏切りの同盟」。タップで進む） ---------- */
+/* ---------- プロローグ（第一章「裏切りの同盟」。Sceneごとに1ページ、タップで進む） ----------
+   構成: Scene 01 王国の盟約 → 02 南西への遠征 → 03 裏切り →
+         04 騎士の決断 → 05 GAME START。
+   ナレーションは地の文（中央寄せ）、会話は話者名＋顔グラ（ブリーフィング
+   会話と同じ talkRow）。ト書きは画面に出さず、暗転フェード（冒頭）と
+   Scene 03 の画面の揺れとして演出に反映する。 */
 var STORY_PAGES = [
-  "<p>主人公の騎士が仕える国マリティアは、宗主国フェルラーラから西の海洋の管理を任される海洋国。</p>" +
-  "<p>陸で隣接する西の国エストリアは、砂漠の蛮族から南方を守護することを命じられている。</p>" +
-  "<p>マリティアとエストリアは、ともにフェルラーラの剣と盾といわれるほどの同盟関係を、長きにわたり築いてきた。</p>",
-  "<p>エストリアから要請を受け、治安維持のため共に南西伐にあたるため西に遠征してきた主人公たちマリティア軍。</p>" +
-  "<p>だが、突然同行していたエストリアが裏切り、攻撃を仕掛けてきた。</p>",
-  "<p>その理由もわからぬマリティア軍は退路を断たれ、包囲されてしまった。</p>" +
-  "<p>やむなく事の真意を確かめるため、包囲を突破し、エストリア城に向けて進軍するのだった。</p>"
+  { no:"Scene 01", title:"王国の盟約", emblem:"maritia", ferlara:true, blocks:[
+    { narr:"聖フェルラーン王国。" },
+    { narr:"大陸に覇を唱えるその王国のもとに、二つの国があった。" },
+    { narr:"西の海を守る海洋国、マリティア。" },
+    { narr:"南方の防衛を担う国、エストリア。" },
+    { narr:"互いに異なる役目を負いながら、両国は長きにわたり盟約を結んできた。" },
+    { narr:"人々は彼らをこう呼んだ。" },
+    { narr:"聖フェルラーンの剣と盾、と。" }
+  ]},
+  { no:"Scene 02", title:"南西への遠征", emblem:"maritia", blocks:[
+    { narr:"ある日、エストリアから援軍の要請が届く。" },
+    { narr:"南方の砂漠地帯で勢力を増す蛮族。その脅威を排除するための共同遠征だった。" },
+    { narr:"要請を受けたマリティアは軍を派遣。" },
+    { narr:"騎士アレンもまた、その軍に加わっていた。" },
+    { who:"リーナ", text:"「間もなくエストリア軍との合流地点です。このまま進めば、作戦区域に入ります」" },
+    { who:"アレン", text:"「ああ。ここまでの行軍に問題はない。この遠征も、滞りなく終わるはずだ」" }
+  ]},
+  { no:"Scene 03", title:"裏切り", emblem:"estria", fx:"shake", blocks:[
+    { who:"兵士", text:"「敵襲！　エストリア軍が攻撃してきました！」" },
+    { who:"バルド", text:"「何だと！？　冗談じゃないぞ！　あいつらは同盟軍のはずだ！」" },
+    { who:"リーナ", text:"「退路が塞がれています！　周囲は完全に敵軍に囲まれました！」" },
+    { who:"アレン", text:"「なぜだ……。我らは共に戦うために来たはずだ」" },
+    { who:"セオ", text:"「考えられる理由は分かりません。ですが、このままでは全軍が孤立します」" }
+  ]},
+  { no:"Scene 04", title:"騎士の決断", emblem:"maritia", blocks:[
+    { who:"バルド", text:"「アレン！　どうする！？」" },
+    { who:"アレン", text:"「ここで立ち止まれば、全滅する。まずは包囲を突破する」" },
+    { who:"リーナ", text:"「では、どこへ向かえば？」" },
+    { who:"アレン", text:"「北東のエストリア城だ。この裏切りの理由を、直接確かめる」" },
+    { who:"セオ", text:"「城へ向かうのですね……」" },
+    { who:"アレン", text:"「ああ。まだ同盟を信じたい。だが、今は生きてここを抜けることが先決だ」" },
+    { who:"アレン", text:"「全軍、進め！　我らの退路を切り開く！」" }
+  ]},
+  { no:"Scene 05", title:"GAME START", emblem:"maritia", blocks:[
+    { narr:"こうして、マリティア遠征軍の生き残りを懸けた進軍が始まった。" },
+    { narr:"行く手に待つのは、かつての盟友。" },
+    { narr:"そして、まだ誰も知らない裏切りの真実。" },
+    { chapterTitle:"第一章　裏切りの同盟" }
+  ]}
 ];
 var storyPage = 0;
-var storyTypeTimer = null, storyParas = [], storyTypeTotal = 0;
+var storyTypeTimer = null, storyBlocks = [], storyTypeTotal = 0;
+function storyBlockText(b) { return b.narr || b.text || b.chapterTitle || ""; }
 function storyNextLabel() {
   return storyPage >= STORY_PAGES.length - 1 ?
     "タップで戦略マップへ" : "タップで進む";
 }
 function renderStoryUpTo(shown) {
   var left = shown, html = "";
-  storyParas.forEach(function (para, idx) {
-    var take = Math.max(0, Math.min(para.length, left));
-    left -= para.length;
-    var isLast = shown < storyTypeTotal && take < para.length &&
-      left > -para.length;
-    if (take > 0 || isLast)
-      html += "<p>" + para.slice(0, take)
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;") +
-        (isLast ? "<span class='typeCursor'>▌</span>" : "") + "</p>";
+  storyBlocks.forEach(function (b) {
+    var text = storyBlockText(b);
+    var take = Math.max(0, Math.min(text.length, left));
+    var typing = shown < storyTypeTotal && take < text.length && left > 0;
+    left -= text.length;
+    if (take === 0 && !typing) return;
+    var part = text.slice(0, take)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+      (typing ? "<span class='typeCursor'>▌</span>" : "");
+    if (b.who) {
+      var face = (typeof USE_FACES !== "undefined" && USE_FACES &&
+        FACE_BY_NAME[b.who]) ? faceImgHTML(FACE_BY_NAME[b.who], b.who) : "";
+      html += "<div class='talkRow" +
+        (ENEMY_SPEAKERS[b.who] ? " enemy" : "") + "'>" + face +
+        "<div class='talkBody'><span class='talkName'>" + b.who +
+        "</span><br>" + part + "</div></div>";
+    } else if (b.chapterTitle) {
+      html += "<p class='storyChapterTitle'>" + part + "</p>";
+    } else {
+      html += "<p class='storyNarr'>" + part + "</p>";
+    }
   });
   document.getElementById("storyText").innerHTML = html;
 }
 function finishStoryType() {
   if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
   renderStoryUpTo(storyTypeTotal);
+  /* 全文表示になったら章タイトル（Scene 05）だけ静かに浮かび上がらせる */
+  document.getElementById("storyText").classList.add("type-done");
   document.getElementById("storyNext").textContent = storyNextLabel();
 }
 function renderStory() {
-  storyParas = STORY_PAGES[storyPage]
-    .replace(/<\/p>/g, "\n").replace(/<[^>]+>/g, "")
-    .split("\n").map(function (t) { return t.trim(); })
-    .filter(function (t) { return t.length; });
-  storyTypeTotal = storyParas.reduce(function (a, t) { return a + t.length; }, 0);
+  var page = STORY_PAGES[storyPage];
+  storyBlocks = page.blocks;
+  storyTypeTotal = storyBlocks.reduce(function (a, b) {
+    return a + storyBlockText(b).length; }, 0);
+  document.getElementById("storyChapter").textContent =
+    "PROLOGUE ― " + page.no;
+  document.getElementById("storyTitle").textContent = page.title;
+  var emblem = document.getElementById("storyEmblem");
+  emblem.src = "assets/emblem-" + page.emblem + ".webp";
+  emblem.alt = page.emblem === "estria" ?
+    "エストリア国旗の紋章" : "マリティア国旗の紋章";
   document.getElementById("storyDots").textContent =
     STORY_PAGES.map(function (_, i) { return i === storyPage ? "●" : "○"; }).join("");
+  /* 聖フェルラーン王国の紋章は Scene 01（王国の盟約）にだけ添える */
+  document.getElementById("storyFerlara").hidden = !page.ferlara;
+  var card = document.querySelector("#storyOverlay .card");
+  if (card) card.scrollTop = 0;
   var textEl = document.getElementById("storyText");
-  textEl.classList.remove("page-in");
+  textEl.classList.remove("page-in", "type-done");
   void textEl.offsetWidth;
   textEl.classList.add("page-in");
+  /* Scene 03「裏切り」: 鬨の声とともに画面が揺れる */
+  var ov = document.getElementById("storyOverlay");
+  ov.classList.remove("fx-shake");
+  if (page.fx === "shake" && !window.__FAST && !coinReduceMotion) {
+    void ov.offsetWidth;
+    ov.classList.add("fx-shake");
+  }
   if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
   if (window.__FAST || coinReduceMotion) { finishStoryType(); return; }
   /* 文字送り: タップで全文表示に飛ばせる */
@@ -388,7 +457,7 @@ document.getElementById("storyOverlay").addEventListener("pointerdown", function
   if (!isTapAdvanceEvent(ev)) return;
   if (ev.target.closest && ev.target.closest("button")) return;   /* DEBUG入口 */
   armTapAdvanceGuard();
-  SE.unlock();   /* iOS対策: あらすじのタップで音を解禁 */
+  SE.unlock();   /* iOS対策: プロローグのタップで音を解禁 */
   se("select");
   if (storyTypeTimer) { finishStoryType(); return; }
   if (storyPage < STORY_PAGES.length - 1) {
@@ -401,6 +470,20 @@ document.getElementById("storyOverlay").addEventListener("pointerdown", function
   flushToast();
   tryShowLevelUp();
 });
+/* ヘルプのあらすじタブ用: プロローグ全文（会話は顔グラ付き） */
+function storyFullHtml() {
+  return STORY_PAGES.map(function (page) {
+    var html = "<h3 class='storySceneHead'>" + page.no + " ― " +
+      page.title + "</h3>";
+    page.blocks.forEach(function (b) {
+      if (b.who) html += storyHTML(b.who + b.text);
+      else if (b.chapterTitle)
+        html += "<p class='storyChapterTitle'>" + b.chapterTitle + "</p>";
+      else html += "<p class='storyNarr'>" + b.narr + "</p>";
+    });
+    return html;
+  }).join("");
+}
 
 /* ---------- ヘルプ（説明の集約。数値はゲーム内データから生成） ---------- */
 function helpLock(title, hint) {
@@ -510,9 +593,12 @@ function helpCats() {
        "相性有利は攻撃+30%、魔導は防御を半分無視、増援への攻撃は+15%。</li>" +
      "<li><b>制圧：</b>敵のいない拠点に入ると制圧（敵と同居中は不可）。" +
        "収入源と増援の出撃地点になる。北の目標制圧で勝利、南の本陣陥落で敗北。</li>" +
+     "<li><b>敵の本拠地防衛：</b>自軍が北の目標拠点に近づくと、エストリア軍の一部が" +
+     "迎撃に回り、進路を塞いで攻撃してくる。全軍が戻るわけではないので、" +
+     "近づいた部隊で引きつけて別の部隊を通す手もある。</li>" +
      "<li>敵・拠点・地形をタップすると下部に情報が出る。部隊選択中は敵に▲有利／▼不利／＝互角とZOCを表示。拠点の収入（物・予）と地形ラベルは、拠点タップか右上の「情報」ボタンで表示。敵の物資などは上部の「敵」ボタンで確認。</li>" +
      (intent ?
-       "<li><b>敵の狙い：</b>敵をタップすると次の狙い（橙の矢印・進路／攻撃対象／補充要請／守備）が見える。</li>" :
+       "<li><b>敵の狙い：</b>敵をタップすると次の狙い（橙の矢印・進路／攻撃対象／補充要請／守備・本拠地迎撃）が見える。</li>" :
        "<li>" + helpLock("敵の狙い表示", "石橋の関の戦いで解放されます。") + "</li>") +
      "<li><b>撤退：</b>2回押し（4秒以内）で確定。損耗を持ち帰り、LEGITIMACY-3、戦略ターンを消費する。</li>" +
      "<li>敵も補充と制圧を使う。後半の敵は高Lvでスキル持ち（情報欄の「技:」で確認）。</li></ul>"],
@@ -669,13 +755,16 @@ var helpCat = "basic";
 var helpCatsCache = null;
 var helpSpySuppressUntil = 0;
 function helpStoryHtml() {
-  return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」</h2>" +
-    STORY_PAGES.join("") +
+  return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」プロローグ</h2>" +
+    storyFullHtml() +
+    "<figure class='helpFerlara'><img src='assets/flag-ferlara.webp' " +
+    "alt='聖フェルラーン王国の国旗（白地に金の竜と三頭のライオン）'>" +
+    "<figcaption>宗主国・聖フェルラーン王国の国旗</figcaption></figure>" +
     "<h3>目的</h3><p>戦略ターン" + (campaign ? campaign.limit : 12) +
     "以内に、包囲を突破して北東の<b>エストリア城</b>を制圧し、" +
     "裏切りの真意を確かめること。道中の拠点を落として進軍ルートを開く。</p>" +
     "<button class='sub helpWideBtn' id='guideReplayBtn'>" +
-    "あらすじ・案内を最初から再生</button></section>";
+    "プロローグ・案内を最初から再生</button></section>";
 }
 function helpSystemHtml() {
   return "<section class='helpSec'><h2>システム</h2>" +
@@ -927,7 +1016,7 @@ function pumpCutin() {
   var el = document.getElementById("cutinOverlay");
   el.className = (o.team ? "enemy" : "ally") + (o.mini ? " mini" : " blocking");
   document.getElementById("cutinFlag").src =
-    o.team ? "assets/flag-enemy.webp" : "assets/flag-ally.webp";
+    o.team ? "assets/flag-wave-enemy.webp" : "assets/flag-wave-ally.webp";
   document.getElementById("cutinKicker").textContent = o.kicker || "";
   document.getElementById("cutinTitle").textContent = o.title || "";
   document.getElementById("cutinSub").textContent = o.sub || "";
@@ -1428,8 +1517,10 @@ function formationCardHTML(i, dep) {
   for (var ei = 0; ei < equipSlots(i); ei++) {
     var eqDef = eqIds[ei] ? SKILL_BY_ID[eqIds[ei]] : null;
     emblems += eqDef ?
-      "<span class='heroEmblem' title='" + eqDef.name + "' aria-label='装備中 " +
-        eqDef.name + "'>" + eqDef.icon + "</span>" :
+      "<span class='heroEmblem" + (eqDef.img ? " img" : "") + "' title='" + eqDef.name +
+        "' aria-label='装備中 " + eqDef.name + "'>" +
+        (eqDef.img ? "<img src='" + eqDef.img + "' alt='' aria-hidden='true'>" :
+          eqDef.icon) + "</span>" :
       "<span class='heroEmblem empty' aria-label='装備枠 空き'>・</span>";
   }
   var faceKey = faceKeyForRoster(r);
@@ -1439,7 +1530,7 @@ function formationCardHTML(i, dep) {
       "' data-i='" + i + "' aria-label='" + r.name + t.label + "'>" +
     "<div class='heroTop'>" +
       "<div class='heroCoin'>" +
-        (on ? "<img class='heroDeployFlag' src='assets/flag-ally.webp' alt='出撃中'>" : "") +
+        (on ? "<img class='heroDeployFlag' src='assets/flag-icon-ally.webp' alt='出撃中'>" : "") +
         "<div class='heroCoinInner'>" +
           "<img class='heroFace' src='assets/faces/" + faceKey + ".webp' alt='" + r.name + "'>" +
           "<img class='heroCoinBack' src='assets/class-icons/" + classKey +
@@ -1495,12 +1586,13 @@ function formationCardHTML(i, dep) {
     "<div class='heroActions'>" +
       "<button class='heroDeployBtn" + (on ? "" : " benchBtn") +
         "' data-act='toggle' data-i='" + i + "'>" +
-        (on ? "<img src='assets/flag-ally.webp' alt=''>出撃中" : "出撃させる") +
+        (on ? "<img src='assets/flag-icon-ally.webp' alt=''>出撃中" : "出撃させる") +
       "</button>" +
       "<div class='heroRoundBtns'>" +
         "<button class='roundEntry" + (sp >= 2 ? " ready" : "") +
           "' data-act='skill' data-i='" + i + "' aria-label='スキル'>" +
-          "<span class='roundIcon'>技</span><span class='roundLabel'>スキル</span>" +
+          "<img class='roundIconImg' src='assets/skill-icons/skill-button.webp' alt=''>" +
+          "<span class='roundLabel'>スキル</span>" +
           (sp > 0 ? "<span class='roundBadge'>" + sp + "</span>" : "") +
         "</button>" +
         "<button class='roundEntry" + (!cl && lv >= CLASS_CHANGE_LV ? " ready" : "") +
@@ -1509,8 +1601,8 @@ function formationCardHTML(i, dep) {
           (!cl && lv < CLASS_CHANGE_LV ? " disabled" : "") +
           " aria-label='クラスチェンジ" +
           (!cl && lv < CLASS_CHANGE_LV ? "（Lv" + CLASS_CHANGE_LV + "で解放）" : "") +
-          "'><span class='roundIcon'>" +
-          (cl ? cl.icon : "変") + "</span><span class='roundLabel'>" +
+          "'><img class='roundIconImg' src='assets/class-icons/class-change-button.webp' alt=''>" +
+          "<span class='roundLabel'>" +
           (cl ? cl.name : "チェンジ") + "</span>" +
           (cl ? "" : "<span class='roundSub'>" +
             (lv >= CLASS_CHANGE_LV ? "可能" : "Lv" + CLASS_CHANGE_LV + "で解放") +
@@ -1570,7 +1662,7 @@ function renderFormation() {
   var flags = "<span class='flagLabel'>出撃</span>";
   for (var fi = 0; fi < DEPLOY_MAX; fi++) {
     flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
-      "'><img src='assets/flag-ally.webp' alt=''></span>";
+      "'><img src='assets/flag-icon-ally.webp' alt=''></span>";
   }
   flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
     "隊　全" + available.length + "隊</span>";
@@ -1593,7 +1685,7 @@ function renderFormation() {
       "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
       (ccReady ? "<span class='faceShine' aria-hidden='true'></span>" +
         "<span class='faceSpark' aria-hidden='true'></span>" : "") +
-      (on ? "<img class='faceFlag' src='assets/flag-ally.webp' alt='' aria-hidden='true'>" : "") +
+      (on ? "<img class='faceFlag' src='assets/flag-icon-ally.webp' alt='' aria-hidden='true'>" : "") +
       "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
       "</button>";
   }).join("");
@@ -1666,8 +1758,10 @@ function skStats(i, ids) {
   return computeUnitStats(ALLY_ROSTER[i].kind, campaign.rosterLv[i], eq,
     campaign.rosterClass ? campaign.rosterClass[i] : null, ALLY_ROSTER[i]);
 }
-/* スキルアイコン: img（assets/skill-icons/）があれば画像、
-   無ければ従来の漢字。画像を足すときはstate.jsの定義にimgを足すだけ */
+/* スキルアイコン: img（共通はassets/skill-icons/、クラス能力は
+   assets/class-icons/）があれば画像、無ければ従来の漢字。
+   画像を足すときはstate.jsの定義にimgを足すだけ。表示枠・サイズは
+   共通／クラス能力で同じ.skIconImgに統一（縁取りは画像側で同直径） */
 function skillIconHTML(d) {
   return d && d.img ?
     "<img class='skIconImg' src='" + d.img + "' alt='' aria-hidden='true'>" :
@@ -1864,6 +1958,14 @@ function resetSkills(i) {
 }
 /* ---------- クラスチェンジ画面 ---------- */
 var classUnitIndex = null, classMsg = "";
+/* クラス能力1行: 共通スキルと同じ.skIconImg枠でアイコン＋説明 */
+function classAbilityLineHTML(def, ex) {
+  return "<div class='classAbilityLine'>" +
+    skillIconHTML({ img: ex.img, icon: def.icon }) +
+    "<span>クラス能力「" + ex.name + "」：" +
+    ex.desc.replace(/／段階/g, "") +
+    "（CCで自動獲得・SP消費なし・別枠常時発動）</span></div>";
+}
 function renderClass() {
   if (classUnitIndex == null || !campaign) return;
   var i = classUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
@@ -1890,13 +1992,9 @@ function renderClass() {
     html += "<div class='classRow" + (isCur ? " current" : "") + "'>" +
       "<div class='nm'>" + def.icon + "　" + def.name +
       (isCur ? "（現在のクラス）" : "") + "</div>" +
-      "<div class='desc'>" + def.desc + "<br>" +
-      "クラス能力「" + def.excl.name + "」：" +
-      def.excl.desc.replace(/／段階/g, "") +
-      "（CCで自動獲得・SP消費なし・別枠常時発動）<br>" +
-      (def.excl2 ? "クラス能力「" + def.excl2.name + "」：" +
-        def.excl2.desc.replace(/／段階/g, "") +
-        "（CCで自動獲得・SP消費なし・別枠常時発動）<br>" : "") +
+      "<div class='desc'>" + def.desc +
+      classAbilityLineHTML(def, def.excl) +
+      (def.excl2 ? classAbilityLineHTML(def, def.excl2) : "") +
       "装備枠：+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）</div>" +
       (cl ? "" :
         "<button data-class='" + def.id + "'" +
@@ -2484,6 +2582,8 @@ cv.addEventListener("pointerdown", function (ev) {
     intentEnemy = u;
     var plan = aiPlan(u);
     infoText = unitInfoRows(u, "次の狙い：" + (plan.reinforce ? "補充要請" :
+          plan.defending && plan.threat ?
+            unitTitle(plan.threat) + "への迎撃（本拠地防衛）" :
           plan.guarding ? plan.objective.name + "の守備" :
           plan.target ? unitTitle(plan.target) + "への攻撃" :
           plan.objective ? plan.objective.name + "への進軍" : "進軍"));

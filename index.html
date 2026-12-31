@@ -152,7 +152,7 @@
 </div>
 <div id="cutinOverlay" hidden aria-live="polite">
   <div id="cutinBand">
-    <img id="cutinFlag" src="assets/flag-ally.webp" alt="">
+    <img id="cutinFlag" src="assets/flag-wave-ally.webp" alt="">
     <div id="cutinKicker"></div>
     <div id="cutinTitle"></div>
     <div id="cutinSub"></div>
@@ -166,11 +166,16 @@
     <div id="guideClose">詳しくはヘルプへ　／　タップで閉じる</div>
   </div>
 </div>
-<div class="overlay" id="storyOverlay" hidden role="button" aria-label="あらすじを進める">
+<div class="overlay" id="storyOverlay" hidden role="button" aria-label="プロローグを進める">
   <div class="card">
-    <div id="storyChapter">第一章</div>
-    <div id="storyTitle">裏切りの同盟</div>
+    <img id="storyEmblem" src="assets/emblem-maritia.webp" alt="マリティア国旗の紋章">
+    <div id="storyChapter">PROLOGUE ― Scene 01</div>
+    <div id="storyTitle">王国の盟約</div>
     <div id="storyText"></div>
+    <figure id="storyFerlara" hidden>
+      <img src="assets/emblem-ferlara.webp" alt="聖フェルラーン王国の紋章（金の竜と三頭のライオン）">
+      <figcaption>宗主国・聖フェルラーン王国</figcaption>
+    </figure>
     <div id="storyFoot"><span id="storyDots"></span><span class="spacer"></span><span id="storyNext">タップで進む</span></div>
     <button class="dbgEntry" id="storyDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
   </div>
@@ -361,7 +366,7 @@
       <button data-dbg="fx-recruit">仲間加入</button>
       <button data-dbg="fx-levelup">レベルアップ</button>
       <button data-dbg="fx-skill">スキル画面</button>
-      <button data-dbg="fx-story">あらすじ</button>
+      <button data-dbg="fx-story">プロローグ</button>
       <button data-dbg="fx-briefing">ブリーフィング</button>
     </div>
     <div class="dbgRow">
