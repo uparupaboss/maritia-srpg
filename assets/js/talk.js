@@ -1,5 +1,7 @@
 /* 会話シーン。openTalk(lines, 背景画像, 見出し) で出撃前会話にもイベントにも使う。
-   lines は「名前「セリフ」」の配列。タップで送り、「スキップ」で閉じる。 */
+   lines は「名前「セリフ」」の配列。タップで送り、「スキップ」で閉じる。
+   登場キャラは通常時の全身立ち絵（透過）を大きく出し、話者だけ明るく拡大、
+   他方は暗く縮小する。立ち絵のない話者（兵士・敵将など）は顔グラ表示。 */
 var talkSeen = {}, talkState = null;
 function talkEl() {
   var el = document.getElementById("talkOverlay");
@@ -29,9 +31,16 @@ function openTalk(lines, bg, title) {
   el.style.backgroundImage = bg ?
     "linear-gradient(rgba(6,14,28,.35),rgba(6,14,28,.85)),url('" + bg + "')" : "";
   el.querySelector(".tkHead b").textContent = title || "";
-  el.querySelector(".tkCast").innerHTML = cast.slice(0, 2).map(function (n, i) {
-    return "<div class='tkActor " + (i ? "right" : "left") + (ENEMY_SPEAKERS[n] ? " enemy" : "") +
-      "' data-name='" + n + "'>" + faceImgHTML(FACE_BY_NAME[n], n) + "</div>";
+  var shown = cast.slice(0, 2);
+  var castEl = el.querySelector(".tkCast");
+  castEl.classList.toggle("solo", shown.length === 1);
+  castEl.innerHTML = shown.map(function (n, i) {
+    var stand = baseStandForName(n);
+    return "<div class='tkActor " + (i ? "right" : "left") +
+      (stand ? " stand" : " face") + (ENEMY_SPEAKERS[n] ? " enemy" : "") +
+      "' data-name='" + n + "'>" +
+      (stand ? "<img src='" + stand + "' alt='" + n + "'>"
+             : faceImgHTML(FACE_BY_NAME[n], n)) + "</div>";
   }).join("");
   talkState = { list: list, at: -1, timer: null };
   el.hidden = false;
@@ -72,3 +81,9 @@ function openSortieTalk(node) {
   talkSeen[node.id] = true;
   openTalk(node.story.split("<br>"), node.fieldBg, node.name + "　出撃前");
 }
+/* 通常時立ち絵を後回しで先読みし、会話を開いたときの表示遅れをなくす */
+setTimeout(function () {
+  Object.keys(STAND_ART).forEach(function (k) {
+    if (STAND_ART[k].base) { var im = new Image(); im.src = STAND_ART[k].base; }
+  });
+}, 1200);

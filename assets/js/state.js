@@ -1307,44 +1307,55 @@ function faceImgHTML(key, name, cls) {
   return "<img src='assets/faces/" + key + ".webp' alt='" + name + "'" +
     (cls ? " class='" + cls + "'" : "") + ">";
 }
-/* クラスチェンジ立ち絵（全身・透過WebP）。顔キー × クラスIDで引く。
-   絵が増えたら assets/stand/ に置いてここへ1行足すだけで、
-   クラス選択画面と編成カードの立ち絵表示に自動で出る。
+/* 全身立ち絵。顔キー × クラスIDで引く。
+   "base" は通常時（クラスチェンジ前・マゼンタ背景から切り抜いた透過WebP）で、
+   会話シーン（talk.js）で使う。クラスIDの分はクラスチェンジ後の姿
+   （白背景・金枠カード）で、クラス選択画面と編成カードに出る。
+   絵が増えたら assets/stand/ に置いてここへ1行足すだけで自動で出る。
    未制作のキャラ／クラスは従来表示のまま。 */
 var STAND_ART = {
   "allen": {
+    "base": "assets/stand/allen-base.webp",
     "paladin": "assets/stand/allen-paladin.webp",
     "lancer": "assets/stand/allen-lancer.webp"
   },
   "baldo": {
+    "base": "assets/stand/baldo-base.webp",
     "hero": "assets/stand/baldo-hero.webp",
     "guard": "assets/stand/baldo-guard.webp"
   },
   "reena": {
+    "base": "assets/stand/reena-base.webp",
     "sniper": "assets/stand/reena-sniper.webp",
     "ranger": "assets/stand/reena-ranger.webp"
   },
   "lugna": {
+    "base": "assets/stand/lugna-base.webp",
     "general": "assets/stand/lugna-general.webp",
     "fortress": "assets/stand/lugna-fortress.webp"
   },
   "theo": {
+    "base": "assets/stand/theo-base.webp",
     "sage": "assets/stand/theo-sage.webp",
     "warlock": "assets/stand/theo-warlock.webp"
   },
   "dorgan": {
+    "base": "assets/stand/dorgan-base.webp",
     "titan": "assets/stand/dorgan-titan.webp",
     "behemoth": "assets/stand/dorgan-behemoth.webp"
   },
   "noa": {
+    "base": "assets/stand/noa-base.webp",
     "dragoon": "assets/stand/noa-dragoon.webp",
     "pike": "assets/stand/noa-pike.webp"
   },
   "kai": {
+    "base": "assets/stand/kai-base.webp",
     "paladin": "assets/stand/kai-paladin.webp",
     "lancer": "assets/stand/kai-lancer.webp"
   },
   "gusto": {
+    "base": "assets/stand/gusto-base.webp",
     "hero": "assets/stand/gusto-hero.webp",
     "guard": "assets/stand/gusto-guard.webp"
   }
@@ -1353,6 +1364,14 @@ function standArtFor(r, classId) {
   var key = r && faceKeyForRoster(r);
   var byClass = key && STAND_ART[key];
   return (byClass && classId && byClass[classId]) || null;
+}
+/* 会話シーン用：話者名から通常時立ち絵を引く（無ければ null＝顔グラ表示）。
+   クラスチェンジ済みでも通常時で統一する（CC立ち絵は白背景カードで、
+   会話背景の上に白い四角が浮くため）。 */
+function baseStandForName(name) {
+  var key = FACE_BY_NAME[name];
+  var byClass = key && STAND_ART[key];
+  return (byClass && byClass.base) || null;
 }
 /* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける */
 function storyHTML(story) {
