@@ -1875,9 +1875,7 @@ function renderSkill() {
         "</small></span><em>常時発動</em></div>";
     }).join("") + "</div>";
   } else {
-    classHtml += "<p class='skClassNone'>未チェンジ。Lv" + CLASS_CHANGE_LV +
-      "でクラスチェンジすると、専用スキルをSP消費なしで自動獲得し、" +
-      "装備枠とは別枠で常時発動します。</p>";
+    classHtml = "<p class='skClassNone'>クラス能力：Lv" + CLASS_CHANGE_LV + "で解放（常時発動）</p>";
   }
   var html = classHtml + "<div class='skBar'><b>SP残り " + sp + "</b><span>" +
     (sp >= 2 ? "共通スキルから任意に選べます" :
@@ -1904,7 +1902,8 @@ function renderSkill() {
 function renderSkillDetail(i, eq, slots, sp) {
   var box = document.getElementById("skillDetail");
   var d = skillPick ? SKILL_BY_ID[skillPick] : null;
-  if (!d) { box.innerHTML = "<p class='skHint'>スキルをタップすると、効果を確認できます。</p>"; return; }
+  box.hidden = !d;
+  if (!d) { box.innerHTML = ""; return; }
   if (d.classId) {
     box.innerHTML = "<div class='skDName'>" + skillIconHTML(d) + "<b>" + d.name +
       "</b><span class='skCost'>クラス能力</span></div><p>" +

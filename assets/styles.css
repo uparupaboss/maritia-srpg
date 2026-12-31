@@ -4077,3 +4077,20 @@ header {
   -webkit-backdrop-filter:none; backdrop-filter:none;
 }
 .classSlide .classAbilityLine { margin:3px 0; }
+
+/* ---------- スキル画面：一覧を広く ---------- */
+#skillOverlay .skFace{width:46px;height:46px}
+#skillOverlay .skName{font-size:18px}
+#skillOverlay .skStats{margin:4px 0}
+#skillOverlay .skSlot{padding:3px 10px}
+#skillOverlay .skSlot small{display:none}
+#skillOverlay .skClassNone{margin:4px 0;font-size:12px;color:var(--sub)}
+#skillOverlay #skillScroll{flex:1 1 0;min-height:0;overflow:auto}
+#skillOverlay .skTile{padding:5px 8px}
+#skillOverlay .skTile img{width:28px;height:28px}
+#skillOverlay #skillMsg:empty{display:none;min-height:0}
+#skillOverlay #skillDetail{min-height:0}
+#skillOverlay #skillDetail[hidden]{display:none}
+/* 編成：SPの赤丸がスライダーに重ならないように */
+#formationOverlay .formationCard .roundEntry .roundBadge{top:-4px;right:-4px}
+#formationOverlay .formationCard .heroActions{margin-top:10px}
