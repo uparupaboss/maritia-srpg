@@ -31,10 +31,17 @@ function openTalk(lines, bg, title) {
   el.style.backgroundImage = bg ?
     "linear-gradient(rgba(6,14,28,.35),rgba(6,14,28,.85)),url('" + bg + "')" : "";
   el.querySelector(".tkHead b").textContent = title || "";
-  var shown = cast.slice(0, 2);
-  var castEl = el.querySelector(".tkCast");
-  castEl.classList.toggle("solo", shown.length === 1);
-  castEl.innerHTML = shown.map(function (n, i) {
+  talkState = { list: list, at: -1, timer: null, cast: cast, shown: cast.slice(0, 2) };
+  renderTalkCast();
+  el.hidden = false;
+  advanceTalk();
+  return true;
+}
+/* 表示は最大2人。3人以上の会話（最終戦など）は話者に合わせて入れ替える */
+function renderTalkCast() {
+  var t = talkState, castEl = talkEl().querySelector(".tkCast");
+  castEl.classList.toggle("solo", t.shown.length === 1);
+  castEl.innerHTML = t.shown.map(function (n, i) {
     var stand = baseStandForName(n);
     return "<div class='tkActor " + (i ? "right" : "left") +
       (stand ? " stand" : " face") + (ENEMY_SPEAKERS[n] ? " enemy" : "") +
@@ -42,10 +49,6 @@ function openTalk(lines, bg, title) {
       (stand ? "<img src='" + stand + "' alt='" + n + "'>"
              : faceImgHTML(FACE_BY_NAME[n], n)) + "</div>";
   }).join("");
-  talkState = { list: list, at: -1, timer: null };
-  el.hidden = false;
-  advanceTalk();
-  return true;
 }
 function advanceTalk() {
   var t = talkState;
@@ -58,6 +61,14 @@ function advanceTalk() {
   }
   if (++t.at >= t.list.length) { closeTalk(); return; }
   var line = t.list[t.at], n = 0;
+  if (line.name && t.cast.indexOf(line.name) >= 0 &&
+      t.shown.indexOf(line.name) < 0) {
+    var prev = t.at > 0 ? t.list[t.at - 1].name : "";
+    var slot = t.shown.indexOf(prev);
+    if (slot < 0 || t.shown.length < 2) slot = t.shown.length - 1;
+    t.shown[slot] = line.name;
+    renderTalkCast();
+  }
   talkEl().querySelector(".tkName").textContent = line.name;
   talkEl().querySelectorAll(".tkActor").forEach(function (a) {
     a.classList.toggle("on", a.getAttribute("data-name") === line.name);
