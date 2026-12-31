@@ -593,6 +593,7 @@ function startBattle(nodeId, force) {
   battleStarted = false;
   fillBriefing();
   document.getElementById("helpOverlay").hidden = false;
+  openSortieTalk(node);
   enemyTurnActive = false;
   bgmSetScene(node.id === 7 ? "boss" : "field");
   say(node.name + "攻略戦：北の" + BASES[enemyHomeId].name + "を制圧せよ。");
