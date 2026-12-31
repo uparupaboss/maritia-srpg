@@ -3501,3 +3501,87 @@ body.debug-on #toast { padding-left:14px; }
   #formationSummary .sumItem b { font-size:16.5px; }
   #formationSummary .sumDim { font-size:10px; }
 }
+
+/* ============================================================
+   10. 背景の青味統一（2026-12-31）
+   基準は勝利画面の暗い紺グラデーション（#142c4c → #081426）。
+   編成の明るい紺・プロローグの青緑・LEGITバーの茶色など、
+   画面ごとにばらついていた背景色をこの1系統に揃える。
+   - 画面背景（body／オーバーレイカード／上下バー／プロローグ）
+     は全て --bg-grad か、その途中色（#10233c／#0d1e36）。
+   - カード内のパネル・行・チップは一段明るい --panel-grad
+     （#1a355c → #10233c）で階層を保つ。ボタン類の紺は不変。
+   - 勝利画面そのもの（紋章・リボン・チップ・ボタン・金光）と
+     敗北・撤退の赤黒、敵カットインの赤は変更しない。
+   ============================================================ */
+:root {
+  --bg-top:#142c4c; --bg-bottom:#081426;
+  --bg-grad:linear-gradient(180deg,#142c4c,#081426 78%);
+  --panel-grad:linear-gradient(180deg,#1a355c,#10233c);
+}
+body { background:var(--bg-grad); }
+/* 戦略・戦術: キャンバス外（レターボックス）も同じ紺に */
+#stage, #stratStage { background:var(--bg-grad); }
+/* 上下バー: 勝利画面グラデーションの途中色でつなぐ */
+header {
+  background:var(--gold-strip-h) bottom / 100% 2px no-repeat,
+    linear-gradient(180deg,rgba(255,240,200,.13),rgba(255,240,200,0) 55%),
+    linear-gradient(180deg,#142c4c,#10233c);
+}
+#legitBar {
+  background:var(--gold-strip-h) bottom / 100% 2px no-repeat,
+    linear-gradient(180deg,rgba(255,240,200,.12),rgba(255,240,200,0) 55%),
+    linear-gradient(180deg,#10233c,#0d1e36);
+}
+#cmd, #stratCmd, #selInfo {
+  background:var(--gold-strip-h) top / 100% 2px no-repeat,
+    linear-gradient(180deg,rgba(255,240,200,.10),rgba(255,240,200,0) 60%),
+    linear-gradient(180deg,#10233c,#081426);
+}
+/* オーバーレイ: 暗転の色味も基準の紺に（結果画面は従来どおり） */
+.overlay:not(.resultOverlay) { background:rgba(8,20,38,.72); }
+/* 全画面カード（編成・斥候・スキル・クラス・ヘルプ・ブリーフィング等） */
+.card {
+  background:var(--bg-grad) padding-box,
+    var(--gold-edge) border-box;
+}
+#formationOverlay .card {
+  background:var(--bg-grad);
+}
+/* 編成のメインカードはパネル階層（一段明るい）へ寄せて暗く統一 */
+.formationCard { background:var(--panel-grad); }
+/* 案内・レベルアップ・仲間加入の小カードも同じ紺地に */
+#guideBar .card, #levelUpOverlay .card, #recruitOverlay .card {
+  background:var(--bg-grad) padding-box,
+    var(--gold-edge) border-box;
+  color:var(--ink);
+}
+#levelUpOverlay {
+  background:radial-gradient(circle at 50% 38%,rgba(29,58,95,.45),rgba(8,20,38,.88) 68%);
+}
+#recruitOverlay { background:rgba(8,20,38,.78); }
+/* プロローグ: 青緑（#1c4258）をやめて基準の紺に */
+#storyOverlay { background:var(--bg-grad); }
+#storyOverlay .card {
+  background:var(--bg-grad) padding-box,
+    var(--gold-edge) border-box;
+}
+/* 拠点情報・トーストも同じ系統に */
+#nodeInfo, #toast {
+  background:linear-gradient(180deg,rgba(20,44,76,.96),rgba(8,20,38,.96)) padding-box,
+    var(--gold-edge) border-box;
+}
+/* スキル画面のパネル類 */
+#skillOverlay .skTile { background:var(--panel-grad); }
+#skillOverlay .skBtns button.sub { background:linear-gradient(180deg,#21406a,#12263f); }
+#skillOverlay .skSlot.on { background:linear-gradient(120deg,#4a3a14,#10233c); }
+.skClassAbility { background:linear-gradient(120deg,#3a2d10,#10233c); }
+/* 制圧カットイン（自軍）の帯: 明るい青を基準の紺へ。敵の赤は不変 */
+#cutinBand {
+  background:linear-gradient(90deg, rgba(8,20,38,0), rgba(13,30,54,.94) 18%, rgba(20,44,76,.96) 50%, rgba(13,30,54,.94) 82%, rgba(8,20,38,0));
+}
+#cutinOverlay {
+  background:radial-gradient(ellipse at center, rgba(8,20,38,.18) 0%, rgba(8,20,38,.66) 78%);
+}
+#recruitOverlay .card { border:2px solid transparent; }
+#recruitKicker { color:#eccd7e; }
