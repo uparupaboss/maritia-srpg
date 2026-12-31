@@ -328,10 +328,6 @@ canvas { display:block; touch-action:none; max-width:100%; max-height:100%; }
 }
 .skillRow.equipped { border-color:#2e8a3c; border-width:2px; }
 /* クラスチェンジ画面 */
-#classHead {
-  flex:none; background:var(--bar); border:1px solid var(--line); border-radius:12px;
-  padding:10px 12px; font-size:15.5px; line-height:1.55; margin:6px 0 4px;
-}
 #classMsg { flex:none; min-height:24px; font-size:14.5px; font-weight:700;
   color:var(--blue); padding:2px 2px 0; }
 @media (prefers-color-scheme: dark) { #classMsg { color:#7fb0f0; } }
@@ -520,7 +516,7 @@ canvas { display:block; touch-action:none; max-width:100%; max-height:100%; }
     padding: 24px 34px 20px; font-size: 16.5px;
     box-shadow: 0 14px 44px rgba(0,0,0,.45);
   }
-  #formationList, #scoutList, #skillList, #classList {
+  #formationList, #scoutList, #skillList {
     display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px;
     align-items: start;
   }
@@ -626,7 +622,7 @@ header .side b.red { color:#ff9a7a; }
 #guideBar .card, #levelUpOverlay .card { color:#f4ecd8;
 }
 #guideTitle, #levelUpTitle { color:#f7ecd0; }
-#formationSummary, #skillHead, #classHead, #helpNow {
+#formationSummary, #skillHead, #helpNow {
   background:rgba(22,41,74,.85); border:1px solid var(--gold-dim);
 }
 #formationMsg, #skillMsg, #classMsg { color:#8fc2ff; }
@@ -842,7 +838,7 @@ header .row { color:#efe3c2; }
     inset 0 1px 0 rgba(255,246,210,.22);
 }
 #nodeInfo .sub { color:#efe3c2; }
-#formationSummary, #skillHead, #classHead, #helpNow, #campaignEval,
+#formationSummary, #skillHead, #helpNow, #campaignEval,
 .unitRow, .scoutRow, .skillRow, .classRow, .helpRow {
   border:1px solid transparent;
   background:linear-gradient(180deg,#1a355c,#10233c) padding-box,
@@ -3744,4 +3740,160 @@ header {
   #formationOverlay .formationCard .roundEntry { height:48px; min-height:48px; }
   #formationOverlay .formFoot button,
   #formationOverlay .formFoot button.sub { min-height:44px; }
+}
+
+/* ============================================================
+   13. クラスチェンジ画面の作り替え（2026-12-31）
+   見出し1行・上の説明カード廃止。分岐は縦スクロールではなく
+   横フリック（scroll-snap）で立ち絵＋説明を比較し、下部の
+   決定ボタンで表示中の分岐を確定する。立ち絵のないキャラは
+   顔表示で同じ構成。余り／不足は立ち絵エリアだけが吸収し、
+   決定ボタンは flex:none で常に見える。
+   ============================================================ */
+#classOverlay .card {
+  padding:12px 14px calc(10px + var(--reserve));
+}
+#classOverlay .ovHead { min-height:44px; }
+#classOverlay .ovHead .spacer { display:none; }
+#classTitle {
+  flex:1; min-width:0; margin:0;
+  font-size:clamp(19px,5.8vw,25px); line-height:1.25;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#classMeta {
+  flex:none; margin:2px 2px 6px;
+  font-size:13.5px; line-height:1.4; color:var(--sub);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#classMeta b { color:#fff3cf; }
+#classCarousel {
+  flex:1; min-height:0; margin:0 -14px;
+  overflow-x:auto; overflow-y:hidden;
+  scroll-snap-type:x mandatory; overscroll-behavior:contain;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  container-type:inline-size;
+}
+#classCarousel::-webkit-scrollbar { display:none; }
+#classTrack {
+  display:flex; gap:12px; height:100%; align-items:stretch;
+  padding:4px 7% 6px; box-sizing:border-box;
+}
+.classSlide {
+  flex:0 0 100%; scroll-snap-align:center; scroll-snap-stop:always;
+  display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  border-radius:16px; padding:10px 14px 12px;
+  border:1px solid transparent;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(47,127,224,.26), transparent 55%),
+    linear-gradient(180deg,#1a355c,#0d2138) padding-box,
+    var(--gold-edge) border-box;
+  box-shadow:inset 0 1px 0 rgba(255,246,210,.18), 0 5px 16px rgba(0,0,0,.38);
+  opacity:.5; transform:scale(.97);
+  transition:opacity .22s ease, transform .22s ease;
+}
+@supports (width:1cqw) {
+  #classTrack { padding-inline:7cqw; }
+  .classSlide { flex-basis:86cqw; }
+}
+.classSlide.current { opacity:1; transform:none; }
+.classSlide .nm {
+  flex:none; display:flex; align-items:center; gap:9px;
+  font-size:24px; font-weight:900; line-height:1.25; color:#fbf0d2;
+  white-space:nowrap;
+}
+.classSlide .classIcon {
+  flex:none; width:34px; height:34px; display:grid; place-items:center;
+  border-radius:50%; font-size:17px; color:#2b1f08;
+  background:linear-gradient(180deg,#fff0b8,#d9b45f);
+  border:1px solid #8a6220; box-shadow:0 2px 7px rgba(0,0,0,.5);
+}
+.classSlide .curTag {
+  font-size:12px; font-weight:900; color:#2b1f08; padding:3px 9px;
+  border-radius:999px; background:linear-gradient(180deg,#fff0b8,#d9b45f);
+  border:1px solid #8a6220;
+}
+/* 立ち絵／顔エリアが余り・不足を吸収する（説明とボタンは押し出さない） */
+.classSlide .classStand {
+  flex:1; min-height:0; height:auto; margin:2px 0;
+}
+.classSlide .classStand { overflow:hidden; }
+.classSlide .classStand img {
+  width:100%; height:100%; max-width:100%; max-height:100%;
+  object-fit:contain;
+}
+.classSlide .classFace img.classFaceImg {
+  width:min(46vw,190px); height:auto; object-fit:cover;
+}
+.classSlide .classFace { place-items:center; }
+.classSlide .classFaceImg {
+  width:min(46vw,190px); height:auto; aspect-ratio:1; object-fit:cover;
+  border-radius:50%; border:3px solid #d9b45f;
+  box-shadow:0 10px 24px rgba(0,0,0,.55);
+}
+.classSlide .classFaceFallback {
+  width:120px; height:120px; display:grid; place-items:center;
+  border-radius:50%; font-size:52px; font-weight:900; color:#2b1f08;
+  background:linear-gradient(180deg,#fff0b8,#d9b45f);
+}
+.classSlide .desc { flex:none; font-size:14.5px; line-height:1.5; }
+.classSlide .classDescMain { font-weight:800; color:#fff3cf; }
+.classSlide .classAbilityLine { margin:4px 0; font-size:13.5px; }
+.classSlide .classAbilityLine .skIconImg { width:30px; height:30px; }
+.classSlide .classSlotLine { color:var(--sub); font-size:13px; }
+#classDots {
+  flex:none; display:flex; justify-content:center; gap:8px; padding:6px 0 2px;
+}
+#classDots i {
+  width:9px; height:9px; border-radius:50%;
+  background:rgba(217,180,95,.35); transition:background .2s ease, transform .2s ease;
+}
+#classDots i.on { background:#eccd7e; transform:scale(1.35); }
+#classOverlay #classMsg {
+  flex:none; min-height:0; padding:2px 2px 0;
+  font-size:13.5px; line-height:1.45;
+}
+#classOverlay #classMsg:empty { display:none; }
+#classFoot {
+  flex:none; display:grid; grid-template-columns:84px 1fr; gap:9px;
+  margin-top:8px;
+}
+#classFoot button { margin-top:0; min-height:58px; }
+#classFoot #classCloseBtn { min-height:58px; font-size:16px; }
+#classDecideBtn {
+  font-size:16px; font-weight:900; color:#2b1f08; letter-spacing:-.01em;
+  border:2px solid transparent; border-radius:14px; cursor:pointer;
+  background:linear-gradient(180deg,#ffc45e,#e8930c) padding-box,
+    var(--gold-edge-deep) border-box;
+  box-shadow:inset 0 1px 0 rgba(255,246,210,.55), 0 3px 10px rgba(0,0,0,.45);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:4px 8px;
+}
+#classDecideBtn:disabled {
+  background:linear-gradient(180deg,#3d434c,#2c3138) padding-box,
+    linear-gradient(#5c6058,#5c6058) border-box;
+  color:#9a958c; cursor:default; box-shadow:none;
+}
+/* 低い画面（実機のシェル分を引いた高さ）でも決定ボタンまで収める */
+@media (orientation: portrait) and (max-height: 800px) {
+  #classOverlay .card { padding-top:8px; }
+  #classOverlay .ovHead { min-height:38px; }
+  #classTitle { font-size:clamp(18px,5.4vw,22px); }
+  #classMeta { font-size:12.5px; margin-bottom:4px; }
+  .classSlide { padding:8px 12px 10px; }
+  .classSlide .nm { font-size:21px; }
+  .classSlide .classIcon { width:30px; height:30px; font-size:15px; }
+  .classSlide .desc { font-size:13.5px; line-height:1.45; }
+  .classSlide .classAbilityLine { font-size:12.5px; }
+  .classSlide .classAbilityLine .skIconImg { width:26px; height:26px; }
+  #classDots { padding-top:4px; }
+  #classFoot button, #classFoot #classCloseBtn { min-height:52px; }
+  #classDecideBtn { font-size:15px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .classSlide .nm { font-size:19px; }
+  .classSlide .desc { font-size:12.5px; }
+  .classSlide .classAbilityLine { font-size:11.5px; margin:2px 0; }
+  #classFoot button, #classFoot #classCloseBtn { min-height:48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .classSlide, #classDots i { transition:none; }
 }

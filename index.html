@@ -117,10 +117,16 @@
   <div class="card">
     <div class="ovHead"><h1 id="classTitle">クラスチェンジ</h1><span class="spacer"></span>
       <button class="iconbtn helpOpenBtn" data-help-cat="class" aria-label="ヘルプ">？</button></div>
-    <div id="classHead"></div>
+    <div id="classMeta"></div>
+    <div id="classCarousel" aria-label="分岐クラス（横フリックで比較）">
+      <div id="classTrack"></div>
+    </div>
+    <div id="classDots" aria-hidden="true"></div>
     <div id="classMsg" aria-live="polite"></div>
-    <div class="scroll" id="classScroll"><div id="classList"></div></div>
-    <button id="classCloseBtn">戻る</button>
+    <div class="formFoot" id="classFoot">
+      <button class="sub" id="classCloseBtn">戻る</button>
+      <button id="classDecideBtn">クラスチェンジ決定</button>
+    </div>
   </div>
 </div>
 <div class="overlay" id="standOverlay" hidden role="button" aria-label="立ち絵を閉じる">

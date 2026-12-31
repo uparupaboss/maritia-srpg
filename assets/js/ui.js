@@ -1981,60 +1981,154 @@ function classAbilityLineHTML(def, ex) {
     ex.desc.replace(/／段階/g, "") +
     "（CCで自動獲得・SP消費なし・別枠常時発動）</span></div>";
 }
+/* 横フリックで分岐を比較し、下部の決定ボタンで表示中の分岐に確定する。
+   上の説明カードは置かず、見出し1行＋メタ1行＋立ち絵／顔＋説明だけ。 */
+var classSelId = null, classCarouselLock = false;
+function classDefs(i) { return CLASSES[ALLY_ROSTER[i].kind] || []; }
+function classSelDef() {
+  if (classUnitIndex == null) return null;
+  var defs = classDefs(classUnitIndex);
+  for (var k = 0; k < defs.length; k++)
+    if (defs[k].id === classSelId) return defs[k];
+  return defs[0] || null;
+}
+/* 選択の見た目と決定ボタンだけ更新（再描画しないのでフリックを殺さない） */
+function markClassSelection() {
+  document.querySelectorAll(".classSlide").forEach(function (c) {
+    c.classList.toggle("current",
+      c.getAttribute("data-class-id") === classSelId);
+  });
+  document.querySelectorAll("#classDots i").forEach(function (d) {
+    d.classList.toggle("on", d.getAttribute("data-class-id") === classSelId);
+  });
+  if (classUnitIndex == null || !campaign) return;
+  var i = classUnitIndex, lv = campaign.rosterLv[i], cl = rosterClass(i);
+  var def = classSelDef(), btn = document.getElementById("classDecideBtn");
+  if (!btn || !def) return;
+  if (cl) {
+    btn.disabled = true;
+    btn.textContent = cl.id === def.id ? "現在のクラス" : "クラスチェンジ済み";
+  } else if (lv < CLASS_CHANGE_LV) {
+    btn.disabled = true;
+    btn.textContent = "Lv" + CLASS_CHANGE_LV + "で解放";
+  } else {
+    btn.disabled = false;
+    btn.textContent =
+      armState.key === "class:" + i + ":" + def.id
+        ? def.name + "？もう一度押して確定"
+        : def.name + "にクラスチェンジ決定";
+  }
+}
+function scrollClassTo(id, smooth) {
+  var box = document.getElementById("classCarousel");
+  var card = document.querySelector(
+    ".classSlide[data-class-id='" + id + "']");
+  if (!box || !card || document.getElementById("classOverlay").hidden) return;
+  var br = box.getBoundingClientRect(), cr = card.getBoundingClientRect();
+  if (!br.width || !cr.width) return;
+  var left = box.scrollLeft +
+    (cr.left + cr.width / 2) - (br.left + br.width / 2);
+  left = Math.max(0, Math.min(box.scrollWidth - box.clientWidth, left));
+  classCarouselLock = true;
+  scrollClassTo._target = left;
+  box.scrollTo({ left: left, behavior: smooth && !coinReduceMotion &&
+    !window.__FAST ? "smooth" : "auto" });
+  clearTimeout(scrollClassTo._t);
+  scrollClassTo._t = setTimeout(function () {
+    classCarouselLock = false;
+  }, smooth ? 900 : 60);
+}
+function classCarouselSync() {
+  var box = document.getElementById("classCarousel");
+  if (!box || document.getElementById("classOverlay").hidden) return;
+  if (classCarouselLock) {
+    if (Math.abs(box.scrollLeft - (scrollClassTo._target || 0)) < 3)
+      classCarouselLock = false;
+    return;
+  }
+  var br = box.getBoundingClientRect(), center = br.left + br.width / 2;
+  var best = null, bd = Infinity;
+  document.querySelectorAll(".classSlide").forEach(function (c) {
+    var cr = c.getBoundingClientRect();
+    var d = Math.abs(cr.left + cr.width / 2 - center);
+    if (d < bd) { bd = d; best = c; }
+  });
+  if (!best) return;
+  var id = best.getAttribute("data-class-id");
+  if (id !== classSelId) {
+    classSelId = id;
+    /* 分岐を変えたら確定待ちは解除する（別分岐の誤確定防止） */
+    if (armState.key && armState.key.indexOf("class:") === 0) {
+      disarmConfirm("class:");
+      classMsg = "";
+      document.getElementById("classMsg").textContent = "";
+    }
+    se("select");
+    markClassSelection();
+  }
+}
 function renderClass() {
   if (classUnitIndex == null || !campaign) return;
   var i = classUnitIndex, r = ALLY_ROSTER[i], t = TYPE[r.kind];
   var lv = campaign.rosterLv[i], cl = rosterClass(i);
+  var defs = classDefs(i);
+  if (!defs.some(function (d) { return d.id === classSelId; }))
+    classSelId = cl ? cl.id : (defs[0] && defs[0].id);
   document.getElementById("classTitle").textContent =
-    r.name + t.label + "のクラスチェンジ";
-  document.getElementById("classHead").innerHTML =
-    (faceKeyForRoster(r) ? "<div class='headFaceRow'>" +
-      faceImgHTML(faceKeyForRoster(r), r.name + t.label) + "<div>" : "") +
-    "現在：<b>" + (cl ? cl.name : t.label) + "</b>　Lv" + lv +
-    "　装備枠 " + equippedIds(i).length + "/" + equipSlots(i) + "<br>" +
-    (cl ? "クラスチェンジ済み。装備枠" + equipSlots(i) +
-        "つ・クラス特有の技・クラス能力（別枠・常時発動）が使えます。" :
-      "条件：<b>Lv" + CLASS_CHANGE_LV + "以上</b>（現在Lv" + lv + "）" +
-      (lv >= CLASS_CHANGE_LV ? "　<b>条件を満たしています！</b>" :
-        "　あと経験値 " + (expNeed(lv) - campaign.rosterExp[i]) + " でLv" + (lv + 1)) +
-      "<br>装備枠+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) +
-        "）＋クラス特有の技＋クラス能力（SP消費なしで自動獲得・別枠常時発動）。分岐は一度だけ。") +
-    (faceKeyForRoster(r) ? "</div></div>" : "");
+    r.name + "のクラスチェンジ";
+  document.getElementById("classMeta").innerHTML =
+    "現在 <b>" + (cl ? cl.name : t.label) + "</b>　Lv" + lv +
+    "　装備枠 " + equippedIds(i).length + "/" + equipSlots(i) +
+    (cl ? "　クラスチェンジ済み" :
+      lv >= CLASS_CHANGE_LV
+        ? "　<b>条件達成！</b>"
+        : "　条件 Lv" + CLASS_CHANGE_LV + "以上（あと経験値 " +
+          (expNeed(lv) - campaign.rosterExp[i]) + "）");
   document.getElementById("classMsg").textContent = classMsg;
-  var html = "";
-  (CLASSES[r.kind] || []).forEach(function (def) {
+  var face = faceKeyForRoster(r);
+  var html = "", dots = "";
+  defs.forEach(function (def) {
     var isCur = cl && cl.id === def.id;
     var stand = standArtFor(r, def.id);
-    html += "<div class='classRow" + (isCur ? " current" : "") +
-      (stand ? " hasStand" : "") + "'>" +
-      (stand ? "<figure class='classStand'>" +
-        "<img src='" + stand + "' alt='" + r.name + "（" + def.name +
-        "）の立ち絵'></figure>" : "") +
-      "<div class='nm'>" + def.icon + "　" + def.name +
-      (isCur ? "（現在のクラス）" : "") + "</div>" +
-      "<div class='desc'>" + def.desc +
+    html += "<div class='classSlide" + (isCur ? " isCurrentClass" : "") +
+      (stand ? " hasStand" : " noStand") +
+      "' data-class-id='" + def.id + "'>" +
+      "<div class='nm'><span class='classIcon'>" + def.icon + "</span>" +
+      def.name +
+      (isCur ? "<span class='curTag'>現在のクラス</span>" : "") + "</div>" +
+      (stand
+        ? "<figure class='classStand'><img src='" + stand + "' alt='" +
+          r.name + "（" + def.name + "）の立ち絵'></figure>"
+        : "<figure class='classStand classFace'>" +
+          (face ? faceImgHTML(face, r.name + "（" + def.name + "）", "classFaceImg")
+                : "<span class='classFaceFallback'>" + def.icon + "</span>") +
+          "</figure>") +
+      "<div class='desc'><div class='classDescMain'>" + def.desc + "</div>" +
       classAbilityLineHTML(def, def.excl) +
       (def.excl2 ? classAbilityLineHTML(def, def.excl2) : "") +
-      "装備枠：+1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) + "）</div>" +
-      (cl ? "" :
-        "<button data-class='" + def.id + "'" +
-        (lv < CLASS_CHANGE_LV ? " disabled" : "") + ">" +
-        (lv < CLASS_CHANGE_LV ? "Lv" + CLASS_CHANGE_LV + "で解放" :
-          armState.key === "class:" + i + ":" + def.id ? def.name + "？" :
-          def.name + "にする") + "</button>") +
-      "</div>";
+      "<div class='classSlotLine'>" +
+      (cl ? "装備枠 " + equipSlots(i) + "つ"
+          : "装備枠 +1（" + equipSlots(i) + "→" + (equipSlots(i) + 1) +
+            "）・分岐は一度だけ") +
+      "</div></div></div>";
+    dots += "<i data-class-id='" + def.id + "'></i>";
   });
-  document.getElementById("classList").innerHTML = html;
+  document.getElementById("classTrack").innerHTML = html;
+  document.getElementById("classDots").innerHTML = dots;
+  markClassSelection();
+  /* 再描画でフリック位置が先頭へ戻らないよう選択中へ合わせ直す */
+  scrollClassTo(classSelId, false);
 }
 function openClass(i, silent) {
   document.getElementById("skillOverlay").hidden = true;
   classUnitIndex = i;
   classMsg = "";
+  classSelId = null;
   disarmConfirm("class:");
   renderClass();
   document.getElementById("classOverlay").hidden = false;
   bgmSyncScene();   /* prep継続 */
-  document.getElementById("classScroll").scrollTop = 0;
+  scrollClassTo(classSelId, false);
   if (!silent) se("info");
 }
 function closeClass() {
@@ -2471,17 +2565,40 @@ document.getElementById("skillResetBtn").addEventListener("click", function () {
     renderSkill();
   }
 });
-document.getElementById("classOverlay").addEventListener("click", function (ev) {
-  var btn = ev.target.closest ? ev.target.closest("button[data-class]") : null;
-  if (!btn || btn.disabled || classUnitIndex == null) return;
-  var id = btn.getAttribute("data-class");
-  var def = CLASS_BY_ID[id];
-  var msg = def.name + "への分岐は一度だけです。もう一度「" + def.name +
-    "？」を押すと確定します。";
-  if (!confirmTwice("class:" + classUnitIndex + ":" + id, btn, def.name + "？",
-        msg, function () { classChange(classUnitIndex, id); }, renderClass)) {
+document.getElementById("classCarousel").addEventListener("scroll", function () {
+  if (window.requestAnimationFrame)
+    requestAnimationFrame(classCarouselSync);
+  else classCarouselSync();
+}, { passive: true });
+/* 覗いている隣の分岐をタップしたらそちらへ寄せる */
+document.getElementById("classTrack").addEventListener("click", function (ev) {
+  var slide = ev.target.closest ? ev.target.closest(".classSlide") : null;
+  if (!slide) return;
+  var id = slide.getAttribute("data-class-id");
+  if (id && id !== classSelId) {
+    classSelId = id;
+    if (armState.key && armState.key.indexOf("class:") === 0) {
+      disarmConfirm("class:");
+      classMsg = "";
+      document.getElementById("classMsg").textContent = "";
+    }
+    se("select");
+    markClassSelection();
+    scrollClassTo(id, true);
+  }
+});
+document.getElementById("classDecideBtn").addEventListener("click", function () {
+  if (this.disabled || classUnitIndex == null) return;
+  var def = classSelDef();
+  if (!def) return;
+  var msg = def.name + "への分岐は一度だけです。もう一度決定ボタンを押すと確定します。";
+  if (!confirmTwice("class:" + classUnitIndex + ":" + def.id, this,
+        def.name + "？もう一度押して確定",
+        msg, function () { classChange(classUnitIndex, def.id); },
+        function () { classMsg = ""; renderClass(); })) {
     classMsg = msg;
-    renderClass();
+    document.getElementById("classMsg").textContent = msg;
+    markClassSelection();
   }
 });
 document.getElementById("classCloseBtn").addEventListener("click", function () {
