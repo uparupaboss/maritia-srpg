@@ -3148,3 +3148,335 @@ body.debug-on #toast { padding-left:14px; }
 #deployFlags .flagSlot { height:12px; border-radius:3px; background:#2f7fe0; border:1px solid #eccd7e; }
 #deployFlags .flagSlot.empty { background:#0a1628; border-color:#4a5a78; }
 #deployFlags .flagSlot img { display:none; }
+
+/* ============================================================
+   9. 編成画面UI刷新フェーズ5（素材組み込み）
+   フェーズ1〜4の生成シートから切り出した部品（assets/ui/）を
+   9スライス（border-image）で適用。角装飾・端部装飾は伸縮で
+   潰れない。整理済みの配置（紋章非表示／装備左下・兵科右下／
+   下段3ボタン同高／出撃枠の棒表示）は維持。判定・数値は不変。
+   ============================================================ */
+/* 全体フレーム（フェーズ1） */
+#formationOverlay .card {
+  border:0 solid transparent; border-radius:0;
+  border-image-source:url(ui/outer-frame.webp);
+  border-image-slice:28% 12%;
+  border-image-width:30px 24px;
+  border-image-repeat:stretch;
+  padding:16px 18px calc(12px + var(--reserve));
+}
+#formationCarousel { margin-inline:-6px; }
+/* 見出し・ヘッダー（翼紋章／HELPアイコン／斥候プレート） */
+#formationOverlay .ovHead h1::before {
+  content:""; display:inline-block; width:42px; height:36px;
+  margin-right:6px; vertical-align:-10px;
+  background:url(ui/emblem-wings.webp) center/contain no-repeat;
+}
+#formationOverlay .helpOpenBtn {
+  width:44px; height:44px; padding:0; font-size:0;
+  border:none; border-radius:50%; box-shadow:none;
+  background:url(ui/icon-help.webp) center/contain no-repeat;
+}
+#scoutOpenBtn {
+  min-height:44px; padding:4px 16px; color:#fff3cf;
+  background:#0d2138; border:0 solid transparent; border-radius:0;
+  border-image-source:url(ui/plate.webp);
+  border-image-slice:20% 19% fill; border-image-width:9px 20px;
+  border-image-repeat:stretch;
+}
+#scoutOpenBtn::before {
+  content:""; display:inline-block; width:20px; height:21px;
+  margin-right:5px; vertical-align:-5px;
+  background:url(ui/icon-book.webp) center/contain no-repeat;
+}
+/* 上部情報バー: プレート枠＋アイコン（巻物・金貨袋・ハート・星） */
+#formationSummary .sumItem {
+  border:0 solid transparent; border-radius:0; min-height:46px;
+  background:#0d2138;
+  border-image-source:url(ui/plate.webp);
+  border-image-slice:20% 19% fill; border-image-width:8px 16px;
+  border-image-repeat:stretch;
+}
+#formationSummary .sumDim::before {
+  content:""; display:inline-block; width:15px; height:16px;
+  margin-right:3px; vertical-align:-3px;
+  background:center/contain no-repeat;
+}
+#formationSummary .sumItem:nth-child(1) .sumDim::before { background-image:url(ui/icon-scroll.webp); }
+#formationSummary .sumItem:nth-child(2) .sumDim::before { background-image:url(ui/icon-money.webp); }
+#formationSummary .sumItem:nth-child(3) .sumDim::before { background-image:url(ui/icon-heart.webp); }
+#formationSummary .sumItem:nth-child(4) .sumDim::before { background-image:url(ui/icon-star.webp); }
+/* 出撃枠: 棒表示は維持、獅子紋章と旗アイコンを添える */
+#deployFlags .flagLabel::before {
+  content:""; display:inline-block; width:20px; height:25px;
+  margin-right:4px; vertical-align:-8px;
+  background:url(ui/emblem-lion.webp) center/contain no-repeat;
+}
+#deployFlags .flagCount::before {
+  content:""; display:inline-block; width:17px; height:18px;
+  margin-right:3px; vertical-align:-4px;
+  background:url(ui/icon-flag.webp) center/contain no-repeat;
+}
+/* 顔一覧: リング（通常／選択中グロー）。出撃中=鮮明、待機=暗く */
+#formationFaces .facePick img.faceImg {
+  width:78%; border:none; box-shadow:none;
+}
+#formationFaces .facePick::after {
+  content:""; position:absolute; left:50%; top:50%; z-index:1;
+  width:102%; aspect-ratio:440/451; pointer-events:none;
+  transform:translate(-50%,-50%);
+  background:url(ui/ring.webp) center/contain no-repeat;
+}
+#formationFaces .facePick.bench::after { filter:grayscale(.65) brightness(.68); }
+#formationFaces .facePick.deployed::after { filter:saturate(1.15) brightness(1.06); }
+#formationFaces .facePick.selected::after {
+  width:114%;
+  background-image:url(ui/ring-selected.webp);
+  filter:drop-shadow(0 0 7px rgba(242,201,76,.8));
+}
+#formationFaces button.facePick.ccReady img.faceImg {
+  border:none; box-shadow:none;
+}
+#formationFaces .faceShine { left:11%; width:78%; }
+#formationFaces .faceLv {
+  z-index:2; padding:2px 9px; border:none; color:#ffe9a8;
+  background:url(ui/plate.webp) center/100% 100% no-repeat;
+}
+/* メインカード枠（フェーズ1） */
+.formationCard {
+  border:0 solid transparent; border-radius:0;
+  background:#0a1e3a;
+  border-image-source:url(ui/card-frame.webp);
+  border-image-slice:30% 15% fill;
+  border-image-width:36px 30px;
+  border-image-repeat:stretch;
+  padding:24px 22px 22px;
+  box-shadow:0 6px 18px rgba(0,0,0,.45);
+}
+/* 主役の顔: 選択リングに収める。装備スキル左下・兵科バッジ右下は維持 */
+.formationCard .heroCoin::after {
+  content:""; position:absolute; inset:-5%; z-index:2; pointer-events:none;
+  background:url(ui/ring-selected.webp) center/contain no-repeat;
+  filter:drop-shadow(0 3px 8px rgba(0,0,0,.55));
+}
+.formationCard.bench .heroCoin::after {
+  background-image:url(ui/ring.webp); filter:grayscale(.4) brightness(.8);
+}
+.formationCard .heroFace, .formationCard .heroCoinBack {
+  inset:11.5%; width:77%; height:77%;
+  border:none; box-shadow:0 4px 14px rgba(0,0,0,.5);
+}
+.formationCard .heroClassIcon {
+  z-index:3; width:40px; height:40px; right:-6px; bottom:-6px;
+}
+.formationCard .heroEmblems { z-index:3; left:-6px; bottom:-6px; }
+.formationCard .heroEmblem { width:38px; height:38px; }
+/* 能力値タイル＋アイコン（剣・盾・ブーツ・弓・旗） */
+.heroStat {
+  border:0 solid transparent; border-radius:0; min-height:52px;
+  background:rgba(6,16,30,.55);
+  border-image-source:url(ui/tile.webp);
+  border-image-slice:17% fill; border-image-width:7px;
+  border-image-repeat:stretch;
+}
+.heroStat span::before {
+  content:""; display:inline-block; width:15px; height:16px;
+  margin-right:2px; vertical-align:-3px;
+  background:center/contain no-repeat;
+}
+.heroStats .heroStat:nth-child(1) span::before { background-image:url(ui/icon-sword.webp); }
+.heroStats .heroStat:nth-child(2) span::before { background-image:url(ui/icon-shield.webp); }
+.heroStats .heroStat:nth-child(3) span::before { background-image:url(ui/icon-boot.webp); }
+.heroStats .heroStat:nth-child(4) span::before { background-image:url(ui/icon-bow.webp); }
+.heroStats .heroStat:nth-child(5) span::before { background-image:url(ui/icon-flag.webp); }
+/* 兵数・EXPゲージ（フェーズ2: 枠画像＋可変フィル質感） */
+.heroHpLabel::before {
+  content:""; display:inline-block; width:17px; height:18px;
+  margin-right:3px; vertical-align:-4px;
+  background:url(ui/icon-heart.webp) center/contain no-repeat;
+}
+.heroHpState::before {
+  content:""; display:inline-block; width:17px; height:18px;
+  margin-right:3px; vertical-align:-4px;
+  background:url(ui/icon-flag.webp) center/contain no-repeat;
+}
+.formationCard.bench .heroHpState::before { filter:grayscale(.8) brightness(.7); }
+.formationCard .heroHpGauge, .formationCard .heroExp {
+  height:20px; margin:6px 0 0; padding:4px 32px;
+  border-radius:0; box-shadow:none; overflow:hidden;
+  background:center/100% 100% no-repeat;
+}
+.formationCard .heroHpGauge { background-image:url(ui/gauge-hp-frame.webp); }
+.formationCard .heroExp { height:18px; padding:3px 30px;
+  background-image:url(ui/gauge-exp-frame.webp); }
+.formationCard .heroHpGauge i, .formationCard .heroExp i {
+  border-radius:999px; background:center/cover no-repeat;
+}
+.formationCard .heroHpGauge i {
+  background-image:url(ui/gauge-hp-fill.webp);
+  box-shadow:0 0 8px rgba(64,140,255,.55);
+}
+.formationCard .heroHpGauge.nearCap i {
+  background-image:url(ui/gauge-exp-fill.webp);
+  box-shadow:0 0 10px rgba(242,201,76,.7);
+}
+.formationCard .heroExp i {
+  background-image:url(ui/gauge-exp-fill.webp);
+  box-shadow:0 0 8px rgba(242,201,76,.55);
+}
+/* スライダー: トラック画像＋フィル質感＋宝石つまみ */
+.sliderWrap {
+  padding:0 4px;
+  background:url(ui/slider-track.webp) center/100% 22px no-repeat;
+}
+.formationHpSlider::-webkit-slider-runnable-track {
+  height:14px; border:none; border-radius:999px; box-shadow:none;
+  background-image:url(ui/gauge-hp-fill.webp);
+  background-size:var(--fill) 100%; background-repeat:no-repeat;
+  background-position:left center;
+}
+.formationHpSlider.nearCap::-webkit-slider-runnable-track {
+  background-image:url(ui/gauge-exp-fill.webp);
+  box-shadow:0 0 12px rgba(242,201,76,.65);
+}
+.formationHpSlider::-webkit-slider-thumb {
+  width:36px; height:36px; margin-top:-11px;
+  border:none; border-radius:50%;
+  background:url(ui/slider-knob.webp) center/contain no-repeat;
+  box-shadow:none; filter:drop-shadow(0 3px 6px rgba(0,0,0,.6));
+}
+.formationHpSlider::-moz-range-track {
+  height:14px; border:none; border-radius:999px; background:transparent;
+}
+.formationHpSlider::-moz-range-progress {
+  height:14px; border-radius:999px;
+  background:url(ui/gauge-hp-fill.webp) center/cover no-repeat;
+}
+.formationHpSlider.nearCap::-moz-range-progress {
+  background-image:url(ui/gauge-exp-fill.webp);
+}
+.formationHpSlider::-moz-range-thumb {
+  width:34px; height:34px; border:none; border-radius:50%;
+  background:url(ui/slider-knob.webp) center/contain no-repeat;
+}
+.sliderTicks { left:22px; right:22px; bottom:0; }
+/* スライダー脇ボタン: 小プレート */
+.heroSliderRow button {
+  color:#fff3cf; text-shadow:0 1px 3px rgba(0,0,0,.7);
+  background:#0d2138; border:0 solid transparent; border-radius:0;
+  border-image-source:url(ui/plate-b.webp);
+  border-image-slice:20% 19% fill; border-image-width:8px 11px;
+  border-image-repeat:stretch; padding:2px 0;
+}
+/* ボタン群（フェーズ1: 通常／押下／選択中） */
+#formationOverlay .heroDeployBtn,
+#formationOverlay .formFoot button {
+  color:#fff8e6; text-shadow:0 1px 3px rgba(0,0,0,.75);
+  background:#0d2138;
+  /* border一括指定はborder-imageを消すのでロングハンドで */
+  border-width:0; border-style:solid; border-color:transparent;
+  border-radius:0 !important; box-shadow:none;
+  border-image-repeat:stretch;
+}
+#formationOverlay .formationCard .heroDeployBtn.benchBtn,
+#formationOverlay .formFoot #formationCloseBtn {
+  background:#0d2138; border:0 solid transparent;
+  border-image-source:url(ui/btn-normal.webp);
+  border-image-slice:14% 17% fill; border-image-width:12px 28px;
+  border-image-repeat:stretch;
+}
+#formationOverlay .formationCard .heroDeployBtn:not(.benchBtn),
+#formationOverlay .formFoot #formationConfirmBtn {
+  background:#0d2138; border:0 solid transparent;
+  border-image-source:url(ui/btn-selected.webp);
+  border-image-slice:16% 17% fill; border-image-width:14px 30px;
+  border-image-repeat:stretch;
+}
+#formationOverlay .formFoot #formationConfirmBtn { border-image-width:13px 26px; }
+#formationConfirmBtn::before {
+  content:""; display:inline-block; width:21px; height:20px;
+  margin-right:5px; vertical-align:-4px;
+  background:url(ui/emblem-laurel.webp) center/contain no-repeat;
+}
+#formationOverlay .formFoot #formationSaveBtn {
+  background:#0d2138; border:0 solid transparent;
+  border-image-source:url(ui/btn-save.webp);
+  border-image-slice:15% 19% fill; border-image-width:11px 17px;
+  border-image-repeat:stretch;
+}
+#formationOverlay .heroDeployBtn:active:not(:disabled),
+#formationOverlay .formFoot button:active:not(:disabled),
+#scoutOpenBtn:active, .heroSliderRow button:active:not(:disabled) {
+  border-image-source:url(ui/btn-pressed.webp);
+  border-image-slice:14% 17% fill;
+}
+/* スキル／クラス: タイル枠。同高の角丸配置は維持し枠だけ差し替え */
+#formationOverlay .formationCard .roundEntry {
+  color:#f4ecd8 !important; border-radius:0 !important;
+  background:#0d2138 !important;
+  border-width:0 !important; border-style:solid !important;
+  border-color:transparent !important;
+  /* 旧ルールの border一括 !important が border-image を消すためこちらも !important */
+  border-image-source:url(ui/tile.webp) !important;
+  border-image-slice:17% fill !important;
+  border-image-width:9px !important;
+  border-image-repeat:stretch !important;
+  box-shadow:0 3px 9px rgba(0,0,0,.45) !important;
+}
+.formationCard .roundEntry .roundIconImg { width:27px; height:27px; }
+.formationCard .roundEntry.ready {
+  background:#14305a !important;
+  filter:brightness(1.16) saturate(1.2);
+  box-shadow:0 0 15px rgba(242,201,76,.7) !important;
+  color:#ffe9a8 !important;
+}
+.formationCard .roundEntry .roundSub {
+  top:-7px; right:-5px; padding:3px 8px; border:none; color:#ffe9a8;
+  background:url(ui/plate.webp) center/100% 100% no-repeat;
+}
+/* 通知バッジ（赤） */
+.roundEntry .roundBadge {
+  right:-7px; top:-9px; min-width:27px; height:27px; padding:0 4px;
+  border:none; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.65);
+  background:url(ui/badge-red.webp) center/100% 100% no-repeat;
+}
+/* DEBUGバッジ（フェーズ2の金バッジ＋歯車） */
+#debugChip {
+  padding:7px 14px 7px 10px; border:none; color:#2b1f08;
+  background:url(ui/plate.webp) center/100% 100% no-repeat;
+}
+#debugChip::before {
+  content:""; display:inline-block; width:18px; height:19px;
+  margin-right:4px; vertical-align:-5px;
+  background:url(ui/icon-gear.webp) center/contain no-repeat;
+}
+/* 横画面（広い）: カード余白を広げる */
+@media (min-width: 860px) and (min-height: 540px) and (min-aspect-ratio: 5/4) {
+  .formationCard { padding:30px 34px 28px; }
+  #formationCarousel { margin-inline:-18px; }
+}
+/* 横画面（低い）: 枠を薄くし、兵数ゲージはスライダーに任せて隠す */
+@media (orientation: landscape) and (max-height: 560px) {
+  #formationOverlay .card {
+    border-image-width:22px 18px;
+    padding:10px 14px calc(8px + var(--reserve));
+  }
+  .formationCard {
+    border-image-width:28px 24px; padding:16px 18px 14px;
+  }
+  .formationCard .heroHpGauge { display:none; }
+  .formationCard .heroExp { height:15px; padding:2px 26px; margin-top:4px; }
+  .heroStat { min-height:44px; }
+  #formationSummary .sumItem { min-height:40px; }
+}
+@media (max-width:560px) {
+  #formationOverlay .card { padding-left:14px; padding-right:14px; }
+  .formationCard { padding:22px 17px 20px; }
+  .formationCard .heroCoin { width:clamp(88px,29vw,112px); }
+  .formationCard .heroTop { gap:10px; }
+  .heroStats { gap:4px; }
+  .heroStat { border-image-width:5px; padding:2px 0 3px; min-height:50px; }
+  .heroStat span { font-size:10px; }
+  .heroStat span::before { width:13px; height:14px; margin-right:1px; }
+  .heroStat b { font-size:16.5px; }
+}

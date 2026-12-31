@@ -1525,6 +1525,9 @@ function formationCardHTML(i, dep) {
   }
   var faceKey = faceKeyForRoster(r);
   var classKey = CLASS_ICON_BY_KIND[r.kind];
+  /* 兵科ミニバッジ（UI刷新フェーズ4素材）。未対応の兵科は従来アイコン */
+  var kindBadge = { "騎":"cavalry", "歩":"infantry", "弓":"archer",
+    "重":"armor", "術":"mage", "槍":"spear", "巨":"giant" }[r.kind];
   return "<article class='formationCard" +
       (i === formationSelIndex ? " current" : "") + (on ? "" : " bench") +
       "' data-i='" + i + "' aria-label='" + r.name + t.label + "'>" +
@@ -1536,8 +1539,10 @@ function formationCardHTML(i, dep) {
           "<img class='heroCoinBack' src='assets/class-icons/" + classKey +
             "-ally.webp' alt='' aria-hidden='true'>" +
         "</div>" +
-        "<img class='heroClassIcon' src='assets/class-icons/" + classKey +
-          "-ally.webp' alt='' aria-hidden='true'>" +
+        "<img class='heroClassIcon' src='" + (kindBadge ?
+          "assets/ui/kind-" + kindBadge + ".webp" :
+          "assets/class-icons/" + classKey + "-ally.webp") +
+          "' alt='' aria-hidden='true'>" +
         "<span class='heroEmblems'>" + emblems + "</span>" +
       "</div>" +
       "<div class='heroInfo'>" +
@@ -1568,6 +1573,8 @@ function formationCardHTML(i, dep) {
       "<span class='heroHpMax'>/ " + max + "（指揮上限）</span>" +
       "<span class='heroHpState'>" + (on ? "出撃中" : "待機") + "</span>" +
     "</div>" +
+    "<div class='bar hp heroHpGauge" + (nearCap ? " nearCap" : "") +
+      "' aria-hidden='true'><i style='width:" + fillPct + "%'></i></div>" +
     "<div class='bar exp heroExp'><i style='width:" + expPct + "%'></i></div>" +
     "<div class='heroSliderRow'>" +
       "<button data-act='minus' data-i='" + i + "'" +
@@ -2365,6 +2372,12 @@ document.getElementById("formationOverlay").addEventListener("input", function (
   slider.style.setProperty("--fill", Math.round(target / max * 100) + "%");
   slider.classList.toggle("nearCap", target >= max * 0.9);
   var card = slider.closest ? slider.closest(".formationCard") : null;
+  var gauge = card ? card.querySelector(".heroHpGauge") : null;
+  if (gauge) {
+    gauge.classList.toggle("nearCap", target >= max * 0.9);
+    var gi = gauge.querySelector("i");
+    if (gi) gi.style.width = Math.round(target / max * 100) + "%";
+  }
   var num = card ? card.querySelector(".heroHpNum") : null;
   if (num) {
     var from = parseInt(num.value != null ? num.value : num.textContent, 10) ||
