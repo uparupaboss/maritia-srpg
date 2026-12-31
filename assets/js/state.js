@@ -1302,14 +1302,15 @@ function nodeHasRecruit(node) {
 /* 顔グラ: 資料シート（senjyutsu-srpg/prototypes/characters）の通常顔・兜を
    assets/faces/ に切り出したもの。USE_FACES=falseで従来の漢字表示に戻る。
    自軍は全員本人、敵モブは兵種別の兜/フード/仮面、巨人は顔あり、
-   ボス（ヴォルネイ・ジャルク）は近衛騎士。ガストは加入前は敵隊長として
-   赤リング、加入後は自軍として青リング（陣営は team で決まる）。 */
+   ボスはヴォルネイ＝近衛騎士、ジャルク＝本人の顔（立ち絵から切り出し）。
+   ガストは加入前は敵隊長として赤リング、加入後は自軍として青リング
+   （陣営は team で決まる）。 */
 var USE_FACES = true;
 var FACE_BY_NAME = {
   "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
   "セオ":"theo", "ドルガン":"dorgan", "ノア":"noa", "カイ":"kai",
   "ガスト":"gusto", "兵士":"mob-soldier",
-  "ヴォルネイ":"estria-knight", "ジャルク":"estria-knight"
+  "ヴォルネイ":"estria-knight", "ジャルク":"jark"
 };
 var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armor",
   "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant" };
@@ -1398,9 +1399,8 @@ function standArtFor(r, classId) {
   var byClass = key && STAND_ART[key];
   return (byClass && classId && byClass[classId]) || null;
 }
-/* 会話専用の全身立ち絵（話者名で引く）。ヴォルネイとジャルクは顔グラを
-   estria-knight で共有しているため STAND_ART では分けられず、こちらで持つ。
-   顔グラ（ブリーフィング・戦術マップ）は従来どおり共有のまま。 */
+/* 会話専用の全身立ち絵（話者名で引く）。ヴォルネイとジャルクは
+   STAND_ART（自軍ロスター用）には無いため、こちらで持つ。 */
 var STAND_BY_NAME = {
   "ヴォルネイ": "assets/stand/volney-base.webp",
   "ジャルク": "assets/stand/jark-base.webp"
