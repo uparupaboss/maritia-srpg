@@ -1,11 +1,14 @@
 /* 会話シーン。openTalk(lines, 背景画像, 見出し, opts) で出撃前会話にも
    プロローグにも使う。lines は「名前「セリフ」」の配列か、行オブジェクト
-   {name, text} / {narr} / {chapter}（プロローグ用。bg・head・cast・
+   {name, text} / {narr} / {chapter}（プロローグ用。bg・head・
    emblems・shake・mapFlags を行ごとに持てる）の配列。タップで送り、「スキップ」で
-   閉じる。登場キャラは通常時の全身立ち絵（透過）を大きく出し、話者だけ
-   明るく拡大、他方は暗く縮小する。敵将ヴォルネイ／ジャルクも全身立ち絵
-   （赤い縁光つき）。モブの伝令兵「兵士」も全身立ち絵。立ち絵のない
-   話者は顔グラ表示。
+   閉じる。話者1人だけを腰から上のアップ（assets/bust/ の表情差分、透過）を
+   中央に大きく出し、背景は暗いベールを強めにかける。話者が交代したら
+   前の人がフェードアウト、次の人がフェード＋スライドイン。同じ話者の
+   連続行では再登場演出なしで、表情だけ変わる場合はクロスフェードする。
+   表情は行の expr（文字列行では「名前@serious「セリフ」」）で指定し、
+   指定なしは normal。敵将ヴォルネイ／ジャルクは赤い縁光つき。
+   表情差分のない話者は顔グラ表示にフォールバック。
    ナレーション行は立ち絵を出さず中央表示（紋章を添えられる）。
    opts.onClose は閉じたとき（スキップ含む）に1回だけ呼ぶ。 */
 var talkSeen = {}, talkState = null, prologueActive = false;
@@ -32,11 +35,12 @@ function talkBgCss(bg, tint) {
   if (!bg) return "";
   /* tint "map" は世界地図用: 国名が読めるよう暗幕は薄くする
      （表示側の contain・羊皮紙色・見出し色は styles.css の .mapBg） */
+  /* 腰上アップの話者を浮かせるため、地図以外は通常より暗いベールをかける */
   var grad = tint === "red" ?
-    "linear-gradient(rgba(40,8,10,.45),rgba(20,4,8,.88))" :
+    "linear-gradient(rgba(34,6,8,.60),rgba(16,3,6,.94))" :
     tint === "map" ?
     "linear-gradient(rgba(24,18,8,.05),rgba(24,18,8,.08) 60%,rgba(11,24,48,.28))" :
-    "linear-gradient(rgba(6,14,28,.35),rgba(6,14,28,.85))";
+    "linear-gradient(rgba(4,10,22,.55),rgba(4,10,22,.92))";
   return grad + ",url('" + bg + "')";
 }
 /* 世界地図（Scene 01）の国旗演出。説明されている国の国旗を、地図上の
@@ -107,13 +111,14 @@ function renderMapFlags(line) {
 function openTalk(lines, bg, title, opts) {
   var list = lines.map(function (line) {
     if (typeof line !== "string") return line;
-    var m = line.match(/^([^「]+)「(.*)」$/);
-    return m ? { name: m[1], text: m[2] } : { name: "", text: line };
+    var m = line.match(/^([^「@]+)(?:@(\w+))?「(.*)」$/);
+    return m ? { name: m[1], expr: m[2], text: m[3] } : { name: "", text: line };
   });
   if (!list.length) return false;
-  var cast = [];
+  /* この会話で使う表情差分を先読みし、交代時の表示遅れをなくす */
   list.forEach(function (l) {
-    if (l.name && FACE_BY_NAME[l.name] && cast.indexOf(l.name) < 0) cast.push(l.name);
+    var src = l.name && bustForName(l.name, l.expr || "normal");
+    if (src) { var im = new Image(); im.src = src; }
   });
   var el = talkEl();
   el.classList.remove("fx-shake", "fx-shake-sm", "fx-flash",
@@ -122,41 +127,95 @@ function openTalk(lines, bg, title, opts) {
   el.classList.remove("mapBg");
   el.style.backgroundImage = talkBgCss(bg);
   el.querySelector(".tkHead b").textContent = title || "";
+  el.querySelector(".tkCast").innerHTML = "";
   talkState = { list: list, at: -1, timer: null, beatTimer: null,
-    pauseTimer: null, climaxDone: false, cast: cast,
-    shown: cast.slice(0, 2), bg: bg || "", head: title || "",
+    pauseTimer: null, climaxDone: false,
+    actorEl: null, actorName: null, actorExpr: null, emblemKey: null,
+    bg: bg || "", head: title || "",
     onClose: (opts && opts.onClose) || null };
   renderMapFlags(null);
-  renderTalkCast();
   el.hidden = false;
   advanceTalk();
   return true;
 }
-/* 表示は最大2人。3人以上の会話（最終戦など）は話者に合わせて入れ替える。
+/* 話者1人だけを腰上アップで中央に出す。交代時は前の人をフェードアウト
+   させながら次の人をフェード＋スライドイン。同じ話者の連続行では
+   再登場演出なしで、表情だけ変わればクロスフェード。
    ナレーション／章タイトル行は立ち絵なしで紋章（あれば）だけ中央に出す */
-function renderTalkCast() {
+function talkActorHTML(name, expr) {
+  var bust = bustForName(name, expr);
+  return "<div class='tkActor " + (bust ? "bust" : "face") +
+    (ENEMY_SPEAKERS[name] ? " enemy" : "") + "' data-name='" + name + "'>" +
+    (bust ? "<img src='" + bust + "' alt='" + name + "'>"
+          : faceImgHTML(FACE_BY_NAME[name], name)) + "</div>";
+}
+function fadeOutActor(el, instant) {
+  if (instant || !el.parentNode) { el.remove(); return; }
+  el.classList.remove("in", "dim");
+  el.classList.add("out");
+  setTimeout(function () { el.remove(); }, 440);
+}
+function crossfadeExpr(actorEl, name, expr, instant) {
+  var bust = bustForName(name, expr);
+  if (!bust) return;
+  var cur = actorEl.querySelector("img");
+  if (!cur) return;
+  if (instant) { cur.src = bust; return; }
+  var seq = (parseInt(actorEl.dataset.exprSeq || "0", 10) + 1) + "";
+  actorEl.dataset.exprSeq = seq;
+  var next = document.createElement("img");
+  next.src = bust; next.alt = name; next.className = "tkExprNext";
+  actorEl.appendChild(next);
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () { next.classList.add("in"); });
+  });
+  setTimeout(function () {
+    if (actorEl.dataset.exprSeq !== seq) return;  /* さらに表情が変わった */
+    actorEl.querySelectorAll("img").forEach(function (im) {
+      if (im !== next) im.remove();
+    });
+    next.classList.remove("tkExprNext", "in");
+  }, 400);
+}
+function renderTalkActor(line) {
   var t = talkState, castEl = talkEl().querySelector(".tkCast");
-  var line = t.at >= 0 ? t.list[t.at] : null;
-  var key = line && (line.narr != null || line.chapter != null) ?
-    "emblem:" + (line.emblems || []).join(",") : "cast:" + t.shown.join(",");
-  if (t.castKey === key) return;   /* 同じ顔ぶれでは入場アニメを繰り返さない */
-  t.castKey = key;
-  if (line && (line.narr != null || line.chapter != null)) {
-    castEl.classList.add("solo");
-    castEl.innerHTML = (line.emblems || []).map(function (src) {
-      return "<img class='tkEmblem' src='" + src + "' alt=''>";
-    }).join("");
+  var instant = !!window.__FAST || coinReduceMotion;
+  if (!line.name || !FACE_BY_NAME[line.name]) {
+    if (t.actorEl) {
+      fadeOutActor(t.actorEl, instant);
+      t.actorEl = null; t.actorName = null; t.actorExpr = null;
+    }
+    var key = (line.emblems || []).join(",");
+    if (t.emblemKey !== key) {
+      t.emblemKey = key;
+      castEl.querySelectorAll(".tkEmblem").forEach(function (e) { e.remove(); });
+      castEl.insertAdjacentHTML("beforeend", (line.emblems || []).map(function (src) {
+        return "<img class='tkEmblem' src='" + src + "' alt=''>";
+      }).join(""));
+    }
     return;
   }
-  castEl.classList.toggle("solo", t.shown.length === 1);
-  castEl.innerHTML = t.shown.map(function (n, i) {
-    var stand = baseStandForName(n);
-    return "<div class='tkActor " + (i ? "right" : "left") +
-      (stand ? " stand" : " face") + (ENEMY_SPEAKERS[n] ? " enemy" : "") +
-      "' data-name='" + n + "'>" +
-      (stand ? "<img src='" + stand + "' alt='" + n + "'>"
-             : faceImgHTML(FACE_BY_NAME[n], n)) + "</div>";
-  }).join("");
+  if (t.emblemKey) {
+    t.emblemKey = null;
+    castEl.querySelectorAll(".tkEmblem").forEach(function (e) { e.remove(); });
+  }
+  var expr = line.expr || "normal";
+  if (t.actorEl && t.actorName === line.name) {
+    t.actorEl.classList.remove("dim");
+    if (t.actorExpr !== expr) {
+      crossfadeExpr(t.actorEl, line.name, expr, instant);
+      t.actorExpr = expr;
+    }
+    return;
+  }
+  if (t.actorEl) fadeOutActor(t.actorEl, instant);
+  castEl.insertAdjacentHTML("beforeend", talkActorHTML(line.name, expr));
+  var el = castEl.lastElementChild;
+  t.actorEl = el; t.actorName = line.name; t.actorExpr = expr;
+  if (instant) el.classList.add("in");
+  else requestAnimationFrame(function () {
+    requestAnimationFrame(function () { el.classList.add("in"); });
+  });
 }
 /* 決め台詞の「間」: pauseBefore は表示前に一拍（前の台詞を消して
    立ち絵を落とし、▼も隠す）、pauseAfter は表示後に▼を遅らせる。
@@ -211,9 +270,7 @@ function advanceTalk() {
     p.textContent = "";
     el.querySelector(".tkName").textContent = next.name || "";
     el.querySelector(".tkBox").classList.add("beat");
-    el.querySelectorAll(".tkActor").forEach(function (a) {
-      a.classList.remove("on");
-    });
+    if (t.actorEl) t.actorEl.classList.add("dim");  /* 立ち絵を落として「間」 */
     if (next.blackout) el.classList.add("fx-blackout");  /* 先に暗転させる */
     t.beatTimer = setTimeout(function () {
       t.beatTimer = null;
@@ -247,24 +304,10 @@ function beginTalkLine() {
     t.head = line.head;
     el.querySelector(".tkHead b").textContent = line.head;
   }
-  if (line.cast) {                     /* シーン切替: 登場者をその場面の顔ぶれに */
-    t.cast = line.cast;
-    t.shown = line.cast.slice(0, 2);
-  }
-  if (line.name && t.cast.indexOf(line.name) >= 0 &&
-      t.shown.indexOf(line.name) < 0) {
-    var prev = t.at > 0 ? t.list[t.at - 1].name : "";
-    var slot = t.shown.indexOf(prev);
-    if (slot < 0 || t.shown.length < 2) slot = t.shown.length - 1;
-    t.shown[slot] = line.name;
-  }
-  renderTalkCast();
+  renderTalkActor(line);
   el.querySelector(".tkName").textContent = line.name || "";
   el.querySelector(".tkBox").classList.toggle("narr", line.narr != null);
   el.querySelector(".tkBox").classList.toggle("chapter", line.chapter != null);
-  el.querySelectorAll(".tkActor").forEach(function (a) {
-    a.classList.toggle("on", a.getAttribute("data-name") === line.name);
-  });
   if ((line.shake || line.shakeSm || line.flash) &&
       !window.__FAST && !coinReduceMotion) {
     el.classList.remove("fx-shake", "fx-shake-sm", "fx-flash");
@@ -275,8 +318,8 @@ function beginTalkLine() {
   }
   var text = talkLineText(line);
   p.textContent = "";
-  /* 静寂の行は音を止める。line.se があれば通常の選択音の代わりに鳴らす */
-  if (!line.silence) se(line.se || "select");
+  /* 静寂・沈黙の行は音を止める。line.se があれば通常の選択音の代わりに鳴らす */
+  if (!line.silence && !line.quiet) se(line.se || "select");
   if (window.__FAST || coinReduceMotion || line.instant) {
     p.textContent = text;
     talkAfterShown(line);
@@ -284,12 +327,12 @@ function beginTalkLine() {
   }
   t.timer = setInterval(function () {
     p.textContent = text.slice(0, ++n);
-    if (!line.silence && n % 4 === 0) se("type");
+    if (!line.silence && !line.quiet && n % 4 === 0) se("type");
     if (n >= text.length) {
       clearInterval(t.timer); t.timer = null;
       talkAfterShown(line);
     }
-  }, line.silence ? 75 : 32);   /* 静寂では文字送りもゆっくりに */
+  }, line.quiet ? 320 : line.silence ? 75 : 32);  /* 沈黙・静寂では文字送りもゆっくりに */
 }
 function talkLineText(line) {
   if (line.narr != null) return line.narr;
@@ -345,6 +388,9 @@ var PROLOGUE_MAP_FLAGS = [
    「全軍、進め！」は表示後に白飛び＋立ち絵前進。
    Scene 05: 章タイトルは暗転してから文字だけ出す */
 var PROLOGUE_FX = {
+  /* Scene 02: 会話の最初は主人公アレンの真剣な表情＋沈黙（quiet は
+     減光なしで音だけ止め、「……」をゆっくり出して一拍置く） */
+  "1-2": { quiet: true, pauseAfter: 900 },
   "2-0": { shake: true, flash: true, bgm: null, se: "cutin" },
   "2-2": { shakeSm: true, se: "turnEnemy" },
   "2-3": { silence: true },
@@ -357,17 +403,10 @@ function openPrologue() {
   var lines = [];
   STORY_PAGES.forEach(function (page, si) {
     var art = PROLOGUE_SCENE_ART[si] || {};
-    var cast = [];
-    page.blocks.forEach(function (b) {
-      if (b.who && FACE_BY_NAME[b.who] && cast.indexOf(b.who) < 0) cast.push(b.who);
-    });
     page.blocks.forEach(function (b, bi) {
       var line = { bg: art.bg, tint: art.tint,
         head: page.no + "　" + page.title };
-      if (bi === 0) {
-        line.cast = cast;
-        if (art.shake) line.shake = true;
-      }
+      if (bi === 0 && art.shake) line.shake = true;
       if (si === 0 && PROLOGUE_MAP_FLAGS[bi]) {
         line.mapFlags = PROLOGUE_MAP_FLAGS[bi].show;
         line.mapFlagFocus = PROLOGUE_MAP_FLAGS[bi].focus;
@@ -376,6 +415,7 @@ function openPrologue() {
       if (fx) Object.keys(fx).forEach(function (k) { line[k] = fx[k]; });
       if (b.who) {
         line.name = b.who;
+        line.expr = b.expr;            /* 表情差分（指定なしは normal） */
         line.text = b.text.replace(/^「/, "").replace(/」$/, "");
       } else if (b.chapterTitle) {
         line.chapter = b.chapterTitle;
@@ -400,13 +440,11 @@ function openPrologue() {
       }
     });
 }
-/* 通常時立ち絵を後回しで先読みし、会話を開いたときの表示遅れをなくす */
+/* 腰上アップ（通常表情）を後回しで先読みし、会話を開いたときの
+   表示遅れをなくす。他の表情は openTalk が会話ごとに先読みする */
 setTimeout(function () {
-  Object.keys(STAND_ART).forEach(function (k) {
-    if (STAND_ART[k].base) { var im = new Image(); im.src = STAND_ART[k].base; }
-  });
-  Object.keys(STAND_BY_NAME).forEach(function (n) {
-    var im = new Image(); im.src = STAND_BY_NAME[n];
+  Object.keys(BUST_BY_NAME).forEach(function (n) {
+    var im = new Image(); im.src = bustForName(n, "normal");
   });
   MAP_FLAGS.forEach(function (f) {
     var im = new Image(); im.src = f.src;

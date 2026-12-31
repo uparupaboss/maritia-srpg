@@ -242,13 +242,13 @@ var NODES = [
     guide:["基本操作",
            "味方をドラッグで移動し、射程内の敵をタップして攻撃します（隣接時はそのまま攻撃可）。\n部隊選択中は敵に「▲有利／▼不利」が出ます。北の村に入れば制圧です。"],
     trait:"川と道の近くの村。まず移動・攻撃・拠点制圧と物資収入を覚える戦い。",
-    story:"アレン「同盟軍だったはずのエストリアが、なぜ……」<br>" +
-           "リーナ「考えるのは後にしましょう。野営地の糧食は、長くは持ちません」<br>" +
-           "アレン「わかっている。まず川辺の村を押さえて、包囲に穴を開ける」<br>" +
+    story:"アレン@shock「同盟軍だったはずのエストリアが、なぜ……」<br>" +
+           "リーナ@serious「考えるのは後にしましょう。野営地の糧食は、長くは持ちません」<br>" +
+           "アレン@serious「わかっている。まず川辺の村を押さえて、包囲に穴を開ける」<br>" +
            "リーナ「村の人たちが残っています。戸惑っている様子です」<br>" +
-           "アレン「家には手を出すな。我々は略奪者ではない」<br>" +
+           "アレン@serious「家には手を出すな。我々は略奪者ではない」<br>" +
            "リーナ「はい。敵の前哨は三隊。正面を避けて、隙を狙います」<br>" +
-           "アレン「行くぞ。ここが帰り道の一歩目だ」" },
+           "アレン@serious「行くぞ。ここが帰り道の一歩目だ」" },
   { id:2, name:"石橋の関", icon:"橋", x:80, y:254, route:"第2段階・封鎖", template:"river", tier:1, deployMax:7,
     fieldBg:"assets/field-bridge.webp",
     enemyCount:4, enemyFood:260, enemyMen:70, rewardFood:80, rewardMen:50, par:7,
@@ -260,13 +260,13 @@ var NODES = [
     guide:["ZOC封鎖と敵の狙い",
            "敵をタップすると、次の狙いが橙の矢印で出ます。\n橋の出口に部隊を置き、赤い破線の円（ZOC）で敵を足止めしましょう。\n※ZOCと相性は部隊選択中のみ表示。"],
     trait:"川に架かる石橋が唯一の渡河路。狭い橋は1隊、広い橋は2隊で封鎖できる。",
-    story:"バルド「橋の向こうを見ろ。俺たちの退路を断った部隊だ」<br>" +
+    story:"バルド@serious「橋の向こうを見ろ。俺たちの退路を断った部隊だ」<br>" +
            "アレン「渡れる場所は、あの石橋だけか」<br>" +
-           "バルド「ああ。だが狭いのは向こうも同じだぜ」<br>" +
-           "アレン「橋の出口を塞げば、数の差は生きない」<br>" +
-           "バルド「盾を並べて通せんぼか。俺の得意分野だ」<br>" +
-           "アレン「敵の動きをよく見ろ。焦って飛び出すな」<br>" +
-           "バルド「任せろ。一人も通さねえ」" },
+           "バルド@smile「ああ。だが狭いのは向こうも同じだぜ」<br>" +
+           "アレン@serious「橋の出口を塞げば、数の差は生きない」<br>" +
+           "バルド@smile「盾を並べて通せんぼか。俺の得意分野だ」<br>" +
+           "アレン@serious「敵の動きをよく見ろ。焦って飛び出すな」<br>" +
+           "バルド@serious「任せろ。一人も通さねえ」" },
   { id:3, name:"円形要塞", icon:"砦", x:212, y:212, route:"第3段階・補充", template:"plain", tier:2, deployMax:7,
     fieldBg:"assets/field-fortress.webp",
     enemyCount:5, enemyFood:240, enemyMen:100, rewardFood:100, rewardMen:70, par:7,
@@ -281,12 +281,12 @@ var NODES = [
     trait:"包囲網の中央の円形要塞。補充コマンドが解放され、物資の減りも速い（維持費+8/T）。",
     story:"セオ「あの要塞を落とせば、東にも北にも、南東の沼地へも進めます」<br>" +
            "アレン「敵の包囲の要というわけだな」<br>" +
-           "セオ「ひとつ、気になる話があります。村で聞いたのですが」<br>" +
+           "セオ@serious「ひとつ、気になる話があります。村で聞いたのですが」<br>" +
            "アレン「聞かせてくれ」<br>" +
            "セオ「十日ほど前、紋章の付いた使者がエストリア城へ入ったそうです」<br>" +
-           "アレン「どこの紋章だ？」<br>" +
-           "セオ「……聖フェルラーン。宗主国のものだと」<br>" +
-           "アレン「噂だけでは決められない。真意は城で聞く」" },
+           "アレン@shock「どこの紋章だ？」<br>" +
+           "セオ@serious「……聖フェルラーン。宗主国のものだと」<br>" +
+           "アレン@serious「噂だけでは決められない。真意は城で聞く」" },
   { id:4, name:"東の見張り塔", icon:"塔", x:328, y:206, route:"寄り道・地形", template:"mountain", tier:2, deployMax:7, detour:true,
     fieldBg:"assets/field-watchtower.webp",
     enemyCount:5, enemyFood:240, enemyMen:90, rewardFood:90, rewardMen:60, par:9,
@@ -301,9 +301,9 @@ var NODES = [
     story:"リーナ「あの塔に登れば、エストリア城まで見渡せます」<br>" +
            "アレン「敵も、それを知って兵を置いているはずだ」<br>" +
            "リーナ「道は険しく、狭い場所ばかりです」<br>" +
-           "アレン「なら、数で押されることはない」<br>" +
+           "アレン@smile「なら、数で押されることはない」<br>" +
            "リーナ「森に入れば守りやすくなります。弓も隠せます」<br>" +
-           "アレン「地形を味方につける。案内を頼む」" },
+           "アレン@smile「地形を味方につける。案内を頼む」" },
   { id:5, name:"北の農地", icon:"街", x:152, y:138, route:"寄り道・補給", template:"plain", tier:2, deployMax:7, detour:true,
     fieldBg:"assets/field-farm.webp",
     enemyCount:4, enemyFood:240, enemyMen:90, rewardFood:180, rewardMen:40, par:6,
@@ -315,12 +315,12 @@ var NODES = [
     guide:["補給ルート",
            "農地を押さえると物資の収入が大きく増えます。\n補給を厚くしてからエストリア城へ向かう、北回りの安定ルートです。"],
     trait:"北部の農地。制圧報酬と駐留収入（物資）が大きく、補給を厚くできる北回りの道。",
-    story:"バルド「麦だ！　これで腹を空かせずに済むぜ」<br>" +
-           "セオ「喜ぶのは早いですよ。ここは民の畑です」<br>" +
-           "バルド「わかってる。代金は払うさ。……出世払いでな」<br>" +
-           "セオ「徴発が過ぎれば、民の支持を失います」<br>" +
-           "バルド「じゃあ、まず敵を追い払って恩を売るか」<br>" +
-           "セオ「言い方はともかく、順番は正しいです」" },
+    story:"バルド@smile「麦だ！　これで腹を空かせずに済むぜ」<br>" +
+           "セオ@serious「喜ぶのは早いですよ。ここは民の畑です」<br>" +
+           "バルド@smile「わかってる。代金は払うさ。……出世払いでな」<br>" +
+           "セオ@serious「徴発が過ぎれば、民の支持を失います」<br>" +
+           "バルド@smile「じゃあ、まず敵を追い払って恩を売るか」<br>" +
+           "セオ@smile「言い方はともかく、順番は正しいです」" },
   { id:6, name:"南東の沼地", icon:"沼", x:284, y:514, route:"寄り道・沼地", template:"wetland", tier:3, deployMax:7, detour:true, recruit:"gusto",
     fieldBg:"assets/field-swamp.webp",
     enemyCount:4, enemyFood:260, enemyMen:80, rewardFood:70, rewardMen:70, par:8,
@@ -335,9 +335,9 @@ var NODES = [
     story:"ルグナー「足を取られる。重装には厳しい土地だ」<br>" +
            "アレン「それでも来る価値はあるか？」<br>" +
            "ルグナー「砦にはまとまった兵がいる。味方に引き入れれば大きい」<br>" +
-           "アレン「持ち込める物資は少ないぞ」<br>" +
-           "ルグナー「長居はできん。浅瀬を避け、最短で叩く」<br>" +
-           "アレン「わかった。短期決戦で切り抜ける」" },
+           "アレン@serious「持ち込める物資は少ないぞ」<br>" +
+           "ルグナー@serious「長居はできん。浅瀬を避け、最短で叩く」<br>" +
+           "アレン@serious「わかった。短期決戦で切り抜ける」" },
   { id:7, name:"エストリア城", icon:"城", x:312, y:80, route:"最終段階・総合戦", template:"final", tier:3, deployMax:7,
     fieldBg:"assets/field-castle.webp",
     enemyCount:5, enemyFood:290, enemyMen:100, rewardFood:0, rewardMen:0, par:10,
@@ -349,13 +349,13 @@ var NODES = [
     guide:["総合戦",
            "橋の封鎖、敵の狙い確認、補充、物資管理、地形効果。\nこれまで覚えたすべてを総動員して、エストリア城を制圧しましょう！"],
     trait:"北東のエストリア城（赤橙の屋根・赤い旗）。川と橋の向こうでヴォルネイとジャルクが最後の防衛線を張る。制圧で第一章クリア。",
-    story:"アレン「ヴォルネイ！　なぜ同盟を裏切った！」<br>" +
-           "ヴォルネイ「……来たか、アレン。野営地で降っていればよかったものを」<br>" +
-           "アレン「答えろ。我々は、援軍として呼ばれて来たんだ」<br>" +
-           "ヴォルネイ「呼んだ覚えがないと言ったら、どうする」<br>" +
-           "リーナ「そんな……。要請の書状は、確かに届きました」<br>" +
-           "ジャルク「話はそこまでだ、ヴォルネイ。城門は通さぬ」<br>" +
-           "アレン「ならば、通って確かめる。全軍、前へ！」" }
+    story:"アレン@serious「ヴォルネイ！　なぜ同盟を裏切った！」<br>" +
+           "ヴォルネイ@smile「……来たか、アレン。野営地で降っていればよかったものを」<br>" +
+           "アレン@serious「答えろ。我々は、援軍として呼ばれて来たんだ」<br>" +
+           "ヴォルネイ@serious「呼んだ覚えがないと言ったら、どうする」<br>" +
+           "リーナ@shock「そんな……。要請の書状は、確かに届きました」<br>" +
+           "ジャルク@serious「話はそこまでだ、ヴォルネイ。城門は通さぬ」<br>" +
+           "アレン@serious「ならば、通って確かめる。全軍、前へ！」" }
 ];
 var EDGES = [[0,1],[1,2],[2,3],[3,4],[3,5],[3,6],[4,7],[5,7],[4,6]];
 /* 検証の基準ルート: 川辺の村(1) → 石橋の関(2) → 円形要塞(3) → エストリア城(7)。
@@ -1418,11 +1418,32 @@ function baseStandForName(name) {
   var byClass = key && STAND_ART[key];
   return (byClass && byClass.base) || null;
 }
-/* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける */
+/* 会話シーン用の腰上アップ＋表情差分（assets/bust/、透過WebP）。
+   表情は normal（通常）/ serious（真剣・威圧）/ shock（驚き、ジャルクは
+   激怒）/ smile（笑顔、ヴォルネイは悲痛、ジャルクは嘲笑）。
+   伝令兵「兵士」は兜で顔が見えないため normal のみ。
+   差分のない話者・表情は null（talk.js が顔グラ表示にフォールバック） */
+var BUST_BY_NAME = {
+  "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
+  "セオ":"theo", "ボルグ":"borg", "ノア":"noa", "カイ":"kai",
+  "ガスト":"gusto", "兵士":"mob",
+  "ヴォルネイ":"volney", "ジャルク":"jark"
+};
+var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
+function bustForName(name, expr) {
+  var key = BUST_BY_NAME[name];
+  if (!key) return null;
+  if (!BUST_EXPRS[expr] || (key === "mob" && expr !== "normal")) expr = "normal";
+  return "assets/bust/" + key + "-" + expr + ".webp";
+}
+/* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける。
+   会話シーン用の表情指定「名前@serious「セリフ」」の @表情 は表示しない
+   （指定なしは normal。表情の意味は BUST_BY_NAME のコメント参照） */
 function storyHTML(story) {
   return story.split("<br>").map(function (line) {
-    var m = line.match(/^([^「]+)「(.*)」$/);
-    if (!m || !USE_FACES || !FACE_BY_NAME[m[1]]) return "<p>" + line + "</p>";
+    var m = line.match(/^([^「@]+)(?:@\w+)?「(.*)」$/);
+    if (!m || !USE_FACES || !FACE_BY_NAME[m[1]])
+      return "<p>" + (m ? m[1] + "「" + m[2] + "」" : line) + "</p>";
     return "<div class='talkRow" + (ENEMY_SPEAKERS[m[1]] ? " enemy" : "") + "'>" +
       faceImgHTML(FACE_BY_NAME[m[1]], m[1]) +
       "<div class='talkBody'><span class='talkName'>" + m[1] + "</span><br>「" +

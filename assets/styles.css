@@ -4122,37 +4122,43 @@ header {
 }
 
 /* ---------- 会話シーン ---------- */
-#talkOverlay{position:fixed;inset:0;z-index:66;display:flex;flex-direction:column;background:#0b1830 center/cover;color:#f4ecd8;cursor:pointer;
+#talkOverlay{position:fixed;inset:0;z-index:66;display:flex;flex-direction:column;overflow:hidden;background:#0b1830 center/cover;color:#f4ecd8;cursor:pointer;
   padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(var(--reserve,0px) + 14px)}
 #talkOverlay[hidden]{display:none}
-.tkHead{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eccd7e}
+.tkHead{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eccd7e}
 .tkHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000}
 .tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;padding:8px 12px;border-radius:9px;border:1px solid #a67f34;background:#0b1830cc;color:#f4ecd8}
-.tkCast{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding-bottom:12px}
-.tkCast.solo{justify-content:center}
-.tkActor{transition:transform .25s,filter .25s;filter:brightness(.45) saturate(.6);transform:scale(.9);transform-origin:bottom;animation:tkIn .35s ease-out}
-.tkActor.right{margin-left:auto}
-.tkCast.solo .tkActor.right{margin-left:0}
-.tkActor.on{filter:none;transform:scale(1.04)}
-/* 通常時立ち絵（透過・全身）: 会話エリアの高さいっぱいに収め、足元を揃える */
-.tkActor.stand{flex:1 1 0;min-width:0;height:97%;display:flex;align-items:flex-end;justify-content:center}
-.tkCast.solo .tkActor.stand{flex:0 1 auto;width:100%}
-.tkActor.stand img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;
-  filter:drop-shadow(0 14px 20px rgba(0,0,0,.55))}
-/* 立ち絵のない話者（兵士など）は従来の顔グラカード */
-.tkActor.face{width:48%;max-width:260px}
-.tkActor.face img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block}
-.tkActor.enemy img{border-color:#c4514a}
-/* 敵将の全身立ち絵は枠の代わりに赤い縁光で敵と分かるようにする */
-.tkActor.stand.enemy img{filter:drop-shadow(0 0 3px rgba(196,81,74,.9))
-  drop-shadow(0 0 16px rgba(196,81,74,.45)) drop-shadow(0 14px 20px rgba(0,0,0,.55))}
-@keyframes tkIn{from{opacity:0;translate:0 24px}}
-.tkBox{position:relative;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830ee}
+/* 話者1人の腰上アップを中央に大きく出す（画面高の7割ほど）。
+   下端は台詞窓の後ろへ少し潜らせ、腰の切り口を見せない。
+   横幅は画面より広く取ってよい（両脇は画面外へ逃がす） */
+.tkCast{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.tkActor{position:absolute;left:50%;bottom:-34px;z-index:1;
+  width:min(150vw,640px);height:min(72vh,660px);
+  opacity:0;transform:translateX(calc(-50% + 44px));
+  transition:opacity .38s ease,transform .38s ease,filter .45s ease}
+.tkActor.in{opacity:1;transform:translateX(-50%)}
+.tkActor.out{opacity:0;transform:translateX(calc(-50% - 44px))}
+.tkActor.dim{filter:brightness(.45) saturate(.5)}  /* 決め台詞の「間」 */
+.tkActor img{position:absolute;inset:0;width:100%;height:100%;
+  object-fit:contain;object-position:bottom center;
+  filter:drop-shadow(0 16px 24px rgba(0,0,0,.6))}
+/* 同じ話者の表情変化は重ねてクロスフェード */
+.tkActor img.tkExprNext{opacity:0;transition:opacity .35s ease}
+.tkActor img.tkExprNext.in{opacity:1}
+/* 敵将は赤い縁光で敵と分かるようにする */
+.tkActor.enemy img{filter:drop-shadow(0 0 3px rgba(196,81,74,.9))
+  drop-shadow(0 0 18px rgba(196,81,74,.5)) drop-shadow(0 16px 24px rgba(0,0,0,.6))}
+/* 表情差分のない話者は従来の顔グラカード */
+.tkActor.face{width:min(62vw,300px);height:auto;bottom:8px}
+.tkActor.face img{position:static;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;
+  border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block;filter:none}
+.tkActor.face.enemy img{border-color:#c4514a}
+.tkBox{position:relative;z-index:3;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830ee}
 .tkName{position:absolute;top:-13px;left:14px;padding:2px 14px;border-radius:8px;background:#16294a;border:1px solid #a67f34;color:#ffe9a8;font-weight:900}
 .tkName:empty{display:none}
 .tkBox p{margin:8px 0 0;font-size:18px;line-height:1.8}
 .tkBox i{position:absolute;right:14px;bottom:8px;font-style:normal;color:#eccd7e}
-@media (orientation:landscape){.tkActor.face{width:auto}.tkActor.face img{height:45vh;width:auto}.tkBox{min-height:100px}}
+@media (orientation:landscape){.tkActor{height:min(80vh,660px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
 
 /* ---------- タイトル画面 ----------
    背景は世界地図（world-map.webp）。国名まで読めるよう地図全体を
@@ -4250,11 +4256,11 @@ header {
   animation:talkFlash .8s ease-out}
 @keyframes talkFlash{0%{opacity:1}100%{opacity:0}}
 #talkOverlay.fx-silence .tkActor{filter:brightness(.55) saturate(.25);
-  transition:filter .8s ease}
-#talkOverlay.fx-silence .tkActor.on{transform:scale(.98)}
+  transform:translateX(-50%) scale(.985);
+  transition:opacity .38s ease,transform .8s ease,filter .8s ease}
 .tkBox.beat i{opacity:0}
-#talkOverlay.fx-advance .tkActor.on{transform:scale(1.16) translateY(-4px);
-  transition:transform .7s ease}
+#talkOverlay.fx-advance .tkActor{transform:translateX(-50%) scale(1.07) translateY(-6px);
+  transition:opacity .38s ease,transform .7s ease,filter .45s ease}
 #talkOverlay.fx-blackout::before{opacity:1}
 #talkOverlay.fx-blackout .tkHead{position:relative;z-index:3}
 #talkOverlay.fx-blackout .tkHead b{visibility:hidden}
@@ -4269,7 +4275,8 @@ header {
   #talkOverlay.fx-flash::after,#talkOverlay.fx-whiteflash::after,
   #talkOverlay.fx-blackout .tkBox p{animation:none}
   #talkOverlay::before{transition:none}
-  #talkOverlay.fx-advance .tkActor.on{transform:scale(1.04)}
+  .tkActor,.tkActor img.tkExprNext{transition:none}
+  #talkOverlay.fx-advance .tkActor{transform:translateX(-50%) scale(1.02)}
 }
 /* Scene 01 世界地図の国旗演出（talk.js の MAP_FLAGS／renderMapFlags）。
    レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の25%（国名表示を
