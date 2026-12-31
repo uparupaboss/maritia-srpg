@@ -3659,3 +3659,58 @@ header {
 @media (prefers-reduced-motion: reduce) {
   #standImg { animation:none; }
 }
+
+/* ============================================================
+   12. 編成画面の高さ不足対策（2026-12-31）
+   実機ではシェルの上下バー分だけ表示高が減り、カード下段
+   （出撃／スキル／クラス）が overflow:hidden で見切れていた。
+   縦が短い画面では余白・顔・タイルを段階的に詰めて、
+   下段ボタンまで必ず1画面に収める。横画面は対象外。
+   ============================================================ */
+@media (orientation: portrait) {
+  #formationOverlay .card { container-type:size; container-name:formation; padding-top:8px; }
+}
+@container formation (max-height: 900px) {
+  #formationOverlay .ovHead h1 { font-size:21px; }
+  #formationSummary { margin-top:4px; padding-top:4px; padding-bottom:5px; }
+  #deployFlags { min-height:24px; padding-top:2px; padding-bottom:0; }
+  #formationFaces { padding-top:4px; padding-bottom:4px; }
+  #formationFaces .facePick { min-height:46px !important; }
+  .formationCard { padding:10px 14px 10px; }
+  /* 余った高さは顔まわりに配り、能力値以下は下段にまとめる */
+  .formationCard .heroTop { flex:1; min-height:0; }
+  .formationCard .heroHpRow { margin-top:0; }
+  .formationCard .heroCoin { width:clamp(84px,25vw,96px); }
+  .formationCard .heroName { font-size:23px; }
+  .formationCard .heroStats { margin-top:9px; }
+  .formationCard .heroStat { min-height:44px; }
+  .formationCard .heroHpRow { padding-top:8px; }
+  .formationCard .heroHpNum { font-size:25px; }
+  .formationCard .heroHpGauge { margin-top:5px; }
+  .formationCard .heroSliderRow { margin-top:6px; }
+  .formationCard .heroSliderRow button { min-height:40px; }
+  .formationCard .formationHpSlider { height:32px; }
+  .formationCard .heroActions { flex:none; padding-top:8px; }
+  .formationCard .heroDeployBtn { min-height:56px; }
+  #formationOverlay .formationCard .roundEntry { height:56px; min-height:56px; }
+  #saveStatus { margin-top:3px; }
+  #formationOverlay .formFoot button,
+  #formationOverlay .formFoot button.sub { min-height:50px; }
+}
+@container formation (max-height: 800px) {
+  #formationSummary { padding-top:3px; padding-bottom:4px; }
+  #formationFaces .facePick { min-height:42px !important; }
+  .formationCard .heroCoin { width:clamp(76px,22vw,86px); }
+  .formationCard .heroName { font-size:21px; }
+  .formationCard .heroStats { margin-top:7px; }
+  .formationCard .heroStat { min-height:40px; }
+  .formationCard .heroHpRow { padding-top:6px; }
+  .formationCard .heroHpNum { font-size:23px; }
+  .formationCard .heroSliderRow button { min-height:38px; }
+  .formationCard .heroActions { padding-top:6px; }
+  .formationCard .heroDeployBtn { min-height:52px; }
+  #formationOverlay .formationCard .roundEntry { height:52px; min-height:52px; }
+  .formationCard .roundEntry .roundIconImg { width:24px; height:24px; }
+  #formationOverlay .formFoot button,
+  #formationOverlay .formFoot button.sub { min-height:46px; }
+}
