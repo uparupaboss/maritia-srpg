@@ -1,7 +1,7 @@
 /* 会話シーン。openTalk(lines, 背景画像, 見出し, opts) で出撃前会話にも
    プロローグにも使う。lines は「名前「セリフ」」の配列か、行オブジェクト
    {name, text} / {narr} / {chapter}（プロローグ用。bg・head・cast・
-   emblems・shake を行ごとに持てる）の配列。タップで送り、「スキップ」で
+   emblems・shake・mapFlags を行ごとに持てる）の配列。タップで送り、「スキップ」で
    閉じる。登場キャラは通常時の全身立ち絵（透過）を大きく出し、話者だけ
    明るく拡大、他方は暗く縮小する。敵将ヴォルネイ／ジャルクも全身立ち絵
    （赤い縁光つき）。モブの伝令兵「兵士」も全身立ち絵。立ち絵のない
@@ -15,6 +15,7 @@ function talkEl() {
     el = document.createElement("div");
     el.id = "talkOverlay"; el.hidden = true;
     el.innerHTML = "<div class='tkHead'><b></b><button type='button'>スキップ ≫</button></div>" +
+      "<div class='tkMapFlags' hidden aria-hidden='true'></div>" +
       "<div class='tkCast'></div>" +
       "<div class='tkBox'><span class='tkName'></span><p></p><i>▼</i></div>";
     document.body.appendChild(el);
@@ -38,6 +39,69 @@ function talkBgCss(bg, tint) {
     "linear-gradient(rgba(6,14,28,.35),rgba(6,14,28,.85))";
   return grad + ",url('" + bg + "')";
 }
+/* 世界地図（Scene 01）の国旗演出。説明されている国の国旗を、地図上の
+   その国の位置（国名表示の少し上）にふわりと立てる。x/y は地図画像
+   （world-map.webp 1179x1572）に対する中心位置％。旗レイヤーは
+   background contain の表示矩形に JS でぴったり重ねるので、画面サイズが
+   変わっても地図との相対位置は保たれる。マリティア＝flag-ally、
+   エストリア＝flag-enemy が各国の正式国旗。アルシオン法国は Scene 01
+   のナレーションに登場しないため旗は出さない */
+var MAP_FLAGS = [
+  { id: "ferlara", name: "聖フェルラーン", src: "assets/flag-ferlara.webp", x: 40, y: 18.5 },
+  { id: "maritia", name: "マリティア", src: "assets/flag-ally.webp", x: 22, y: 49.5 },
+  { id: "estria", name: "エストリア", src: "assets/flag-enemy.webp", x: 71, y: 38.5 }
+];
+var MAP_FLAG_ASPECT = 1179 / 1572;
+function mapFlagLayer() {
+  var el = talkEl(), layer = el.querySelector(".tkMapFlags");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "tkMapFlags"; layer.hidden = true;
+    layer.setAttribute("aria-hidden", "true");
+    el.insertBefore(layer, el.querySelector(".tkCast"));
+  }
+  if (!layer.firstChild) {
+    layer.innerHTML = MAP_FLAGS.map(function (f) {
+      return "<div class='tkMapFlag' data-flag='" + f.id + "' style='left:" +
+        f.x + "%;top:" + f.y + "%'><span class='tkMapFlagPole'></span>" +
+        "<img src='" + f.src + "' alt=''>" +
+        "<span class='tkMapFlagName'>" + f.name + "</span></div>";
+    }).join("");
+  }
+  return layer;
+}
+/* contain 背景の表示矩形（パディングボックス内中央）を再現して重ねる */
+function layoutMapFlags() {
+  var el = document.getElementById("talkOverlay");
+  if (!el || el.hidden) return;
+  var layer = el.querySelector(".tkMapFlags");
+  if (!layer || layer.hidden) return;
+  var cs = getComputedStyle(el);
+  var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+  var padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0;
+  var pw = el.clientWidth - padL - padR, ph = el.clientHeight - padT - padB;
+  var w = Math.min(pw, ph * MAP_FLAG_ASPECT), h = w / MAP_FLAG_ASPECT;
+  layer.style.left = (padL + (pw - w) / 2) + "px";
+  layer.style.top = (padT + (ph - h) / 2) + "px";
+  layer.style.width = w + "px";
+  layer.style.height = h + "px";
+}
+window.addEventListener("resize", layoutMapFlags);
+/* line.mapFlags にある国の旗を表示し、mapFlagFocus の国を強調する。
+   説明済みの旗は少し小さく薄く残る。mapFlags のない行では全部消す */
+function renderMapFlags(line) {
+  var layer = mapFlagLayer();
+  var show = (line && line.mapFlags) || [];
+  var focus = (line && line.mapFlagFocus) || [];
+  layer.classList.toggle("instant", !!window.__FAST || coinReduceMotion);
+  layer.hidden = !show.length;
+  if (show.length) layoutMapFlags();
+  layer.querySelectorAll(".tkMapFlag").forEach(function (f) {
+    var id = f.getAttribute("data-flag");
+    f.classList.toggle("shown", show.indexOf(id) >= 0);
+    f.classList.toggle("focus", focus.indexOf(id) >= 0);
+  });
+}
 function openTalk(lines, bg, title, opts) {
   var list = lines.map(function (line) {
     if (typeof line !== "string") return line;
@@ -57,6 +121,7 @@ function openTalk(lines, bg, title, opts) {
   talkState = { list: list, at: -1, timer: null, cast: cast,
     shown: cast.slice(0, 2), bg: bg || "", head: title || "",
     onClose: (opts && opts.onClose) || null };
+  renderMapFlags(null);
   renderTalkCast();
   el.hidden = false;
   advanceTalk();
@@ -108,6 +173,7 @@ function advanceTalk() {
     el.style.backgroundImage = talkBgCss(line.bg, line.tint);
   }
   el.classList.toggle("mapBg", line.tint === "map");
+  renderMapFlags(line);
   if (line.head && line.head !== t.head) {
     t.head = line.head;
     el.querySelector(".tkHead b").textContent = line.head;
@@ -154,6 +220,7 @@ function closeTalk(silent) {
   var onClose = talkState && talkState.onClose;
   if (talkState && talkState.timer) clearInterval(talkState.timer);
   talkState = null;
+  renderMapFlags(null);
   talkEl().hidden = true;
   if (!silent && onClose) onClose();
 }
@@ -175,6 +242,18 @@ var PROLOGUE_SCENE_ART = [
   { bg: "assets/field-bridge.webp" },
   { bg: "assets/field-castle.webp", emblems: ["assets/emblem-maritia.webp"] }
 ];
+/* Scene 01 の行ごとの国旗（台詞は STORY_PAGES のまま、演出だけ追加）。
+   説明された国から順に旗が立ち、説明中の国が強調される。両国の盟約の
+   行ではマリティア／エストリア、最後の「剣と盾」では3国すべてを強調 */
+var PROLOGUE_MAP_FLAGS = [
+  { show: ["ferlara"], focus: ["ferlara"] },
+  { show: ["ferlara"], focus: ["ferlara"] },
+  { show: ["ferlara", "maritia"], focus: ["maritia"] },
+  { show: ["ferlara", "maritia", "estria"], focus: ["estria"] },
+  { show: ["ferlara", "maritia", "estria"], focus: ["maritia", "estria"] },
+  { show: ["ferlara", "maritia", "estria"], focus: ["maritia", "estria"] },
+  { show: ["ferlara", "maritia", "estria"], focus: ["ferlara", "maritia", "estria"] }
+];
 function openPrologue() {
   var lines = [];
   STORY_PAGES.forEach(function (page, si) {
@@ -189,6 +268,10 @@ function openPrologue() {
       if (bi === 0) {
         line.cast = cast;
         if (art.shake) line.shake = true;
+      }
+      if (si === 0 && PROLOGUE_MAP_FLAGS[bi]) {
+        line.mapFlags = PROLOGUE_MAP_FLAGS[bi].show;
+        line.mapFlagFocus = PROLOGUE_MAP_FLAGS[bi].focus;
       }
       if (b.who) {
         line.name = b.who;
@@ -222,5 +305,8 @@ setTimeout(function () {
   });
   Object.keys(STAND_BY_NAME).forEach(function (n) {
     var im = new Image(); im.src = STAND_BY_NAME[n];
+  });
+  MAP_FLAGS.forEach(function (f) {
+    var im = new Image(); im.src = f.src;
   });
 }, 1200);

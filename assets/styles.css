@@ -4237,3 +4237,38 @@ header {
 @media (prefers-reduced-motion:reduce){
   #talkOverlay.fx-shake,.titleEmblem,.tkCast .tkEmblem{animation:none}
 }
+/* Scene 01 世界地図の国旗演出（talk.js の MAP_FLAGS／renderMapFlags）。
+   レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の25%（国名表示を
+   隠さない大きさ）。説明された国からフェード＋拡大で立ち、説明中は
+   大きく金色に光り、説明済みは少し小さく薄く残る。見出しと
+   ナレーション窓は旗より手前に置く */
+#talkOverlay.mapBg .tkHead{position:relative;z-index:3}
+#talkOverlay.mapBg .tkBox{z-index:3}
+.tkMapFlags{position:absolute;z-index:1;pointer-events:none}
+.tkMapFlags[hidden]{display:none}
+.tkMapFlag{position:absolute;width:25%;opacity:0;
+  transform:translate(-50%,-42%) scale(.68);
+  transition:opacity .65s ease,transform .65s cubic-bezier(.2,1.35,.36,1)}
+.tkMapFlag.shown{opacity:.86;transform:translate(-50%,-50%) scale(.93)}
+.tkMapFlag.focus{opacity:1;z-index:2;transform:translate(-50%,-50%) scale(1.07)}
+.tkMapFlags.instant .tkMapFlag{transition:none}
+.tkMapFlag img{display:block;width:100%;height:auto;border-radius:3px;
+  border:2px solid rgba(138,106,36,.9);
+  box-shadow:0 8px 18px rgba(43,31,8,.5)}
+.tkMapFlag.focus img{border-color:#eccd7e;
+  box-shadow:0 0 0 2px rgba(236,205,126,.75),0 0 22px rgba(236,205,126,.8),
+    0 10px 22px rgba(43,31,8,.55)}
+.tkMapFlagPole{position:absolute;left:-2px;top:-9px;width:3px;
+  height:calc(100% + 24px);border-radius:2px;
+  background:linear-gradient(90deg,#7a5526,#3d2a10);
+  box-shadow:1px 2px 4px rgba(43,31,8,.45)}
+.tkMapFlagPole::before{content:"";position:absolute;left:50%;top:-6px;
+  width:8px;height:8px;border-radius:50%;transform:translateX(-50%);
+  background:radial-gradient(circle at 35% 30%,#ffe9a8,#c9a44a 70%)}
+.tkMapFlagName{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
+  padding:1px 9px;border-radius:999px;white-space:nowrap;
+  font-size:11px;font-weight:900;letter-spacing:.08em;color:#ffe9a8;
+  background:rgba(11,24,48,.88);border:1px solid rgba(166,127,52,.9)}
+@media (prefers-reduced-motion:reduce){
+  .tkMapFlag{transition:none}
+}
