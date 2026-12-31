@@ -614,9 +614,9 @@ function fillBriefing() {
     return a + rosterMax(i); }, 0);
   document.getElementById("briefingContent").innerHTML =
     "<h1>第一章　" + node.name + "攻略戦（" + node.route + "）</h1>" +
-    storyHTML(node.story) +
     "<p><b>地形・条件：</b>" + node.trait + "</p>" +
     "<h2>この戦いで覚えること</h2><ul>" + learn + "</ul>" +
+    "<details class='briefStory'><summary>出撃前の会話を読む</summary>" + storyHTML(node.story) + "</details>" +
     "<h2>勝敗条件</h2><ul>" +
     "<li><b>勝利：</b>北の<b>" + BASES[enemyHomeId].name + "</b>を制圧／敵全滅／敵の物資切れ</li>" +
     "<li><b>敗北：</b>南の<b>" + BASES[allyHomeId].name + "</b>陥落／マリティア軍全滅／物資切れ（撤退も可）</li>" +

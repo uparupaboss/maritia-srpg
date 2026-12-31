@@ -1039,6 +1039,21 @@ function drawBases() {
     var pw = g.measureText(label).width + 14, ph = 21;
     var px = Math.max(3, Math.min(W - pw - 3, cx - pw / 2));
     var py = bb.y + bb.h - ph - 3;
+    /* 部隊が名札に重なるときは、拠点の中で重なりが一番少ない位置へ逃がす */
+    var spots = [[px, py]];
+    [py, bb.y + 3].forEach(function (y) {
+      [px, Math.max(3, bb.x + 2), Math.min(W - pw - 3, bb.x + bb.w - pw - 2)]
+        .forEach(function (x) { spots.push([x, y]); });
+    });
+    var overlap = function (s) {
+      return units.reduce(function (sum, u) {
+        var dx = u.x - Math.max(s[0], Math.min(u.x, s[0] + pw));
+        var dy = u.y - Math.max(s[1], Math.min(u.y, s[1] + ph));
+        return sum + Math.max(0, u.r - Math.hypot(dx, dy));
+      }, 0);
+    };
+    var best = spots.reduce(function (m, s) { return overlap(s) < overlap(m) ? s : m; });
+    px = best[0]; py = best[1];
     if (painted) {
       g.save();
       g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 6; g.shadowOffsetY = 2;
