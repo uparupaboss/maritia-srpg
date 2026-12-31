@@ -648,7 +648,8 @@ function helpCats() {
     ["formation", "編成・セーブ", "編成とセーブ",
      "<ul>" +
      "<li>全" + availableRosterCount() + "隊から出撃は最大" + DEPLOY_MAX + "隊・最低1隊。" +
-       "「出撃／出撃中」で切り替える。最大出撃数はステージごとに決まっており、" +
+       "上の顔一覧で、選択中の顔をもう一度タップすると出撃／待機が切り替わる" +
+       "（待機は顔一覧の右側に寄る）。最大出撃数はステージごとに決まっており、" +
        "編成画面の「斥候」一覧と拠点詳細に表示される（現行は全ステージ" +
        DEPLOY_MAX + "隊で、初期配置が重ならない間隔を確保している）。</li>" +
      "<li><b>仲間加入：</b>遠回りの地（見張り塔・北の農地・南東の沼地）を" +
@@ -1395,6 +1396,7 @@ function confirmTwice(key, btn, armLabel, msg, onConfirm, onExpire, quiet) {
    スライダー上では touch-action でフリックを無効化する（CSS側）。 */
 var formationCarouselLock = false;   /* プログラム的スクロール中は選択を追従させない */
 var formationScrollRaf = 0;
+var formationHintDone = false;   /* 顔タップで出撃切替できたら案内行を消す */
 function animateFormationHp() {
   var anim = formationHpAnim;
   formationHpAnim = null;
@@ -1431,6 +1433,17 @@ function markFormationSelection() {
     var on = parseInt(b.getAttribute("data-i"), 10) === formationSelIndex;
     b.classList.toggle("selected", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
+    /* 再描画なしで選択だけ変わる経路（顔タップ・フリック）でも
+       「もう一度タップで切替」の案内が選択中の顔に付くようにする */
+    var nm = b.getAttribute("data-name");
+    if (nm) {
+      var deployed = b.classList.contains("deployed");
+      b.setAttribute("aria-label", nm +
+        (deployed ? "（出撃中）" : "（待機）") +
+        (b.classList.contains("ccReady") ? "（クラスチェンジ可能）" : "") +
+        (on ? "。もう一度タップで" + (deployed ? "待機" : "出撃") + "に切り替え" :
+              "。タップで選択"));
+    }
     if (on && b.scrollIntoView)
       b.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
@@ -1475,6 +1488,43 @@ function selectFormationUnit(i, smooth) {
   }
   markFormationSelection();
   scrollFormationTo(i, smooth);
+}
+/* 選択中の顔をもう一度タップ: 出撃／待機を切り替える。
+   切替後は出撃組=左・待機組=右に並び替わるので、顔が滑って
+   移動する動き（FLIP）でどこへ行ったか分かるようにする。
+   上限・最低1隊で切り替わらなかった時は並びも動かない */
+function toggleDeployFromFace(i) {
+  var before = {};
+  document.querySelectorAll("#formationFaces .facePick").forEach(function (b) {
+    before[b.getAttribute("data-i")] = b.getBoundingClientRect().left;
+  });
+  var wasOn = deployedIndices().indexOf(i) >= 0;
+  toggleDeploy(i);   /* 再描画まで行う */
+  if ((deployedIndices().indexOf(i) >= 0) === wasOn) return;
+  if (!formationHintDone) {
+    formationHintDone = true;
+    var hint = document.getElementById("formationFaceHint");
+    if (hint) hint.hidden = true;
+  }
+  if (coinReduceMotion || window.__FAST) return;
+  document.querySelectorAll("#formationFaces .facePick").forEach(function (b) {
+    var prev = before[b.getAttribute("data-i")];
+    if (prev == null) return;
+    var dx = prev - b.getBoundingClientRect().left;
+    if (!dx) return;
+    b.style.transition = "none";
+    b.style.transform = "translateX(" + dx + "px)";
+    b.style.zIndex = "3";
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        b.style.transition = "transform .32s cubic-bezier(.2,.8,.25,1)";
+        b.style.transform = "";
+        setTimeout(function () {
+          b.style.transition = ""; b.style.zIndex = "";
+        }, 360);
+      });
+    });
+  });
 }
 /* フリック中: 中央に最も近いカードを選択として追従させる */
 function formationCarouselSync() {
@@ -1598,11 +1648,9 @@ function formationCardHTML(i, dep) {
       "<button data-act='fill' data-i='" + i + "'" +
         (hp >= max || campaign.men <= 0 ? " disabled" : "") + ">上限</button>" +
     "</div>" +
+    /* 出撃／待機の切替は上の顔一覧で行う（選択中の顔をもう一度タップ）。
+       下段はスキル／クラスだけを横いっぱいに置く */
     "<div class='heroActions'>" +
-      "<button class='heroDeployBtn" + (on ? "" : " benchBtn") +
-        "' data-act='toggle' data-i='" + i + "'>" +
-        (on ? "<img src='assets/flag-icon-ally.webp' alt=''>出撃中" : "出撃させる") +
-      "</button>" +
       "<div class='heroRoundBtns'>" +
         "<button class='roundEntry" + (sp >= 2 ? " ready" : "") +
           "' data-act='skill' data-i='" + i + "' aria-label='スキル'>" +
@@ -1684,26 +1732,37 @@ function renderFormation() {
   document.getElementById("deployFlags").innerHTML = flags;
   showFormationToast();
 
-  /* 顔一覧: 出撃中=青リング、待機=暗く、選択中=金リング。タップでジャンプ。
-     SP残高はカード側とスキル画面で示すので顔には出さない。
-     クラスチェンジ可能（Lv条件到達・未チェンジ）は光のきらめきで示す */
-  document.getElementById("formationFaces").innerHTML = available.map(function (i) {
+  /* 顔一覧: 出撃組を左、待機組を右に寄せて並べる（各組の中は名簿順）。
+     出撃中=青リング、待機=暗く、選択中=金リング。Lvバッジは出さない
+     （Lvはカード側で示す）。クラスチェンジ可能（Lv条件到達・未チェンジ）は
+     光のきらめきで示す。タップで選択してカードへジャンプし、選択中の顔を
+     もう一度タップすると出撃／待機が切り替わる */
+  var faceOrder = available.filter(function (i) { return dep.indexOf(i) >= 0; })
+    .concat(available.filter(function (i) { return dep.indexOf(i) < 0; }));
+  var benchSeen = false;
+  document.getElementById("formationFaces").innerHTML = faceOrder.map(function (i) {
     var r = ALLY_ROSTER[i], on = dep.indexOf(i) >= 0;
+    var sel = i === formationSelIndex;
+    var benchFirst = !on && !benchSeen;
+    if (!on) benchSeen = true;
     var ccReady = campaign.rosterLv[i] >= CLASS_CHANGE_LV && !rosterClass(i);
     return "<button class='facePick" + (on ? " deployed" : " bench") +
-      (i === formationSelIndex ? " selected" : "") +
+      (benchFirst ? " benchFirst" : "") +
+      (sel ? " selected" : "") +
       (ccReady ? " ccReady" : "") +
-      "' data-act='select' data-i='" + i + "' aria-pressed='" +
-      (i === formationSelIndex) + "' aria-label='" + r.name +
+      "' data-act='select' data-i='" + i + "' data-name='" + r.name +
+      "' aria-pressed='" + sel + "' aria-label='" + r.name +
       (on ? "（出撃中）" : "（待機）") +
-      (ccReady ? "（クラスチェンジ可能）" : "") + "'>" +
+      (ccReady ? "（クラスチェンジ可能）" : "") +
+      (sel ? "。もう一度タップで" + (on ? "待機" : "出撃") + "に切り替え" :
+             "。タップで選択") + "'>" +
       "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
       (ccReady ? "<span class='faceShine' aria-hidden='true'></span>" +
         "<span class='faceSpark' aria-hidden='true'></span>" : "") +
-      (on ? "<img class='faceFlag' src='assets/flag-icon-ally.webp' alt='' aria-hidden='true'>" : "") +
-      "<span class='faceLv'>Lv" + campaign.rosterLv[i] + "</span>" +
       "</button>";
   }).join("");
+  var faceHint = document.getElementById("formationFaceHint");
+  if (faceHint) faceHint.hidden = formationHintDone;
 
   /* カード列: 全隊分を生成し、選択中カードへ位置を合わせる */
   document.getElementById("formationTrack").innerHTML =
@@ -1745,6 +1804,7 @@ function openFormation(silent) {
   } else {
     showGuide("formationSkill", "編成・スキル・斥候",
       "カードを横にフリック、または上の顔をタップで隊を切り替え。" +
+      "選択中の顔をもう一度タップすると出撃／待機が切り替わります（待機は右に寄ります）。" +
       "スライダーと＋／−で兵数を配分し、下段のボタンからスキル（全スキルから任意に習得・装備）・" +
       "クラスチェンジへ進めます。斥候は右上の「斥候」から。");
   }
@@ -2479,12 +2539,16 @@ document.getElementById("formationOverlay").addEventListener("click", function (
   }
   var act = btn.getAttribute("data-act");
   var i = parseInt(btn.getAttribute("data-i"), 10);
-  if (act === "select") selectFormationUnit(i, true);
+  if (act === "select") {
+    /* 顔タップ: 未選択なら選択（カード連動）、選択中なら出撃／待機を切替。
+       ステータス確認だけのタップで勝手に外れないようにする */
+    if (i === formationSelIndex) toggleDeployFromFace(i);
+    else selectFormationUnit(i, true);
+  }
   else if (act === "equip") { formationSelIndex = i; openSkill(i); }
   else if (act === "skill") { formationSelIndex = i; openSkill(i); }
   else if (act === "class") { formationSelIndex = i; openClass(i); }
   else if (act === "stand") { formationSelIndex = i; se("info"); openStand(i); }
-  else if (act === "toggle") toggleDeploy(i);
   else if (act === "minus") allocHp(i, -ALLOC_STEP);
   else if (act === "plus") allocHp(i, ALLOC_STEP);
   else if (act === "fill") allocHp(i, rosterMax(i));

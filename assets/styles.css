@@ -3897,3 +3897,39 @@ header {
 @media (prefers-reduced-motion: reduce) {
   .classSlide, #classDots i { transition:none; }
 }
+
+/* ============================================================
+   14. 編成画面の顔ストリップ改修（2026-12-31）
+   - 顔のLvバッジを廃止（Lvはカード側で表示）。CC可能の
+     きらめきは維持。
+   - 顔タップで選択、選択中の顔をもう一度タップで出撃⇄待機。
+     案内行は切替に成功したら消える（ui.js formationHintDone）。
+   - 待機組は顔一覧の右側に寄る（並び替えはui.js、広い画面では
+     最初の待機顔の左余白で右端へ寄せる）。
+   - カード下段の「出撃中」ボタンは廃止し、スキル／クラスを
+     横いっぱいに伸ばす。高さは従来どおりで見切れ対策は不変。
+   ============================================================ */
+#formationFaceHint {
+  flex:none; padding:0 2px; text-align:right;
+  font-size:11px; font-weight:700; line-height:1.3;
+  color:rgba(216,198,156,.78); white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis;
+}
+#formationFaceHint[hidden] { display:none; }
+/* 案内行の高さ分は周囲の余白で相殺し、カード下段を見切れさせない */
+#formationSummary { margin-bottom:1px; }
+#formationFaces { padding-top:2px; padding-bottom:3px; }
+#formationFaces .facePick.benchFirst { margin-left:auto !important; }
+#formationOverlay .formationCard .heroRoundBtns { flex:1; }
+#formationOverlay .formationCard .heroRoundBtns .roundEntry {
+  flex:1 1 0; width:auto;
+}
+#formationOverlay .formationCard .roundEntry .roundLabel { font-size:12.5px; }
+@media (prefers-reduced-motion: reduce) {
+  #formationFaces .facePick { transition:none !important; }
+}
+/* 横画面（低い）はグリッド配置を崩さないよう案内行を出さない
+   （操作はガイド・ヘルプで説明する） */
+@media (orientation: landscape) and (max-height: 560px) {
+  #formationFaceHint { display:none; }
+}
