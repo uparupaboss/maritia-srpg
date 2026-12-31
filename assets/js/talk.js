@@ -70,19 +70,21 @@ function mapFlagLayer() {
   }
   return layer;
 }
-/* contain 背景の表示矩形（パディングボックス内中央）を再現して重ねる */
+/* contain 背景の表示矩形を再現して重ねる。背景の background-origin は
+   既定のパディングボックス＝枠なしの全域（clientWidth/Height）で、
+   padding（セーフエリア・下部バー分の --reserve）は含まれる。
+   以前は padding を引いたコンテンツボックスで計算していたため、
+   padding の大きいスマホではレイヤーが地図より小さく上へずれ、
+   3旗とも地図上の位置より上に表示されていた */
 function layoutMapFlags() {
   var el = document.getElementById("talkOverlay");
   if (!el || el.hidden) return;
   var layer = el.querySelector(".tkMapFlags");
   if (!layer || layer.hidden) return;
-  var cs = getComputedStyle(el);
-  var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
-  var padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0;
-  var pw = el.clientWidth - padL - padR, ph = el.clientHeight - padT - padB;
+  var pw = el.clientWidth, ph = el.clientHeight;
   var w = Math.min(pw, ph * MAP_FLAG_ASPECT), h = w / MAP_FLAG_ASPECT;
-  layer.style.left = (padL + (pw - w) / 2) + "px";
-  layer.style.top = (padT + (ph - h) / 2) + "px";
+  layer.style.left = ((pw - w) / 2) + "px";
+  layer.style.top = ((ph - h) / 2) + "px";
   layer.style.width = w + "px";
   layer.style.height = h + "px";
 }
