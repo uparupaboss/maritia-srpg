@@ -3585,3 +3585,77 @@ header {
 }
 #recruitOverlay .card { border:2px solid transparent; }
 #recruitKicker { color:#eccd7e; }
+
+/* ============================================================
+   11. クラスチェンジ立ち絵（2026-12-31）
+   選択画面では全身を大きく見せて悩める形に。CC後は編成カードの
+   顔タップ（「立ち絵」チップ）で全身ビューア。絵のない
+   キャラ／クラスは従来表示のまま（STAND_ART 駆動）。
+   ============================================================ */
+.classRow.hasStand { padding-top:10px; display:flex; flex-direction:column; }
+.classRow.hasStand .nm { order:-1; margin-bottom:2px; }
+.classStand {
+  margin:0 0 4px; height:clamp(280px,40vh,420px);
+  display:grid; place-items:end center;
+  background:radial-gradient(ellipse 72% 58% at 50% 64%,
+    rgba(236,205,126,.17), rgba(236,205,126,0) 72%);
+}
+.classStand img {
+  height:100%; width:auto; max-width:100%; object-fit:contain;
+  filter:drop-shadow(0 10px 18px rgba(0,0,0,.55));
+  pointer-events:none; -webkit-user-drag:none; user-select:none;
+}
+.classRow.current .classStand {
+  background:radial-gradient(ellipse 72% 58% at 50% 64%,
+    rgba(242,201,76,.26), rgba(242,201,76,0) 72%);
+}
+/* 編成カード: 立ち絵のある姿は顔がボタンになる */
+.formationCard button.heroCoinBtn {
+  background:none; border:0; padding:0; margin:0; cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.standChip {
+  position:absolute; left:-7px; top:-7px; z-index:4;
+  padding:3px 9px; border-radius:999px;
+  font-size:11.5px; font-weight:900; line-height:1.25; color:#2b1f08;
+  background:linear-gradient(180deg,#fff0b8,#d9b45f);
+  border:1px solid #8a6220; box-shadow:0 2px 7px rgba(0,0,0,.5);
+  pointer-events:none;
+}
+/* 全身ビューア: 編成・クラス画面より上、タップで閉じる */
+#standOverlay {
+  z-index:75; cursor:pointer;
+  background:radial-gradient(ellipse at 50% 42%,
+    rgba(24,52,92,.94), rgba(6,14,28,.98) 76%);
+  padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--reserve, 0px));
+}
+#standFigure {
+  margin:0; height:100%; width:100%;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:14px 10px 10px; box-sizing:border-box;
+}
+#standImg {
+  flex:1; min-height:0; width:auto; max-width:100%; object-fit:contain;
+  filter:drop-shadow(0 14px 26px rgba(0,0,0,.6));
+  pointer-events:none; -webkit-user-drag:none; user-select:none;
+  animation:standIn .45s cubic-bezier(.2,.9,.3,1) backwards;
+}
+@keyframes standIn {
+  from { opacity:0; transform:translateY(14px) scale(.985); }
+  to { opacity:1; transform:none; }
+}
+#standCaption {
+  flex:none; display:flex; align-items:baseline; gap:12px; margin-top:6px;
+  color:#fff8e6;
+}
+#standCaption b { font-size:27px; font-weight:900; letter-spacing:.06em; }
+#standCaption span {
+  font-size:17px; font-weight:900; color:#eccd7e; letter-spacing:.14em;
+}
+#standHint {
+  flex:none; margin-top:5px; font-size:12.5px; font-weight:700;
+  color:rgba(216,198,156,.72);
+}
+@media (prefers-reduced-motion: reduce) {
+  #standImg { animation:none; }
+}

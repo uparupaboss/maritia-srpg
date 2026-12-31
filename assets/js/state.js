@@ -1307,6 +1307,21 @@ function faceImgHTML(key, name, cls) {
   return "<img src='assets/faces/" + key + ".webp' alt='" + name + "'" +
     (cls ? " class='" + cls + "'" : "") + ">";
 }
+/* クラスチェンジ立ち絵（全身・透過WebP）。顔キー × クラスIDで引く。
+   絵が増えたら assets/stand/ に置いてここへ1行足すだけで、
+   クラス選択画面と編成カードの立ち絵表示に自動で出る。
+   未制作のキャラ／クラスは従来表示のまま。 */
+var STAND_ART = {
+  "allen": {
+    "paladin": "assets/stand/allen-paladin.webp",
+    "lancer": "assets/stand/allen-lancer.webp"
+  }
+};
+function standArtFor(r, classId) {
+  var key = r && faceKeyForRoster(r);
+  var byClass = key && STAND_ART[key];
+  return (byClass && classId && byClass[classId]) || null;
+}
 /* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける */
 function storyHTML(story) {
   return story.split("<br>").map(function (line) {

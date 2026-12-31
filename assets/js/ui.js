@@ -1524,6 +1524,8 @@ function formationCardHTML(i, dep) {
       "<span class='heroEmblem empty' aria-label='装備枠 空き'>・</span>";
   }
   var faceKey = faceKeyForRoster(r);
+  /* CC済みで立ち絵がある姿は、顔タップで全身を見られる */
+  var stand = cl ? standArtFor(r, cl.id) : null;
   var classKey = CLASS_ICON_BY_KIND[r.kind];
   /* 兵科ミニバッジ（UI刷新フェーズ4素材）。未対応の兵科は従来アイコン */
   var kindBadge = { "騎":"cavalry", "歩":"infantry", "弓":"archer",
@@ -1532,7 +1534,10 @@ function formationCardHTML(i, dep) {
       (i === formationSelIndex ? " current" : "") + (on ? "" : " bench") +
       "' data-i='" + i + "' aria-label='" + r.name + t.label + "'>" +
     "<div class='heroTop'>" +
-      "<div class='heroCoin'>" +
+      (stand ? "<button type='button' class='heroCoin heroCoinBtn' data-act='stand'" +
+          " data-i='" + i + "' aria-label='" + r.name + "（" + cl.name +
+          "）の立ち絵を見る'>" :
+        "<div class='heroCoin'>") +
         (on ? "<img class='heroDeployFlag' src='assets/flag-icon-ally.webp' alt='出撃中'>" : "") +
         "<div class='heroCoinInner'>" +
           "<img class='heroFace' src='assets/faces/" + faceKey + ".webp' alt='" + r.name + "'>" +
@@ -1544,7 +1549,8 @@ function formationCardHTML(i, dep) {
           "assets/class-icons/" + classKey + "-ally.webp") +
           "' alt='' aria-hidden='true'>" +
         "<span class='heroEmblems'>" + emblems + "</span>" +
-      "</div>" +
+        (stand ? "<span class='standChip' aria-hidden='true'>立ち絵</span>" : "") +
+      (stand ? "</button>" : "</div>") +
       "<div class='heroInfo'>" +
         "<div class='heroName'>" + r.name +
           "<span class='heroKind'>" + t.label + "</span></div>" +
@@ -1998,7 +2004,12 @@ function renderClass() {
   var html = "";
   (CLASSES[r.kind] || []).forEach(function (def) {
     var isCur = cl && cl.id === def.id;
-    html += "<div class='classRow" + (isCur ? " current" : "") + "'>" +
+    var stand = standArtFor(r, def.id);
+    html += "<div class='classRow" + (isCur ? " current" : "") +
+      (stand ? " hasStand" : "") + "'>" +
+      (stand ? "<figure class='classStand'>" +
+        "<img src='" + stand + "' alt='" + r.name + "（" + def.name +
+        "）の立ち絵'></figure>" : "") +
       "<div class='nm'>" + def.icon + "　" + def.name +
       (isCur ? "（現在のクラス）" : "") + "</div>" +
       "<div class='desc'>" + def.desc +
@@ -2056,7 +2067,26 @@ function classChange(i, classId) {
   formationMsg = classMsg;
   se("classChange");
   renderClass(); renderFormation();
+  /* 立ち絵があるクラスは、なった姿をその場で見せる（タップで戻る） */
+  if (standArtFor(ALLY_ROSTER[i], classId)) openStand(i, classId);
   return true;
+}
+/* ---------- 立ち絵ビューア ---------- */
+function openStand(i, classId) {
+  var r = ALLY_ROSTER[i];
+  var cid = classId || (rosterClass(i) && rosterClass(i).id);
+  var src = standArtFor(r, cid);
+  if (!src) return;
+  var def = CLASS_BY_ID[cid];
+  document.getElementById("standImg").src = src;
+  document.getElementById("standImg").alt =
+    r.name + "（" + (def ? def.name : "") + "）の立ち絵";
+  document.getElementById("standCaption").innerHTML =
+    "<b>" + r.name + "</b><span>" + (def ? def.name : "") + "</span>";
+  document.getElementById("standOverlay").hidden = false;
+}
+function closeStand() {
+  document.getElementById("standOverlay").hidden = true;
 }
 function canAttack(node) {
   if (!node || !node.template || campaign.owned[node.id] || campaign.over) return false;
@@ -2359,6 +2389,7 @@ document.getElementById("formationOverlay").addEventListener("click", function (
   else if (act === "equip") { formationSelIndex = i; openSkill(i); }
   else if (act === "skill") { formationSelIndex = i; openSkill(i); }
   else if (act === "class") { formationSelIndex = i; openClass(i); }
+  else if (act === "stand") { formationSelIndex = i; se("info"); openStand(i); }
   else if (act === "toggle") toggleDeploy(i);
   else if (act === "minus") allocHp(i, -ALLOC_STEP);
   else if (act === "plus") allocHp(i, ALLOC_STEP);
@@ -2455,6 +2486,10 @@ document.getElementById("classOverlay").addEventListener("click", function (ev) 
 });
 document.getElementById("classCloseBtn").addEventListener("click", function () {
   closeClass();
+});
+document.getElementById("standOverlay").addEventListener("click", function () {
+  se("cancel");
+  closeStand();
 });
 /* 「データ初期化」はヘルプのシステムタブ内・赤枠の危険区域に置く（2回押し） */
 document.getElementById("resetCampaignBtn").addEventListener("click", function () {
