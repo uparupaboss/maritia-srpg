@@ -1257,8 +1257,9 @@ function relayout() {
 
 /* ---------- キャンペーン（戦略マップ進軍） ---------- */
 /* 仲間は全員顔ありの8人（モブの一般部隊は置かない）。
-   並びは旧ロスターの先頭5人を保ち、ドルガンが旧モブ槍の位置、
+   並びは旧ロスターの先頭5人を保ち、ボルグ（重装）が旧モブ槍の位置、
    ノア・カイが1つずつ繰り上がる（旧セーブ移行は normalizeCampaign 参照）。
+   巨人族は後々の種族として温存し、自軍には置かない（敵の巨人は従来どおり）。
    末尾のガストは遠回りマップ（見張り塔・北の農地・南東の沼地）の
    敵隊長で、クリアすると仲間になる加入キャラ（仮名。名前を変える時は
    ここと FACE_BY_NAME のキーを合わせる）。加入前は編成・出撃・集計から
@@ -1269,7 +1270,7 @@ var ALLY_ROSTER = [
   { kind:"弓", name:"リーナ",   atk:3 },
   { kind:"歩", name:"バルド",   def:3 },
   { kind:"術", name:"セオ",     atk:4 },
-  { kind:"巨", name:"ドルガン" },
+  { kind:"重", name:"ボルグ" },
   { kind:"槍", name:"ノア",   def:2 },
   { kind:"騎", name:"カイ",   atk:2 },
   { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" }
@@ -1308,7 +1309,7 @@ function nodeHasRecruit(node) {
 var USE_FACES = true;
 var FACE_BY_NAME = {
   "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
-  "セオ":"theo", "ドルガン":"dorgan", "ノア":"noa", "カイ":"kai",
+  "セオ":"theo", "ボルグ":"borg", "ノア":"noa", "カイ":"kai",
   "ガスト":"gusto", "兵士":"mob-soldier",
   "ヴォルネイ":"estria-knight", "ジャルク":"jark"
 };
@@ -1373,10 +1374,10 @@ var STAND_ART = {
     "sage": "assets/stand/theo-sage.webp",
     "warlock": "assets/stand/theo-warlock.webp"
   },
-  "dorgan": {
-    "base": "assets/stand/dorgan-base.webp",
-    "titan": "assets/stand/dorgan-titan.webp",
-    "behemoth": "assets/stand/dorgan-behemoth.webp"
+  "borg": {
+    "base": "assets/stand/borg-base.webp",
+    "general": "assets/stand/borg-general.webp",
+    "fortress": "assets/stand/borg-fortress.webp"
   },
   "noa": {
     "base": "assets/stand/noa-base.webp",
