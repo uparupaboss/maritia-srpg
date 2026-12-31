@@ -1401,11 +1401,13 @@ function standArtFor(r, classId) {
   var byClass = key && STAND_ART[key];
   return (byClass && classId && byClass[classId]) || null;
 }
-/* 会話専用の全身立ち絵（話者名で引く）。ヴォルネイとジャルクは
-   STAND_ART（自軍ロスター用）には無いため、こちらで持つ。 */
+/* 会話専用の全身立ち絵（話者名で引く）。ヴォルネイ・ジャルクと
+   モブの伝令兵「兵士」は STAND_ART（自軍ロスター用）には無いため、
+   こちらで持つ。 */
 var STAND_BY_NAME = {
   "ヴォルネイ": "assets/stand/volney-base.webp",
-  "ジャルク": "assets/stand/jark-base.webp"
+  "ジャルク": "assets/stand/jark-base.webp",
+  "兵士": "assets/stand/maritia-mob-base.webp"
 };
 /* 会話シーン用：話者名から通常時立ち絵を引く（無ければ null＝顔グラ表示）。
    クラスチェンジ済みでも通常時で統一する（CC立ち絵は白背景カードで、
