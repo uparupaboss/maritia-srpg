@@ -4234,8 +4234,42 @@ header {
   0%,100%{transform:none}15%{transform:translate(-7px,3px)}
   35%{transform:translate(6px,-4px)}55%{transform:translate(-5px,-2px)}
   75%{transform:translate(4px,3px)}}
+/* プロローグ演出（talk.js の PROLOGUE_FX）: 小さい揺れ2回目、赤フラッシュ、
+   静寂、決め台詞の間、白飛び＋前進、章タイトルの暗転 */
+#talkOverlay.fx-shake-sm{animation:talkShakeSm .4s ease}
+@keyframes talkShakeSm{
+  0%,100%{transform:none}25%{transform:translate(-3px,2px)}
+  55%{transform:translate(3px,-2px)}80%{transform:translate(-2px,-1px)}}
+#talkOverlay::before,#talkOverlay::after{content:"";position:absolute;inset:0;
+  pointer-events:none;opacity:0}
+#talkOverlay::before{z-index:2;background:#000;transition:opacity .7s ease}
+#talkOverlay::after{z-index:4}
+#talkOverlay.fx-flash::after{background:rgba(200,30,30,.5);
+  animation:talkFlash .55s ease-out}
+#talkOverlay.fx-whiteflash::after{background:#fff;
+  animation:talkFlash .8s ease-out}
+@keyframes talkFlash{0%{opacity:1}100%{opacity:0}}
+#talkOverlay.fx-silence .tkActor{filter:brightness(.55) saturate(.25);
+  transition:filter .8s ease}
+#talkOverlay.fx-silence .tkActor.on{transform:scale(.98)}
+.tkBox.beat i{opacity:0}
+#talkOverlay.fx-advance .tkActor.on{transform:scale(1.16) translateY(-4px);
+  transition:transform .7s ease}
+#talkOverlay.fx-blackout::before{opacity:1}
+#talkOverlay.fx-blackout .tkHead{position:relative;z-index:3}
+#talkOverlay.fx-blackout .tkHead b{visibility:hidden}
+#talkOverlay.fx-blackout .tkCast{display:none}
+#talkOverlay.fx-blackout .tkBox{position:relative;z-index:3;flex:1;
+  display:flex;align-items:center;justify-content:center;
+  background:transparent;border-color:transparent;box-shadow:none}
+#talkOverlay.fx-blackout .tkBox p{animation:talkChapterIn 1.1s ease .35s backwards}
+@keyframes talkChapterIn{from{opacity:0;letter-spacing:.34em}}
 @media (prefers-reduced-motion:reduce){
-  #talkOverlay.fx-shake,.titleEmblem,.tkCast .tkEmblem{animation:none}
+  #talkOverlay.fx-shake,#talkOverlay.fx-shake-sm,.titleEmblem,.tkCast .tkEmblem,
+  #talkOverlay.fx-flash::after,#talkOverlay.fx-whiteflash::after,
+  #talkOverlay.fx-blackout .tkBox p{animation:none}
+  #talkOverlay::before{transition:none}
+  #talkOverlay.fx-advance .tkActor.on{transform:scale(1.04)}
 }
 /* Scene 01 世界地図の国旗演出（talk.js の MAP_FLAGS／renderMapFlags）。
    レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の25%（国名表示を

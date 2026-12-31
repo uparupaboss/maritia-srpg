@@ -114,11 +114,14 @@ function openTalk(lines, bg, title, opts) {
     if (l.name && FACE_BY_NAME[l.name] && cast.indexOf(l.name) < 0) cast.push(l.name);
   });
   var el = talkEl();
-  el.classList.remove("fx-shake");
+  el.classList.remove("fx-shake", "fx-shake-sm", "fx-flash",
+    "fx-whiteflash", "fx-advance", "fx-silence", "fx-blackout");
+  el.querySelector(".tkBox").classList.remove("beat");
   el.classList.remove("mapBg");
   el.style.backgroundImage = talkBgCss(bg);
   el.querySelector(".tkHead b").textContent = title || "";
-  talkState = { list: list, at: -1, timer: null, cast: cast,
+  talkState = { list: list, at: -1, timer: null, beatTimer: null,
+    pauseTimer: null, climaxDone: false, cast: cast,
     shown: cast.slice(0, 2), bg: bg || "", head: title || "",
     onClose: (opts && opts.onClose) || null };
   renderMapFlags(null);
@@ -153,6 +156,37 @@ function renderTalkCast() {
              : faceImgHTML(FACE_BY_NAME[n], n)) + "</div>";
   }).join("");
 }
+/* 決め台詞の「間」: pauseBefore は表示前に一拍（前の台詞を消して
+   立ち絵を落とし、▼も隠す）、pauseAfter は表示後に▼を遅らせる。
+   どちらもタップで即座に進める（操作不能時間は作らない） */
+function talkBeatClear() {
+  var t = talkState;
+  if (!t) return;
+  if (t.beatTimer) { clearTimeout(t.beatTimer); t.beatTimer = null; }
+  if (t.pauseTimer) { clearTimeout(t.pauseTimer); t.pauseTimer = null; }
+}
+function talkAfterShown(line) {
+  var t = talkState;
+  if (!t) return;
+  if (line.climax && !t.climaxDone) {   /* 全軍、進め！: 白飛び＋前進 */
+    t.climaxDone = true;
+    if (!window.__FAST && !coinReduceMotion) {
+      var el = talkEl();
+      el.classList.remove("fx-whiteflash");
+      void el.offsetWidth;
+      el.classList.add("fx-whiteflash", "fx-advance");
+      se("marchDrum");
+    }
+  }
+  if (line.pauseAfter && !window.__FAST) {
+    var box = talkEl().querySelector(".tkBox");
+    box.classList.add("beat");
+    t.pauseTimer = setTimeout(function () {
+      t.pauseTimer = null;
+      box.classList.remove("beat");
+    }, line.pauseAfter);
+  }
+}
 function advanceTalk() {
   var t = talkState;
   if (!t) return;
@@ -160,10 +194,43 @@ function advanceTalk() {
   if (t.timer) {                       /* 文字送り中のタップは全文表示 */
     clearInterval(t.timer); t.timer = null;
     p.textContent = talkLineText(t.list[t.at]);
+    talkAfterShown(t.list[t.at]);
     return;
   }
+  if (t.beatTimer) {                   /* 「間」の最中のタップは間を飛ばす */
+    clearTimeout(t.beatTimer); t.beatTimer = null;
+    beginTalkLine();
+    return;
+  }
+  talkBeatClear();                     /* pauseAfter 中のタップは次へ進む */
   if (++t.at >= t.list.length) { closeTalk(); return; }
+  var next = t.list[t.at];
+  if (next.pauseBefore && !window.__FAST) {
+    p.textContent = "";
+    el.querySelector(".tkName").textContent = next.name || "";
+    el.querySelector(".tkBox").classList.add("beat");
+    el.querySelectorAll(".tkActor").forEach(function (a) {
+      a.classList.remove("on");
+    });
+    if (next.blackout) el.classList.add("fx-blackout");  /* 先に暗転させる */
+    t.beatTimer = setTimeout(function () {
+      t.beatTimer = null;
+      beginTalkLine();
+    }, next.pauseBefore);
+    return;
+  }
+  beginTalkLine();
+}
+function beginTalkLine() {
+  var t = talkState;
+  if (!t) return;
+  var el = talkEl(), p = el.querySelector(".tkBox p");
   var line = t.list[t.at], n = 0;
+  el.querySelector(".tkBox").classList.remove("beat");
+  el.classList.toggle("fx-blackout", !!line.blackout);
+  el.classList.toggle("fx-silence", !!line.silence);
+  if (!line.climax) el.classList.remove("fx-advance");
+  if (line.bgm !== undefined) bgmSetScene(line.bgm);  /* null=無音場面 */
   /* 同じ背景でも tint が変われば暗幕を差し替える（Scene 01 の地図の
      薄い暗幕、Scene 02→03 の同じ村背景への赤味など）。初回行も
      openTalk 側は tint なしで描くため、ここで必ず合わせる */
@@ -196,20 +263,31 @@ function advanceTalk() {
   el.querySelectorAll(".tkActor").forEach(function (a) {
     a.classList.toggle("on", a.getAttribute("data-name") === line.name);
   });
-  if (line.shake && !window.__FAST && !coinReduceMotion) {
-    el.classList.remove("fx-shake");
+  if ((line.shake || line.shakeSm || line.flash) &&
+      !window.__FAST && !coinReduceMotion) {
+    el.classList.remove("fx-shake", "fx-shake-sm", "fx-flash");
     void el.offsetWidth;
-    el.classList.add("fx-shake");
+    if (line.shake) el.classList.add("fx-shake");
+    if (line.shakeSm) el.classList.add("fx-shake-sm");
+    if (line.flash) el.classList.add("fx-flash");
   }
   var text = talkLineText(line);
   p.textContent = "";
-  se("select");
-  if (window.__FAST || coinReduceMotion) { p.textContent = text; return; }
+  /* 静寂の行は音を止める。line.se があれば通常の選択音の代わりに鳴らす */
+  if (!line.silence) se(line.se || "select");
+  if (window.__FAST || coinReduceMotion || line.instant) {
+    p.textContent = text;
+    talkAfterShown(line);
+    return;
+  }
   t.timer = setInterval(function () {
     p.textContent = text.slice(0, ++n);
-    if (n % 4 === 0) se("type");
-    if (n >= text.length) { clearInterval(t.timer); t.timer = null; }
-  }, 32);
+    if (!line.silence && n % 4 === 0) se("type");
+    if (n >= text.length) {
+      clearInterval(t.timer); t.timer = null;
+      talkAfterShown(line);
+    }
+  }, line.silence ? 75 : 32);   /* 静寂では文字送りもゆっくりに */
 }
 function talkLineText(line) {
   if (line.narr != null) return line.narr;
@@ -219,9 +297,14 @@ function talkLineText(line) {
 function closeTalk(silent) {
   var onClose = talkState && talkState.onClose;
   if (talkState && talkState.timer) clearInterval(talkState.timer);
+  talkBeatClear();
   talkState = null;
   renderMapFlags(null);
-  talkEl().hidden = true;
+  var el = talkEl();
+  el.classList.remove("fx-shake", "fx-shake-sm", "fx-flash",
+    "fx-whiteflash", "fx-advance", "fx-silence", "fx-blackout");
+  el.querySelector(".tkBox").classList.remove("beat");
+  el.hidden = true;
   if (!silent && onClose) onClose();
 }
 /* 出撃前会話：同じ戦場への再挑戦では繰り返さない */
@@ -247,13 +330,27 @@ var PROLOGUE_SCENE_ART = [
    行ではマリティア／エストリア、最後の「剣と盾」では3国すべてを強調 */
 var PROLOGUE_MAP_FLAGS = [
   { show: ["ferlara"], focus: ["ferlara"] },
-  { show: ["ferlara"], focus: ["ferlara"] },
   { show: ["ferlara", "maritia"], focus: ["maritia"] },
   { show: ["ferlara", "maritia", "estria"], focus: ["estria"] },
   { show: ["ferlara", "maritia", "estria"], focus: ["maritia", "estria"] },
   { show: ["ferlara", "maritia", "estria"], focus: ["maritia", "estria"] },
   { show: ["ferlara", "maritia", "estria"], focus: ["ferlara", "maritia", "estria"] }
 ];
+/* プロローグの演出割り当て（"シーン-行" → 演出）。台詞は変えない。
+   Scene 03: 敵襲でBGMを抜いて揺れ＋赤フラッシュ＋陣太鼓、退路で
+   小さい揺れ2回目、「なぜだ……」は静寂（音も動きも止める）。
+   Scene 04: 決断の台詞でBGM再開、決め台詞の前後に「間」、
+   「全軍、進め！」は表示後に白飛び＋立ち絵前進。
+   Scene 05: 章タイトルは暗転してから文字だけ出す */
+var PROLOGUE_FX = {
+  "2-0": { shake: true, flash: true, bgm: null, se: "cutin" },
+  "2-2": { shakeSm: true, se: "turnEnemy" },
+  "2-3": { silence: true },
+  "3-3": { bgm: "title" },
+  "3-5": { pauseBefore: 750, pauseAfter: 1000 },
+  "3-6": { pauseBefore: 400, climax: true },
+  "4-3": { blackout: true, instant: true, pauseBefore: 650, se: "cutin" }
+};
 function openPrologue() {
   var lines = [];
   STORY_PAGES.forEach(function (page, si) {
@@ -273,12 +370,15 @@ function openPrologue() {
         line.mapFlags = PROLOGUE_MAP_FLAGS[bi].show;
         line.mapFlagFocus = PROLOGUE_MAP_FLAGS[bi].focus;
       }
+      var fx = PROLOGUE_FX[si + "-" + bi];
+      if (fx) Object.keys(fx).forEach(function (k) { line[k] = fx[k]; });
       if (b.who) {
         line.name = b.who;
         line.text = b.text.replace(/^「/, "").replace(/」$/, "");
       } else if (b.chapterTitle) {
         line.chapter = b.chapterTitle;
-        line.emblems = art.emblems;
+        /* 暗転の章タイトルは紋章も出さず文字だけ */
+        line.emblems = line.blackout ? undefined : art.emblems;
       } else {
         line.narr = b.narr;
         line.emblems = art.emblems;

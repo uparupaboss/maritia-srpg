@@ -574,7 +574,9 @@ var BGM = (function () {
     },
     /* ゲーム側の配線（場面追随・デバッグ固定） */
     setScene: function (name) {
-      if (!tracks[name]) return;
+      /* null は無音場面（プロローグの裏切りシーンでBGMを抜く）。
+         デバッグ固定（override）中はそちらが優先され止まらない */
+      if (name !== null && !tracks[name]) return;
       scene = name;
       sync(false);
     },
