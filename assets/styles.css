@@ -4129,10 +4129,13 @@ header {
 .tkCast.solo .tkActor.stand{flex:0 1 auto;width:100%}
 .tkActor.stand img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;
   filter:drop-shadow(0 14px 20px rgba(0,0,0,.55))}
-/* 立ち絵のない話者（兵士・敵将など）は従来の顔グラカード */
+/* 立ち絵のない話者（兵士など）は従来の顔グラカード */
 .tkActor.face{width:48%;max-width:260px}
 .tkActor.face img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block}
 .tkActor.enemy img{border-color:#c4514a}
+/* 敵将の全身立ち絵は枠の代わりに赤い縁光で敵と分かるようにする */
+.tkActor.stand.enemy img{filter:drop-shadow(0 0 3px rgba(196,81,74,.9))
+  drop-shadow(0 0 16px rgba(196,81,74,.45)) drop-shadow(0 14px 20px rgba(0,0,0,.55))}
 @keyframes tkIn{from{opacity:0;translate:0 24px}}
 .tkBox{position:relative;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830ee}
 .tkName{position:absolute;top:-13px;left:14px;padding:2px 14px;border-radius:8px;background:#16294a;border:1px solid #a67f34;color:#ffe9a8;font-weight:900}

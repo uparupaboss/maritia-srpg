@@ -1,7 +1,8 @@
 /* 会話シーン。openTalk(lines, 背景画像, 見出し) で出撃前会話にもイベントにも使う。
    lines は「名前「セリフ」」の配列。タップで送り、「スキップ」で閉じる。
    登場キャラは通常時の全身立ち絵（透過）を大きく出し、話者だけ明るく拡大、
-   他方は暗く縮小する。立ち絵のない話者（兵士・敵将など）は顔グラ表示。 */
+   他方は暗く縮小する。敵将ヴォルネイ／ジャルクも全身立ち絵（赤い縁光つき）。
+   立ち絵のない話者（兵士など）は顔グラ表示。 */
 var talkSeen = {}, talkState = null;
 function talkEl() {
   var el = document.getElementById("talkOverlay");
@@ -96,5 +97,8 @@ function openSortieTalk(node) {
 setTimeout(function () {
   Object.keys(STAND_ART).forEach(function (k) {
     if (STAND_ART[k].base) { var im = new Image(); im.src = STAND_ART[k].base; }
+  });
+  Object.keys(STAND_BY_NAME).forEach(function (n) {
+    var im = new Image(); im.src = STAND_BY_NAME[n];
   });
 }, 1200);

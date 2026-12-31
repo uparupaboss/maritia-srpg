@@ -1398,10 +1398,18 @@ function standArtFor(r, classId) {
   var byClass = key && STAND_ART[key];
   return (byClass && classId && byClass[classId]) || null;
 }
+/* 会話専用の全身立ち絵（話者名で引く）。ヴォルネイとジャルクは顔グラを
+   estria-knight で共有しているため STAND_ART では分けられず、こちらで持つ。
+   顔グラ（ブリーフィング・戦術マップ）は従来どおり共有のまま。 */
+var STAND_BY_NAME = {
+  "ヴォルネイ": "assets/stand/volney-base.webp",
+  "ジャルク": "assets/stand/jark-base.webp"
+};
 /* 会話シーン用：話者名から通常時立ち絵を引く（無ければ null＝顔グラ表示）。
    クラスチェンジ済みでも通常時で統一する（CC立ち絵は白背景カードで、
    会話背景の上に白い四角が浮くため）。 */
 function baseStandForName(name) {
+  if (STAND_BY_NAME[name]) return STAND_BY_NAME[name];
   var key = FACE_BY_NAME[name];
   var byClass = key && STAND_ART[key];
   return (byClass && byClass.base) || null;
