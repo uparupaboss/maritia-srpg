@@ -180,19 +180,27 @@
     <div id="guideClose">詳しくはヘルプへ　／　タップで閉じる</div>
   </div>
 </div>
-<div class="overlay" id="storyOverlay" hidden role="button" aria-label="プロローグを進める">
-  <div class="card">
-    <img id="storyEmblem" src="assets/emblem-maritia.webp" alt="マリティア国旗の紋章">
-    <div id="storyChapter">PROLOGUE ― Scene 01</div>
-    <div id="storyTitle">王国の盟約</div>
-    <div id="storyText"></div>
-    <figure id="storyFerlara" hidden>
-      <img src="assets/emblem-ferlara.webp" alt="聖フェルラーン王国の紋章（金の竜と三頭のライオン）">
-      <figcaption>宗主国・聖フェルラーン王国</figcaption>
-    </figure>
-    <div id="storyFoot"><span id="storyDots"></span><span class="spacer"></span><span id="storyNext">タップで進む</span></div>
-    <button class="dbgEntry" id="storyDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
+<!-- タイトル画面: 起動時に最初に出る。「はじめから」でプロローグ（会話シーン）、
+     セーブがあれば「つづきから」でプロローグを飛ばして再開（assets/js/ui.js） -->
+<div id="titleOverlay" aria-label="タイトル画面">
+  <div class="titleInner">
+    <img class="titleEmblem" src="assets/emblem-maritia.webp" alt="マリティア国旗の紋章">
+    <div class="titleKicker">戦術SRPG（仮）</div>
+    <h1 class="titleName">裏切りの同盟</h1>
+    <div class="titleChapter"><span>第一章</span></div>
+    <div class="titleBtns">
+      <button class="titleBtn primary" id="titleNewBtn">はじめから</button>
+      <button class="titleBtn" id="titleContinueBtn" hidden>つづきから</button>
+      <div id="titleSaveInfo" hidden></div>
+    </div>
   </div>
+  <button class="dbgEntry" id="titleDebugBtn" hidden aria-label="デバッグモードを開く">DEBUG</button>
+</div>
+<!-- 会話シーン（出撃前会話とプロローグ共用。中身は assets/js/talk.js） -->
+<div id="talkOverlay" hidden aria-label="会話シーン">
+  <div class="tkHead"><b></b><button type="button">スキップ ≫</button></div>
+  <div class="tkCast"></div>
+  <div class="tkBox"><span class="tkName"></span><p></p><i>▼</i></div>
 </div>
 <div class="overlay" id="helpOverlay" hidden>
   <div class="card">

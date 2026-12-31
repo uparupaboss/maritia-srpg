@@ -996,7 +996,7 @@ function updateLegitUI() {
 var legitPulsePending = 0, legitPulseTimer = null, legitPulseClearTimer = null;
 function legitBarCovered() {
   if (screenMode !== "strategy") return true;
-  var ids = ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay",
+  var ids = ["titleOverlay", "talkOverlay", "guideBar", "helpOverlay", "manualOverlay",
              "endOverlay", "campaignEnd", "recruitOverlay", "levelUpOverlay",
              "formationOverlay", "skillOverlay", "classOverlay", "debugPanel"];
   for (var i = 0; i < ids.length; i++) {

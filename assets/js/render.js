@@ -240,7 +240,8 @@ function updateStrategyUI() {
   } else {
     end.hidden = true;
     if (screenMode === "strategy" &&
-        document.getElementById("storyOverlay").hidden)
+        document.getElementById("titleOverlay").hidden &&
+        !(typeof prologueActive !== "undefined" && prologueActive))
       bgmSyncScene();
   }
   tryShowLevelUp();

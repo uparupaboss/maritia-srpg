@@ -10,7 +10,7 @@
    入口はヘルプのシステムタブ内の小さなDEBUGボタン（Spaceでは
    URLに ?debug=1 を付けられないため）。通常画面（あらすじ・戦略・
    戦術・編成）には入口を出さない。?debug=1 も従来通り有効で、
-   その場合はあらすじの入口も現れ、チップ表示で開始する。
+   その場合はタイトルの入口も現れ、チップ表示で開始する。
    判定・数値の通常仕様には触れず、状態を直接いじるだけ。
    デバッグ中と変更後は通常セーブへ書かない（saveGame側で停止）ので、
    ロード・最初から・再読み込みで通常プレイにそのまま戻れる。
@@ -27,11 +27,13 @@ function debugInBattle() {
   return screenMode === "tactical" && !!battleNode && !!supply && BASES.length > 0;
 }
 function debugHideOverlays() {
-  ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay",
+  ["titleOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay",
    "campaignEnd", "recruitOverlay", "levelUpOverlay", "formationOverlay",
    "skillOverlay", "classOverlay"].forEach(function (id) {
     document.getElementById(id).hidden = true;
   });
+  if (typeof closeTalk === "function") closeTalk(true);
+  prologueActive = false;
   currentGuideKey = null; pendingGuides = [];
   clearLevelUpTimers(); levelUpQueue = []; levelUpCurrent = null;
   cutinQueue = []; dismissCutin();
@@ -661,7 +663,7 @@ document.getElementById("debugPanel").addEventListener("click", function (ev) {
 document.getElementById("debugChip").addEventListener("click", function () {
   toggleDebugPanel();
 });
-document.getElementById("storyDebugBtn").addEventListener("click", function (ev) {
+document.getElementById("titleDebugBtn").addEventListener("click", function (ev) {
   ev.stopPropagation();   /* あらすじ送りと重ねない */
   setDebugMode(true, true);
 });
@@ -688,7 +690,7 @@ document.addEventListener("keydown", function (ev) {
   if (DEBUG_ALLOWED) {
     /* ?debug=1 のときだけあらすじの入口も出す（通常表示では hidden のまま）。
        ヘルプのシステムタブ内の入口は常時そこにだけ置く。 */
-    document.getElementById("storyDebugBtn").hidden = false;
+    document.getElementById("titleDebugBtn").hidden = false;
     setDebugMode(true, false);
   }
 })();

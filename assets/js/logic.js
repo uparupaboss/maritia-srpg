@@ -5,7 +5,8 @@
    グローバルを共有する classic script。
    ============================================================ */
 "use strict";
-function resetCampaign() {
+/* noPrologue=true は起動直後だけ（タイトル画面を先に出す） */
+function resetCampaign(noPrologue) {
   campaign = {
     turn: 1, limit: 12, food: 420, men: 170,
     owned: { 0:true }, current: 0, selected: 1,
@@ -41,7 +42,7 @@ function resetCampaign() {
     "開放と最短制圧で上がり、補給・徴発・補充・敵全滅で下がります。" +
     "クリア時の高さで結末と評価が変わります。");
   updateLegitUI();
-  showStory();
+  if (!noPrologue) showStory();
   showStrategy();
 }
 function armyHpTotal() {

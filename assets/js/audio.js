@@ -628,8 +628,10 @@ BGM.loadJingle("levelUp", "assets/bgm/jingle_levelup.mp3", 0.65,
 function bgmSetScene(name) { BGM.setScene(name); }
 /* 現在の画面状態から場面を決める（あらすじ閉じ・デバッグ解除等の復帰用） */
 function bgmSceneForState() {
-  var story = document.getElementById("storyOverlay");
-  if (story && !story.hidden) return "title";
+  var title = document.getElementById("titleOverlay");
+  if ((title && !title.hidden) ||
+      (typeof prologueActive !== "undefined" && prologueActive))
+    return "title";
   if (!document.getElementById("formationOverlay").hidden ||
       !document.getElementById("skillOverlay").hidden ||
       !document.getElementById("classOverlay").hidden)

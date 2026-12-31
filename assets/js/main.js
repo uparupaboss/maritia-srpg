@@ -36,7 +36,9 @@ window.GAME = {
   checkCaptures: checkCaptures, computeSupply: computeSupply,
   terrainAt: terrainAt, baseAt: baseAt, field: field, cellOf: cellOf,
   showGuide: showGuide, hideGuide: hideGuide, layout: layout,
-  showStory: showStory, get storyPage() { return storyPage; },
+  showStory: showStory, showTitle: showTitle, openTalk: openTalk,
+  closeTalk: closeTalk, get prologueActive() { return prologueActive; },
+  get talkState() { return talkState; },
   playMarch: playMarch, finishMarch: finishMarch,
   get marchState() { return marchState; },
   pulseLegitimacy: pulseLegitimacy, presentEndOverlay: presentEndOverlay,
@@ -125,7 +127,8 @@ window.GAME = {
 };
 
 layout();
-resetCampaign();
+resetCampaign(true);   /* 起動時はタイトル画面から（はじめから／つづきから） */
+showTitle();
 renderFormation();
 /* シェルの表示領域が後から確定する端末でも下部バーを覆わないよう再計算 */
 setTimeout(relayout, 350);

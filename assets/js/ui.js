@@ -124,7 +124,7 @@ function revealLevelUp(all) {
 }
 function tryShowLevelUp() {
   if (levelUpCurrent || !levelUpQueue.length || busy) return;
-  var blockers = ["storyOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay", "marchOverlay",
+  var blockers = ["titleOverlay", "talkOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay", "marchOverlay",
                   "formationOverlay", "skillOverlay", "classOverlay", "campaignEnd",
                   "recruitOverlay"];
   for (var i = 0; i < blockers.length; i++)
@@ -315,12 +315,12 @@ document.getElementById("guideBar").addEventListener("pointerdown", function (ev
   hideGuide();
 });
 
-/* ---------- プロローグ（第一章「裏切りの同盟」。Sceneごとに1ページ、タップで進む） ----------
+/* ---------- プロローグ台本（第一章「裏切りの同盟」） ----------
    構成: Scene 01 王国の盟約 → 02 南西への遠征 → 03 裏切り →
          04 騎士の決断 → 05 GAME START。
-   ナレーションは地の文（中央寄せ）、会話は話者名＋顔グラ（ブリーフィング
-   会話と同じ talkRow）。ト書きは画面に出さず、暗転フェード（冒頭）と
-   Scene 03 の画面の揺れとして演出に反映する。 */
+   再生は出撃前会話と同じ会話シーン仕様（talk.js）。ナレーションは
+   立ち絵なし中央表示、会話は全身立ち絵＋名前プレート。Scene 03 は
+   鬨の声で画面が揺れる。ヘルプのあらすじタブもこの台本を表示する。 */
 var STORY_PAGES = [
   { no:"Scene 01", title:"王国の盟約", emblem:"maritia", ferlara:true, blocks:[
     { narr:"聖フェルラーン王国。" },
@@ -362,113 +362,48 @@ var STORY_PAGES = [
     { chapterTitle:"第一章　裏切りの同盟" }
   ]}
 ];
-var storyPage = 0;
-var storyTypeTimer = null, storyBlocks = [], storyTypeTotal = 0;
-function storyBlockText(b) { return b.narr || b.text || b.chapterTitle || ""; }
-function storyNextLabel() {
-  return storyPage >= STORY_PAGES.length - 1 ?
-    "タップで戦略マップへ" : "タップで進む";
-}
-function renderStoryUpTo(shown) {
-  var left = shown, html = "";
-  storyBlocks.forEach(function (b) {
-    var text = storyBlockText(b);
-    var take = Math.max(0, Math.min(text.length, left));
-    var typing = shown < storyTypeTotal && take < text.length && left > 0;
-    left -= text.length;
-    if (take === 0 && !typing) return;
-    var part = text.slice(0, take)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;") +
-      (typing ? "<span class='typeCursor'>▌</span>" : "");
-    if (b.who) {
-      var face = (typeof USE_FACES !== "undefined" && USE_FACES &&
-        FACE_BY_NAME[b.who]) ? faceImgHTML(FACE_BY_NAME[b.who], b.who) : "";
-      html += "<div class='talkRow" +
-        (ENEMY_SPEAKERS[b.who] ? " enemy" : "") + "'>" + face +
-        "<div class='talkBody'><span class='talkName'>" + b.who +
-        "</span><br>" + part + "</div></div>";
-    } else if (b.chapterTitle) {
-      html += "<p class='storyChapterTitle'>" + part + "</p>";
-    } else {
-      html += "<p class='storyNarr'>" + part + "</p>";
-    }
-  });
-  document.getElementById("storyText").innerHTML = html;
-}
-function finishStoryType() {
-  if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
-  renderStoryUpTo(storyTypeTotal);
-  /* 全文表示になったら章タイトル（Scene 05）だけ静かに浮かび上がらせる */
-  document.getElementById("storyText").classList.add("type-done");
-  document.getElementById("storyNext").textContent = storyNextLabel();
-}
-function renderStory() {
-  var page = STORY_PAGES[storyPage];
-  storyBlocks = page.blocks;
-  storyTypeTotal = storyBlocks.reduce(function (a, b) {
-    return a + storyBlockText(b).length; }, 0);
-  document.getElementById("storyChapter").textContent =
-    "PROLOGUE ― " + page.no;
-  document.getElementById("storyTitle").textContent = page.title;
-  var emblem = document.getElementById("storyEmblem");
-  emblem.src = "assets/emblem-" + page.emblem + ".webp";
-  emblem.alt = page.emblem === "estria" ?
-    "エストリア国旗の紋章" : "マリティア国旗の紋章";
-  document.getElementById("storyDots").textContent =
-    STORY_PAGES.map(function (_, i) { return i === storyPage ? "●" : "○"; }).join("");
-  /* 聖フェルラーン王国の紋章は Scene 01（王国の盟約）にだけ添える */
-  document.getElementById("storyFerlara").hidden = !page.ferlara;
-  var card = document.querySelector("#storyOverlay .card");
-  if (card) card.scrollTop = 0;
-  var textEl = document.getElementById("storyText");
-  textEl.classList.remove("page-in", "type-done");
-  void textEl.offsetWidth;
-  textEl.classList.add("page-in");
-  /* Scene 03「裏切り」: 鬨の声とともに画面が揺れる */
-  var ov = document.getElementById("storyOverlay");
-  ov.classList.remove("fx-shake");
-  if (page.fx === "shake" && !window.__FAST && !coinReduceMotion) {
-    void ov.offsetWidth;
-    ov.classList.add("fx-shake");
-  }
-  if (storyTypeTimer) { clearInterval(storyTypeTimer); storyTypeTimer = null; }
-  if (window.__FAST || coinReduceMotion) { finishStoryType(); return; }
-  /* 文字送り: タップで全文表示に飛ばせる */
-  document.getElementById("storyNext").textContent = "タップで全文表示";
-  var shown = 0;
-  renderStoryUpTo(0);
-  storyTypeTimer = setInterval(function () {
-    shown += 2;
-    if (shown >= storyTypeTotal) { finishStoryType(); return; }
-    renderStoryUpTo(shown);
-  }, 30);
-}
-function showStory() {
+/* プロローグ再生は会話シーン仕様（assets/js/talk.js の openPrologue）。
+   台詞データは上の STORY_PAGES が正で、ヘルプのあらすじも同じものを使う */
+function showStory() { openPrologue(); }
+
+/* ---------- タイトル画面（起動時に最初に出る） ----------
+   「はじめから」→ プロローグ → 戦略マップ。
+   セーブがあるときだけ「つづきから」を出し、プロローグを飛ばして再開する。
+   タイトルBGMは最初のタップで解禁される既存仕様のまま */
+function showTitle() {
   bgmSetScene("title");
-  storyPage = 0;
-  var ov = document.getElementById("storyOverlay");
-  ov.classList.remove("fx-fade");
-  ov.hidden = false;
-  void ov.offsetWidth;
-  ov.classList.add("fx-fade");
-  renderStory();
-}
-document.getElementById("storyOverlay").addEventListener("pointerdown", function (ev) {
-  if (!isTapAdvanceEvent(ev)) return;
-  if (ev.target.closest && ev.target.closest("button")) return;   /* DEBUG入口 */
-  armTapAdvanceGuard();
-  SE.unlock();   /* iOS対策: プロローグのタップで音を解禁 */
-  se("select");
-  if (storyTypeTimer) { finishStoryType(); return; }
-  if (storyPage < STORY_PAGES.length - 1) {
-    storyPage++;
-    renderStory();
-    return;
+  var data = readSave();
+  var cont = document.getElementById("titleContinueBtn");
+  var info = document.getElementById("titleSaveInfo");
+  cont.hidden = !data;
+  info.hidden = !data;
+  if (data) {
+    var d = new Date(data.savedAt || Date.now());
+    var owned = data.campaign.owned ? Object.keys(data.campaign.owned).length : 1;
+    info.textContent = "セーブデータ：戦略ターン" + (data.campaign.turn || 1) +
+      "／制圧" + owned + "拠点（" + (d.getMonth() + 1) + "/" + d.getDate() + " " +
+      ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + "）";
   }
-  document.getElementById("storyOverlay").hidden = true;
-  bgmSyncScene();
-  flushToast();
-  tryShowLevelUp();
+  document.getElementById("titleOverlay").hidden = false;
+}
+function hideTitle() {
+  document.getElementById("titleOverlay").hidden = true;
+}
+document.getElementById("titleNewBtn").addEventListener("click", function () {
+  SE.unlock();   /* iOS対策: 最初のタップで音を解禁（タイトルBGMもここから） */
+  se("confirm");
+  hideTitle();
+  showStory();
+});
+document.getElementById("titleContinueBtn").addEventListener("click", function () {
+  SE.unlock();
+  if (!hasSave()) { showTitle(); return; }
+  se("confirm");
+  hideTitle();
+  /* 起動直後の新規キャンペーン用に出ていた案内は、続きからでは出さない */
+  currentGuideKey = null; pendingGuides = [];
+  document.getElementById("guideBar").hidden = true;
+  if (!loadGame()) showTitle();
 });
 /* ヘルプのあらすじタブ用: プロローグ全文（会話は顔グラ付き） */
 function storyFullHtml() {
@@ -958,7 +893,8 @@ var toastTimer = null, toastHideTimer = null, pendingToast = null, pendingToastU
 var pendingToastMs = null, pendingToastCls = null;
 var toastUrgent = false;
 function say(t, urgent, ms, cls) {
-  if (!document.getElementById("storyOverlay").hidden ||
+  if (!document.getElementById("titleOverlay").hidden ||
+      !document.getElementById("talkOverlay").hidden ||
       !document.getElementById("guideBar").hidden ||
       !document.getElementById("helpOverlay").hidden ||
       !document.getElementById("manualOverlay").hidden) {
