@@ -4052,3 +4052,28 @@ header {
   color:rgba(255,248,230,.85);
   text-shadow:0 1px 4px rgba(0,0,0,.9);
 }
+
+/* ============================================================
+   16. 立ち絵18枚の構図統一（2026-12-31）
+   原本18枚を共通キャンバス1088×1360（白背景）に正規化済み。
+   全員、頭頂は上から176px・足先は1200px・身長1024px・
+   絵の水平中心はキャンバス中央で揃えてある（武器・ケープ・
+   盾は切らずに収まる倍率）。表示は contain のまま中央配置に
+   すれば、左右フリックでも頭・足・大きさが揃って見える。
+   頭はクラス名ピルの下に来る頭上余白を絵側に確保し、
+   説明ウィンドウはさらに透かして脚・足先が見える濃さにする。
+   ============================================================ */
+.classSlide .classStand img { object-position:center center; }
+.classSlide .nm {
+  background:linear-gradient(180deg,
+    rgba(10,26,48,.62), rgba(10,26,48,.48));
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+.classSlide .desc {
+  padding:9px 11px 10px; line-height:1.42;
+  background:linear-gradient(180deg,
+    rgba(9,24,45,.40), rgba(7,19,37,.52));
+  text-shadow:0 1px 3px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.75);
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+.classSlide .classAbilityLine { margin:3px 0; }
