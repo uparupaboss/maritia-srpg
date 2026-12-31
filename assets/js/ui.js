@@ -1556,14 +1556,17 @@ function formationCardHTML(i, dep) {
           (sp > 0 ? "<span class='spReady'>SP残り " + sp + "</span>" :
                     "<span>SP 0</span>") +
         "</div>" +
-        "<div class='heroStats'>" +
-          "<div class='heroStat'><span>攻</span><b>" + st.atk + "</b></div>" +
-          "<div class='heroStat'><span>守</span><b>" + st.def + "</b></div>" +
-          "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
-          "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
-          "<div class='heroStat'><span>規模</span><b>" + (st.r * 2) + "</b></div>" +
-        "</div>" +
+        "<div class='bar exp heroExp' aria-hidden='true'><i style='width:" +
+          expPct + "%'></i></div>" +
       "</div>" +
+    "</div>" +
+    /* 能力値は顔の横の狭い列に入れず、カード全幅の1行に置く（重なり防止） */
+    "<div class='heroStats'>" +
+      "<div class='heroStat'><span>攻撃</span><b>" + st.atk + "</b></div>" +
+      "<div class='heroStat'><span>防御</span><b>" + st.def + "</b></div>" +
+      "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
+      "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
+      "<div class='heroStat'><span>規模</span><b>" + (st.r * 2) + "</b></div>" +
     "</div>" +
     "<div class='heroHpRow" + (nearCap ? " nearCap" : "") + "'>" +
       "<span class='heroHpLabel'>兵数</span>" +
@@ -1575,7 +1578,6 @@ function formationCardHTML(i, dep) {
     "</div>" +
     "<div class='bar hp heroHpGauge" + (nearCap ? " nearCap" : "") +
       "' aria-hidden='true'><i style='width:" + fillPct + "%'></i></div>" +
-    "<div class='bar exp heroExp'><i style='width:" + expPct + "%'></i></div>" +
     "<div class='heroSliderRow'>" +
       "<button data-act='minus' data-i='" + i + "'" +
         (hp <= 1 ? " disabled" : "") + ">−" + ALLOC_STEP + "</button>" +
