@@ -3933,3 +3933,38 @@ header {
 @media (orientation: landscape) and (max-height: 560px) {
   #formationFaceHint { display:none; }
 }
+
+/* ============================================================
+   14. 立ち絵は白背景の額装に（2026-12-31）
+   透過切り抜きの白残り（髪の隙間・縁の白フチ）が全キャラで
+   目立ったため、原本の白背景のまま使う形に変更。紺の画面上
+   では金線の額に入った白い板として見せ、絵は contain で
+   切らない。顔表示（classFace）は従来どおり。
+   ============================================================ */
+.classSlide .classStand:not(.classFace) {
+  background:#fdfdfd;
+  border:1px solid rgba(217,180,95,.9);
+  border-radius:12px;
+  box-shadow:
+    inset 0 0 0 3px #fdfdfd,
+    inset 0 0 0 4px rgba(217,180,95,.5),
+    0 6px 16px rgba(0,0,0,.4);
+  padding:6px;
+  margin:4px 0 2px;
+}
+.classSlide .classStand:not(.classFace) img { filter:none; }
+/* 全身ビューア: 白い額が絵の縦横比で収まる（余白は紺のまま） */
+#standImg {
+  flex:0 1 auto; min-height:0;
+  width:auto; height:auto;
+  max-width:100%; max-height:100%;
+  background:#fdfdfd;
+  border:1px solid rgba(217,180,95,.9);
+  border-radius:14px;
+  padding:8px;
+  box-shadow:
+    inset 0 0 0 3px #fdfdfd,
+    inset 0 0 0 4px rgba(217,180,95,.5),
+    0 14px 30px rgba(0,0,0,.55);
+  filter:none;
+}
