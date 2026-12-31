@@ -3968,3 +3968,87 @@ header {
     0 14px 30px rgba(0,0,0,.55);
   filter:none;
 }
+
+/* ============================================================
+   15. クラスチェンジ立ち絵は全身＋透過ウィンドウ（2026-12-31）
+   立ち絵をカード全面に contain で敷き（頭〜足先・武器・
+   ケープまで切らない）、クラス名とステータス／説明は
+   半透明の紺ウィンドウを絵の上に被せて表示する。絵は
+   ウィンドウ越しに透けて見え、文字は白＋影で読める濃さ。
+   カードは横幅いっぱい近くまで広げて絵を大きくする
+   （両脇の覗き＋ドットで横フリックが分かる）。
+   ============================================================ */
+#classOverlay .card { padding-left:8px; padding-right:8px; }
+#classCarousel { margin:0 -8px; }
+#classTrack { padding:4px 3% 6px; }
+@supports (width:1cqw) {
+  #classTrack { padding-inline:3cqw; }
+  .classSlide { flex-basis:94cqw; }
+}
+.classSlide {
+  position:relative; padding:0;
+  -webkit-user-select:none; user-select:none;
+}
+/* 立ち絵／顔はカード全面（白背景はカード地として全面に敷く） */
+.classSlide .classStand {
+  position:absolute; inset:0; margin:0; padding:0;
+  border:0; border-radius:0; box-shadow:none;
+}
+.classSlide .classStand:not(.classFace) {
+  background:#fdfdfd; padding:4px;
+}
+.classSlide .classStand img {
+  width:100%; height:100%;
+  max-width:100%; max-height:100%;
+  object-fit:contain; object-position:center 6%;
+}
+/* 立ち絵のない顔表示は説明ウィンドウに被らないよう上へ寄せる */
+.classSlide .classFace { padding-bottom:118px; }
+/* クラス名: 左上の半透明ピル */
+.classSlide .nm {
+  position:relative; z-index:3; align-self:flex-start;
+  margin:10px 10px 0; padding:5px 14px 5px 6px;
+  border-radius:999px;
+  background:linear-gradient(180deg,
+    rgba(10,26,48,.72), rgba(10,26,48,.58));
+  border:1px solid rgba(217,180,95,.65);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);
+  text-shadow:0 1px 3px rgba(0,0,0,.8);
+  -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);
+}
+/* ステータス／説明: 下部の透過ウィンドウ（絵が透けて見える） */
+.classSlide .desc {
+  position:relative; z-index:3;
+  margin:auto 10px 10px; padding:10px 12px 11px;
+  border-radius:13px;
+  background:linear-gradient(180deg,
+    rgba(9,24,45,.54), rgba(7,19,37,.66));
+  border:1px solid rgba(217,180,95,.55);
+  box-shadow:0 6px 18px rgba(0,0,0,.35),
+    inset 0 1px 0 rgba(255,246,210,.16);
+  color:#f4f8ff;
+  text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 9px rgba(0,0,0,.6);
+  -webkit-backdrop-filter:blur(1px); backdrop-filter:blur(1px);
+}
+.classSlide .classDescMain { color:#fff3cf; }
+.classSlide .classSlotLine { color:#cfe0f4; }
+/* 全身ビューア: 絵を全面に収め、名前は下部の透過ピルで重ねる */
+#standFigure { position:relative; padding:10px; }
+#standImg { max-width:100%; max-height:100%; }
+#standCaption {
+  position:absolute; left:50%; bottom:38px; z-index:2;
+  transform:translateX(-50%); margin:0;
+  padding:6px 18px; border-radius:999px; white-space:nowrap;
+  background:linear-gradient(180deg,
+    rgba(10,26,48,.68), rgba(10,26,48,.56));
+  border:1px solid rgba(217,180,95,.6);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);
+  text-shadow:0 1px 3px rgba(0,0,0,.8);
+  -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);
+}
+#standHint {
+  position:absolute; left:50%; bottom:12px; z-index:2;
+  transform:translateX(-50%); margin:0; white-space:nowrap;
+  color:rgba(255,248,230,.85);
+  text-shadow:0 1px 4px rgba(0,0,0,.9);
+}
