@@ -33,13 +33,21 @@ function talkEl() {
 }
 function talkBgCss(bg, tint) {
   if (!bg) return "";
-  /* tint "map" は世界地図用: 国名が読めるよう暗幕は薄くする
-     （表示側の contain・羊皮紙色・見出し色は styles.css の .mapBg） */
+  /* tint "map" は世界地図用: 国名が読めるよう暗幕は薄くする。
+     地図は contain のまま（旗レイヤーはその矩形に重なる）で、
+     上下の余白は同じ地図を cover で敷いた上に暗いレザー調の
+     ビネット帯を重ねて締める（サイズ指定は styles.css の .mapBg） */
   /* 腰上アップの話者を浮かせるため、地図以外は通常より暗いベールをかける */
+  if (tint === "map") {
+    return "linear-gradient(180deg,rgba(24,15,5,.92),rgba(24,15,5,.70) 9%," +
+      "rgba(24,15,5,.16) 20%,rgba(24,15,5,0) 30%,rgba(24,15,5,0) 68%," +
+      "rgba(10,14,28,.35) 84%,rgba(8,11,22,.94))" +
+      ",radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(24,15,5,.42))" +
+      ",linear-gradient(rgba(24,18,8,.05),rgba(24,18,8,.08) 60%,rgba(11,24,48,.28))" +
+      ",url('" + bg + "'),url('" + bg + "')";
+  }
   var grad = tint === "red" ?
     "linear-gradient(rgba(34,6,8,.60),rgba(16,3,6,.94))" :
-    tint === "map" ?
-    "linear-gradient(rgba(24,18,8,.05),rgba(24,18,8,.08) 60%,rgba(11,24,48,.28))" :
     "linear-gradient(rgba(4,10,22,.55),rgba(4,10,22,.92))";
   return grad + ",url('" + bg + "')";
 }
@@ -50,10 +58,14 @@ function talkBgCss(bg, tint) {
    変わっても地図との相対位置は保たれる。マリティア＝flag-ally、
    エストリア＝flag-enemy が各国の正式国旗。アルシオン法国は Scene 01
    のナレーションに登場しないため旗は出さない */
+/* 旗の大きさは地図幅の22%（styles.css の .tkMapFlag）。エストリアは
+   地図の「HOLY KINGDOM OF FELLERN」（右端x約66%・下端y約36.5%）と
+   「KINGDOM OF ESTORIA」（上端y約52%）の間に収まるよう右下へ寄せ、
+   ポールの先端も地名に被らない位置にしてある */
 var MAP_FLAGS = [
   { id: "ferlara", name: "聖フェルラーン", src: "assets/flag-ferlara.webp", x: 40, y: 18.5 },
   { id: "maritia", name: "マリティア", src: "assets/flag-ally.webp", x: 22, y: 49.5 },
-  { id: "estria", name: "エストリア", src: "assets/flag-enemy.webp", x: 71, y: 38.5 }
+  { id: "estria", name: "エストリア", src: "assets/flag-enemy.webp", x: 75, y: 44.5 }
 ];
 var MAP_FLAG_ASPECT = 1179 / 1572;
 function mapFlagLayer() {

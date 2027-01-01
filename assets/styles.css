@@ -4126,8 +4126,18 @@ header {
   padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(var(--reserve,0px) + 14px)}
 #talkOverlay[hidden]{display:none}
 .tkHead{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eccd7e}
-.tkHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000}
-.tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;padding:8px 12px;border-radius:9px;border:1px solid #a67f34;background:#0b1830cc;color:#f4ecd8}
+.tkHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:16px;letter-spacing:.06em}
+.tkHead b::before{content:"◆";color:#c9a44a;font-size:.68em;
+  margin-right:.6em;vertical-align:.1em}
+.tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-weight:700;letter-spacing:.1em;padding:8px 14px;border-radius:6px;
+  border:1px solid #c9a44a;color:#f4ecd8;cursor:pointer;
+  background:linear-gradient(180deg,#233a63,#0b1830);
+  box-shadow:inset 0 1px 0 rgba(255,233,168,.35),
+    inset 0 0 0 1px rgba(0,0,0,.35),0 2px 8px rgba(0,0,0,.45)}
 /* 話者1人の腰上アップを大きく出す。絵柄の違うキャラが入れ替わっても
    まとまって見えるよう、配置の約束事を固定する。
    (1) 目の高さ: 全員の両目の中心ラインを画面上から32%に固定する。
@@ -4198,12 +4208,42 @@ header {
   border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block;
   filter:brightness(.92) contrast(.95) sepia(.08)}
 .tkActor.face.enemy img{border-color:#c4514a}
-/* 台詞窓は不透明（下の立ち絵を透かさない） */
-.tkBox{position:relative;z-index:3;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830}
-.tkName{position:absolute;top:-13px;left:14px;padding:2px 14px;border-radius:8px;background:#16294a;border:1px solid #a67f34;color:#ffe9a8;font-weight:900}
+/* 台詞窓は不透明（下の立ち絵を透かさない）。外枠は細い金線、
+   内側に薄い二重線（::before）と四隅の飾り金具（::after のL字）、
+   背景はごく薄いノイズ＋上下グラデーションでベタ塗りにしない。
+   装飾は読みやすさを邪魔しない程度に抑える */
+.tkBox{position:relative;z-index:3;min-height:150px;padding:16px 18px 22px;
+  border-radius:10px;border:1px solid #b98f3e;
+  background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.014) 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 50% 0%,rgba(62,92,150,.32),transparent 62%),
+    linear-gradient(180deg,#16294a,#0b1830 55%,#081226);
+  box-shadow:0 10px 28px rgba(0,0,0,.55),
+    inset 0 1px 0 rgba(255,233,168,.16)}
+.tkBox::before{content:"";position:absolute;inset:5px;pointer-events:none;
+  border:1px solid rgba(201,164,74,.38);border-radius:7px}
+.tkBox::after{content:"";position:absolute;inset:2px;pointer-events:none;
+  background:
+    linear-gradient(#eccd7e,#eccd7e) left top/16px 2px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) left top/2px 16px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) right top/16px 2px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) right top/2px 16px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) left bottom/16px 2px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) left bottom/2px 16px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) right bottom/16px 2px no-repeat,
+    linear-gradient(#eccd7e,#eccd7e) right bottom/2px 16px no-repeat}
+.tkName{position:absolute;z-index:1;top:-14px;left:18px;padding:3px 16px;
+  border-radius:3px;border:1px solid #c9a44a;color:#ffe9a8;font-weight:900;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  letter-spacing:.14em;
+  background:linear-gradient(180deg,#1d3560,#0e1e3c);
+  box-shadow:inset 0 1px 0 rgba(255,233,168,.35),0 2px 6px rgba(0,0,0,.5)}
 .tkName:empty{display:none}
-.tkBox p{margin:8px 0 0;font-size:18px;line-height:1.8}
-.tkBox i{position:absolute;right:14px;bottom:8px;font-style:normal;color:#eccd7e}
+.tkBox p{position:relative;z-index:1;margin:8px 0 0;font-size:18px;
+  line-height:1.85;letter-spacing:.02em;font-weight:600;
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+.tkBox i{position:absolute;z-index:1;right:16px;bottom:9px;font-style:normal;color:#eccd7e}
 @media (orientation:landscape){.tkActor{--tk-base:min(108vh,891px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
 
 /* ---------- タイトル画面 ----------
@@ -4268,13 +4308,15 @@ header {
 /* ---------- プロローグ（会話シーン仕様の追加分） ---------- */
 #talkOverlay{z-index:82}
 /* Scene 01「王国の盟約」は世界地図が背景。国名が読めるよう全体を
-   contain で出し、余白は羊皮紙色、見出しは濃紺インク色にする。
-   ナレーション窓は従来の紺地のままなので本文はそのまま読める */
-#talkOverlay.mapBg{background-color:#d9bc92;
-  background-size:100% 100%,contain;background-repeat:no-repeat;
-  background-position:center}
-#talkOverlay.mapBg .tkHead b{color:#14264a;
-  text-shadow:0 1px 0 rgba(246,238,218,.9),0 0 14px rgba(246,238,218,.85)}
+   contain で出す（旗レイヤーはこの矩形に重なるので変えない）。
+   上下の余白は、同じ地図を cover で敷いた上に暗いレザー調の
+   ビネット帯を重ねて締める（レイヤー構成は talk.js の talkBgCss）。
+   見出しは暗い帯の上に羊皮紙色で出す */
+#talkOverlay.mapBg{background-color:#241708;
+  background-size:100% 100%,100% 100%,100% 100%,contain,cover;
+  background-repeat:no-repeat;background-position:center}
+#talkOverlay.mapBg .tkHead b{color:#f4ecd8;
+  text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.65)}
 .tkCast .tkEmblem{align-self:center;width:min(190px,42vw);height:auto;margin:0 6px;
   filter:drop-shadow(0 12px 26px rgba(0,0,0,.65));animation:emblemIn .7s ease backwards}
 .tkBox.narr p,.tkBox.chapter p{text-align:center}
@@ -4314,6 +4356,8 @@ header {
 #talkOverlay.fx-blackout .tkBox{position:relative;z-index:3;flex:1;
   display:flex;align-items:center;justify-content:center;
   background:transparent;border-color:transparent;box-shadow:none}
+#talkOverlay.fx-blackout .tkBox::before,
+#talkOverlay.fx-blackout .tkBox::after{display:none}
 #talkOverlay.fx-blackout .tkBox p{animation:talkChapterIn 1.1s ease .35s backwards}
 @keyframes talkChapterIn{from{opacity:0;letter-spacing:.34em}}
 @media (prefers-reduced-motion:reduce){
@@ -4325,15 +4369,16 @@ header {
   #talkOverlay.fx-advance .tkActor{transform:translateX(calc(-50% + var(--tk-shift))) scale(1.02)}
 }
 /* Scene 01 世界地図の国旗演出（talk.js の MAP_FLAGS／renderMapFlags）。
-   レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の25%（国名表示を
-   隠さない大きさ）。説明された国からフェード＋拡大で立ち、説明中は
-   大きく金色に光り、説明済みは少し小さく薄く残る。見出しと
-   ナレーション窓は旗より手前に置く */
+   レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の22%（地図の
+   地名表示を隠さない大きさ）。説明された国からフェード＋拡大で立ち、
+   説明中は大きく金色に光り、説明済みは少し小さく薄く残る。見出しと
+   ナレーション窓は旗より手前に置く。旗・ポール・国名プレートの
+   落ち影は右下方向に統一し、地図の上に立てた駒らしく見せる */
 #talkOverlay.mapBg .tkHead{position:relative;z-index:3}
 #talkOverlay.mapBg .tkBox{z-index:3}
 .tkMapFlags{position:absolute;z-index:1;pointer-events:none}
 .tkMapFlags[hidden]{display:none}
-.tkMapFlag{position:absolute;width:25%;opacity:0;
+.tkMapFlag{position:absolute;width:22%;opacity:0;
   transform:translate(-50%,-42%) scale(.68);
   transition:opacity .65s ease,transform .65s cubic-bezier(.2,1.35,.36,1)}
 .tkMapFlag.shown{opacity:.86;transform:translate(-50%,-50%) scale(.93)}
@@ -4341,21 +4386,30 @@ header {
 .tkMapFlags.instant .tkMapFlag{transition:none}
 .tkMapFlag img{display:block;width:100%;height:auto;border-radius:3px;
   border:2px solid rgba(138,106,36,.9);
-  box-shadow:0 8px 18px rgba(43,31,8,.5)}
+  box-shadow:6px 10px 16px rgba(43,31,8,.45)}
 .tkMapFlag.focus img{border-color:#eccd7e;
   box-shadow:0 0 0 2px rgba(236,205,126,.75),0 0 22px rgba(236,205,126,.8),
-    0 10px 22px rgba(43,31,8,.55)}
+    7px 12px 20px rgba(43,31,8,.5)}
 .tkMapFlagPole{position:absolute;left:-2px;top:-9px;width:3px;
   height:calc(100% + 24px);border-radius:2px;
   background:linear-gradient(90deg,#7a5526,#3d2a10);
-  box-shadow:1px 2px 4px rgba(43,31,8,.45)}
+  box-shadow:3px 4px 5px rgba(43,31,8,.45)}
 .tkMapFlagPole::before{content:"";position:absolute;left:50%;top:-6px;
   width:8px;height:8px;border-radius:50%;transform:translateX(-50%);
-  background:radial-gradient(circle at 35% 30%,#ffe9a8,#c9a44a 70%)}
-.tkMapFlagName{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
-  padding:1px 9px;border-radius:999px;white-space:nowrap;
-  font-size:11px;font-weight:900;letter-spacing:.08em;color:#ffe9a8;
-  background:rgba(11,24,48,.88);border:1px solid rgba(166,127,52,.9)}
+  background:radial-gradient(circle at 35% 30%,#ffe9a8,#c9a44a 70%);
+  box-shadow:2px 3px 4px rgba(43,31,8,.4)}
+/* 国名プレートは丸いカプセルをやめ、両端が燕尾に切れたリボン型。
+   clip-path で縁取りが切れるため、金の縁は drop-shadow で付ける */
+.tkMapFlagName{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);
+  padding:2px 15px;white-space:nowrap;
+  clip-path:polygon(0 0,100% 0,calc(100% - 7px) 50%,100% 100%,0 100%,7px 50%);
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:12px;font-weight:900;letter-spacing:.12em;color:#ffe9a8;
+  background:linear-gradient(180deg,#1d3560,#0b1830);
+  filter:drop-shadow(0 1px 0 rgba(201,164,74,.9))
+    drop-shadow(0 -1px 0 rgba(201,164,74,.9))
+    drop-shadow(2px 3px 3px rgba(43,31,8,.45))}
+.tkMapFlag.focus .tkMapFlagName{color:#fff3cf}
 @media (prefers-reduced-motion:reduce){
   .tkMapFlag{transition:none}
 }
