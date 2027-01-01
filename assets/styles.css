@@ -4130,14 +4130,31 @@ header {
 .tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;padding:8px 12px;border-radius:9px;border:1px solid #a67f34;background:#0b1830cc;color:#f4ecd8}
 /* 話者1人の腰上アップを中央に大きく出す（画面高の7割ほど）。
    下端は台詞窓の後ろへ少し潜らせ、腰の切り口を見せない。
-   横幅は画面より広く取ってよい（両脇は画面外へ逃がす） */
+   横幅は画面より広く取ってよい（両脇は画面外へ逃がす）。
+   腰上アップ（.bust）はキャラごとに実測したフレーミング
+   （state.js の BUST_FRAME → CSS変数）で、頭が画面の中心線に来て
+   頭の大きさが全員ほぼ同じになるよう拡大縮小・横移動する。
+   --tk-s＝表示倍率、--tk-ar＝画像の縦横比、--tk-sh＝表示高に対する
+   横移動の係数、--tk-cx＝頭中心X（前進・静寂の拡大の中心に使う）。
+   頭の高さはキャラごとに違ってよい。下端は台詞窓の後ろへ潜らせるが、
+   拡大で頭が画面上へはみ出すキャラは上端で止める（下は窓の後ろへ） */
 .tkCast{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.tkActor{position:absolute;left:50%;bottom:-34px;z-index:1;
-  width:min(150vw,640px);height:min(72vh,660px);
-  opacity:0;transform:translateX(calc(-50% + 44px));
+.tkActor{--tk-base:min(72vh,660px);--tk-shift:0px;
+  position:absolute;left:50%;bottom:-34px;z-index:1;
+  width:min(150vw,640px);height:var(--tk-base);
+  opacity:0;transform:translateX(calc(-50% + var(--tk-shift) + 44px));
   transition:opacity .38s ease,transform .38s ease,filter .45s ease}
-.tkActor.in{opacity:1;transform:translateX(-50%)}
-.tkActor.out{opacity:0;transform:translateX(calc(-50% - 44px))}
+.tkActor.bust{--tk-h:calc(var(--tk-base) * var(--tk-s,1));
+  --tk-shift:calc(var(--tk-sh,0) * var(--tk-h));
+  width:calc(var(--tk-h) * var(--tk-ar,0.8));height:var(--tk-h);
+  bottom:auto;
+  /* 上端は最大64pxまで下げてよいが、下端は台詞窓へ10px以上潜らせ、
+     拡大しすぎて頭が上へはみ出す場合は上端2pxで止める */
+  top:max(2px,clamp(calc(100% - var(--tk-h) + 10px),64px,
+    calc(100% - var(--tk-h) + 34px)));
+  transform-origin:calc(var(--tk-cx,0.5) * 100%) 18%}
+.tkActor.in{opacity:1;transform:translateX(calc(-50% + var(--tk-shift)))}
+.tkActor.out{opacity:0;transform:translateX(calc(-50% + var(--tk-shift) - 44px))}
 .tkActor.dim{filter:brightness(.45) saturate(.5)}  /* 決め台詞の「間」 */
 .tkActor img{position:absolute;inset:0;width:100%;height:100%;
   object-fit:contain;object-position:bottom center;
@@ -4158,7 +4175,7 @@ header {
 .tkName:empty{display:none}
 .tkBox p{margin:8px 0 0;font-size:18px;line-height:1.8}
 .tkBox i{position:absolute;right:14px;bottom:8px;font-style:normal;color:#eccd7e}
-@media (orientation:landscape){.tkActor{height:min(80vh,660px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
+@media (orientation:landscape){.tkActor{--tk-base:min(80vh,660px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
 
 /* ---------- タイトル画面 ----------
    背景は世界地図（world-map.webp）。国名まで読めるよう地図全体を
@@ -4256,10 +4273,10 @@ header {
   animation:talkFlash .8s ease-out}
 @keyframes talkFlash{0%{opacity:1}100%{opacity:0}}
 #talkOverlay.fx-silence .tkActor{filter:brightness(.55) saturate(.25);
-  transform:translateX(-50%) scale(.985);
+  transform:translateX(calc(-50% + var(--tk-shift))) scale(.985);
   transition:opacity .38s ease,transform .8s ease,filter .8s ease}
 .tkBox.beat i{opacity:0}
-#talkOverlay.fx-advance .tkActor{transform:translateX(-50%) scale(1.07) translateY(-6px);
+#talkOverlay.fx-advance .tkActor{transform:translateX(calc(-50% + var(--tk-shift))) scale(1.07) translateY(-6px);
   transition:opacity .38s ease,transform .7s ease,filter .45s ease}
 #talkOverlay.fx-blackout::before{opacity:1}
 #talkOverlay.fx-blackout .tkHead{position:relative;z-index:3}
@@ -4276,7 +4293,7 @@ header {
   #talkOverlay.fx-blackout .tkBox p{animation:none}
   #talkOverlay::before{transition:none}
   .tkActor,.tkActor img.tkExprNext{transition:none}
-  #talkOverlay.fx-advance .tkActor{transform:translateX(-50%) scale(1.02)}
+  #talkOverlay.fx-advance .tkActor{transform:translateX(calc(-50% + var(--tk-shift))) scale(1.02)}
 }
 /* Scene 01 世界地図の国旗演出（talk.js の MAP_FLAGS／renderMapFlags）。
    レイヤーは地図の contain 表示矩形に重なり、旗は地図幅の25%（国名表示を

@@ -145,7 +145,8 @@ function openTalk(lines, bg, title, opts) {
 function talkActorHTML(name, expr) {
   var bust = bustForName(name, expr);
   return "<div class='tkActor " + (bust ? "bust" : "face") +
-    (ENEMY_SPEAKERS[name] ? " enemy" : "") + "' data-name='" + name + "'>" +
+    (ENEMY_SPEAKERS[name] ? " enemy" : "") + "' data-name='" + name + "'" +
+    (bust ? " style='" + bustFrameStyle(name) + "'" : "") + ">" +
     (bust ? "<img src='" + bust + "' alt='" + name + "'>"
           : faceImgHTML(FACE_BY_NAME[name], name)) + "</div>";
 }

@@ -1436,6 +1436,36 @@ function bustForName(name, expr) {
   if (!BUST_EXPRS[expr] || (key === "mob" && expr !== "normal")) expr = "normal";
   return "assets/bust/" + key + "-" + expr + ".webp";
 }
+/* 会話シーンの頭合わせ用フレーミング（normal 画像を実測。表情差分は
+   同一構図なのでキャラ単位でよい）。cx＝頭の中心X（画像幅に対する割合）、
+   head＝頭の幅（髪・兜含む、画像高1100px換算のpx）、ar＝画像の縦横比
+   （幅÷高さ）。talk.js がこれを CSS 変数にし、頭が画面の中心線に来て
+   頭の大きさが全員ほぼ同じになるよう拡大縮小・横移動する。
+   目標の頭幅は245px換算。倍率は0.90〜1.20に抑える（兜の伝令兵は
+   やや大きめ、ルグナー／ジャルクはやや小さめに残る）。頭の高さ
+   （縦位置）はキャラごとに違ってよいので調整しない */
+var BUST_FRAME = {
+  "allen":  { cx: 0.485, head: 260, ar: 0.795 },
+  "baldo":  { cx: 0.474, head: 231, ar: 1.084 },
+  "reena":  { cx: 0.415, head: 264, ar: 0.728 },
+  "lugna":  { cx: 0.424, head: 199, ar: 1.023 },
+  "theo":   { cx: 0.450, head: 205, ar: 0.774 },
+  "borg":   { cx: 0.473, head: 227, ar: 1.045 },
+  "noa":    { cx: 0.480, head: 264, ar: 0.749 },
+  "kai":    { cx: 0.585, head: 250, ar: 0.846 },
+  "gusto":  { cx: 0.436, head: 229, ar: 0.992 },
+  "mob":    { cx: 0.490, head: 280, ar: 1.248 },
+  "volney": { cx: 0.378, head: 211, ar: 1.126 },
+  "jark":   { cx: 0.512, head: 200, ar: 1.104 }
+};
+function bustFrameStyle(name) {
+  var f = BUST_FRAME[BUST_BY_NAME[name]];
+  if (!f) return "";
+  var s = Math.min(1.20, Math.max(0.90, 245 / f.head));
+  /* --tk-sh は表示高に対する横移動の係数（頭中心を画面中央へ） */
+  return "--tk-s:" + s.toFixed(3) + ";--tk-ar:" + f.ar +
+    ";--tk-cx:" + f.cx + ";--tk-sh:" + ((0.5 - f.cx) * f.ar).toFixed(4);
+}
 /* ブリーフィング会話「名前「セリフ」」に話者の顔グラを付ける。
    会話シーン用の表情指定「名前@serious「セリフ」」の @表情 は表示しない
    （指定なしは normal。表情の意味は BUST_BY_NAME のコメント参照） */
