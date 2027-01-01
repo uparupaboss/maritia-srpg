@@ -70,6 +70,7 @@ function queueLevelUp(u, sounded) {
     title: unitTitle(u),
     kind: u.kind,
     lv: u.lv,
+    hp: u.hp,
     prevLv: Math.max(1, u.lv - 1),
     sounded: !!sounded
   });
@@ -85,8 +86,11 @@ function levelUpRowsFor(cur) {
   var eq = i != null && campaign ? equippedSkills(i) : {};
   var classId = i != null && campaign && campaign.rosterClass ?
     campaign.rosterClass[i] : null;
-  var before = computeUnitStats(kind, cur.prevLv, eq, classId, r);
-  var after = computeUnitStats(kind, cur.lv, eq, classId, r);
+  var opts = {}; Object.keys(r).forEach(function (k) { opts[k] = r[k]; });
+  opts.hpNow = cur.hp != null ? cur.hp :
+    (i != null && campaign ? campaign.rosterHp[i] : null);
+  var before = computeUnitStats(kind, cur.prevLv, eq, classId, opts);
+  var after = computeUnitStats(kind, cur.lv, eq, classId, opts);
   if (after.maxHp !== before.maxHp)
     rows.push({ label: "指揮上限", old: before.maxHp, value: after.maxHp,
                 delta: "+" + (after.maxHp - before.maxHp) });
@@ -522,7 +526,10 @@ function helpCats() {
   ];
   var lvRows = [1,2,3,4,5,6,7,8,9,10].map(function (lv) {
     return ["Lv" + lv, lv >= LV_MAX ? "MAX" : expNeed(lv),
-      "+" + (lv - 1) * LV_STEP, radiusForLv(lv) * 2, spTotalForLv(lv)];
+      "+" + (lv - 1) * LV_STEP, spTotalForLv(lv)];
+  });
+  var sizeRows = [30, 60, 100, 150, 220, 300, 420].map(function (hp) {
+    return ["兵" + hp, "直径" + radiusForTroops(hp, null) * 2];
   });
   var skillHtml = "";
   SKILL_CATS.forEach(function (cat) {
@@ -683,7 +690,8 @@ function helpCats() {
      "（出撃中は青リング、待機は暗く、選択中は金リング）。" +
      "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」、または兵数の数字をタップして直接入力で配分。" +
        "兵数は最低1、上限は指揮上限。増やす配分は徴発で、累計30兵ごとにLEGITIMACY-1" +
-       "（減らす分は下がらない）。</li>" +
+       "（減らす分は下がらない）。部隊の大きさ（規模）は現在の兵数で決まるため、" +
+       "絞れば小さく移動しやすく、満員なら大きく封鎖に強い。</li>" +
      "<li>待機部隊は戦闘に出ない。「補給」の15%回復は全部隊、勝利の40%回復は出撃部隊のみ。</li>" +
      "<li><b>セーブ：</b>戦略マップか編成の「セーブ」で1枠に保存（進行・兵力・Lv・経験値・" +
        "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
@@ -709,11 +717,18 @@ function helpCats() {
      "<li><b>経験値：</b>与えたダメージの8分の1（切り上げ）＋撃破5＋制圧5＋" +
        "勝利100（出撃して生き残った部隊）。スキル「経験値アップ」などで増える。</li>" +
      "<li>レベルアップで指揮兵数上限+" + LV_STEP + "、スキルポイント（SP）+" + SP_PER_LV + "。" +
-       "円は少しだけ大きくなり（直径56→最大68）、Lv差は顔リングの太さと" +
-       "Lvバッジ・兵力で分かる。</li></ul>" +
-     helpTable(["Lv", "次まで", "上限+", "直径", "累計SP"], lvRows) +
-     "<ul><li>大きい部隊はZOC・封鎖に少し強いが、場所を取り狭い橋・峠道を通りにくい。" +
-     "スキル「密集陣形」で1段階ずつ小さくできる（最小直径48）。</li>" +
+       "上限が上がるだけで、現在の兵数と大きさは変わらない。" +
+       "Lv差は顔リングの太さとLvバッジで分かる。</li></ul>" +
+     helpTable(["Lv", "次まで", "上限+", "累計SP"], lvRows) +
+     "<h3>部隊の大きさは現在の兵数で決まる</h3>" +
+     "<p>兵数が多いほど大きく、耐久と守備範囲（ZOC）が広いが、場所を" +
+     "取り狭い橋・峠道を通りにくい。兵数を絞れば小さい部隊として" +
+     "出せて移動しやすく、ダメージで兵が減れば戦闘中も小さくなり、" +
+     "補充で増えれば大きくなる。敵・友軍・増援も同じ。</p>" +
+     helpTable(["兵数", "大きさ"], sizeRows) +
+     "<ul><li>編成の兵数スライダーで、耐久と封鎖を取るか、小さく保って" +
+     "機動を取るか選べる。カードの「規模」が現在の直径。</li>" +
+     "<li>スキル「密集陣形」でさらに1段階ずつ小さくできる（最小直径30）。</li>" +
      "<li>Lv・経験値は戦略マップを通して引き継ぎ、セーブにも含まれる。敵のLvも段階で上がる。</li></ul>"],
     ["skill", "スキル", "スキルと装備枠",
      "<ul>" +
@@ -1706,7 +1721,7 @@ function formationCardHTML(i, dep) {
       "<div class='heroStat'><span>防御</span><b>" + st.def + "</b></div>" +
       "<div class='heroStat'><span>移動</span><b>" + st.mv + "</b></div>" +
       "<div class='heroStat'><span>射程</span><b>" + st.rg + "</b></div>" +
-      "<div class='heroStat'><span>規模</span><b>" + (st.r * 2) + "</b></div>" +
+      "<div class='heroStat'><span>規模</span><b class='heroSizeVal'>" + (st.r * 2) + "</b></div>" +
     "</div>" +
     "<div class='heroHpRow" + (nearCap ? " nearCap" : "") + "'>" +
       "<span class='heroHpLabel'>兵数</span>" +
@@ -1919,8 +1934,11 @@ var SK_STAT = [["atk","攻"],["def","守"],["mv","移動"],["rg","射程"],["r",
 function skStats(i, ids) {
   var sk = rosterSkills(i), eq = {};
   ids.forEach(function (id) { eq[id] = skillRankOf(sk, id) || 1; });
+  var opts = {}; Object.keys(ALLY_ROSTER[i]).forEach(function (k) {
+    opts[k] = ALLY_ROSTER[i][k]; });
+  opts.hpNow = campaign.rosterHp[i];
   return computeUnitStats(ALLY_ROSTER[i].kind, campaign.rosterLv[i], eq,
-    campaign.rosterClass ? campaign.rosterClass[i] : null, ALLY_ROSTER[i]);
+    campaign.rosterClass ? campaign.rosterClass[i] : null, opts);
 }
 /* スキルアイコン: img（共通はassets/skill-icons/、クラス能力は
    assets/class-icons/）があれば画像、無ければ従来の漢字。
@@ -2684,6 +2702,8 @@ document.getElementById("formationOverlay").addEventListener("input", function (
     var gi = gauge.querySelector("i");
     if (gi) gi.style.width = Math.round(target / max * 100) + "%";
   }
+  var sizeVal = card ? card.querySelector(".heroSizeVal") : null;
+  if (sizeVal) sizeVal.textContent = rosterRadiusAt(i, target) * 2;
   var num = card ? card.querySelector(".heroHpNum") : null;
   if (num) {
     var from = parseInt(num.value != null ? num.value : num.textContent, 10) ||

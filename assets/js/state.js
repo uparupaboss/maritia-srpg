@@ -9,8 +9,9 @@
    第一章 裏切りの同盟 — 戦術SRPG試作（部隊制）
    基本設計の約束（基準390x844）:
    - 戦場は画面幅いっぱい・左右余白ゼロ・高さは画面の8割以上、上部2行・下部1段
-   - ユニット直径56px（Lvで少しだけ拡大し最大68px・フォートレス72px・
-     増援48px）、タップ判定半径40px、
+   - ユニット直径は現在の兵数で決まる（兵150で56px、兵数を絞る・
+     減ると小さく、満員で最大68px・フォートレス72px、最小36px）。
+     タップ判定半径40px、
      名前ラベルは常時出さず、兵数は丸枠の中。名前・Lvは選択時の情報欄、
      初期配置は両軍最大12隊
    - 戦術マップは1画面完結（スクロールなし）。拠点幅110px以上、道幅48px、
@@ -430,7 +431,7 @@ function buildGrid() {
       ok = !solid(at(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4)));
     clear.push(ok);
   }
-  /* 各セルから川・山地までの距離。大きい部隊（高レベル）は
+  /* 各セルから川・山地までの距離。大きい部隊（兵数が多い）は
      狭い橋・峠道の中央しか通れなくなる */
   var offs = [];
   for (var oj = -10; oj <= 10; oj++) for (var oi = -10; oi <= 10; oi++)
@@ -590,7 +591,8 @@ function freeSpot(p, self) {
 
 /* ---------- 部隊データ ---------- */
 /* 兵数 / 攻撃 / 防御 / 移動 / 射程（兵数は従来の1/10表示）
-   大きさは兵種・コストでは決まらない。レベル（指揮兵数）で決まる */
+   大きさは兵種・レベルでは決まらない。現在の兵数で決まる
+   （radiusForTroops）。レベルは兵数の上限（最大規模）を上げる */
 var TYPE = {
   "騎": { hp:150, atk:55, def:17, mv:130, rg:78,  label:"騎馬隊" },
   "歩": { hp:170, atk:48, def:23, mv:92,  rg:78,  label:"歩兵隊" },
@@ -620,13 +622,25 @@ function commandAura(u) {
   }
   return null;
 }
-/* レベル・指揮能力: Lvが上がると扱える兵数上限+30。円はLvごとに
-   半径+1だけ大きくなり上限34（直径56→最大68。フォートレス+2で72）。
-   7隊並んでも傷ついた部隊を下げ・入れ替える余地を残すため、Lv差は
-   円の大きさではなく顔リングの太さ・Lvバッジ・兵力で分かるようにする。
-   大きいほどZOC・封鎖に少し強いが、場所を取り狭路を通りにくい */
+/* レベル・指揮能力: Lvが上がると扱える兵数上限+30（最大規模が上がる）。
+   部隊の半径はレベルではなく現在の兵数（HP）で決まる（2027-01-02決定）。
+   兵数が多いほど大きく耐久と守備範囲（ZOC）が広いが、場所を取り
+   狭路を通りにくい。兵数スライダーで絞れば小さい部隊として出せて
+   移動しやすく、ダメージで減れば戦闘中も小さくなり、補充で増えれば
+   大きくなる。敵・友軍NPC・増援も同じ規則（増援は兵60で半径23）。
+   換算は兵150＝半径28（直径56、従来のLv1）を基準に、兵数が2倍／
+   半分で半径±4の対数スケール。兵300で半径32、兵420以上で上限34
+   （直径68。フォートレス+2で72）、兵75で半径24、兵38で半径20、
+   兵27以下で下限18（直径36）。通常の満員部隊（兵108〜215）は
+   半径26〜30で、狭路90pxは1隊・広路190pxは2隊の封鎖が維持される。
+   密集陣形は半径-3／段階（下限15＝直径30）でさらに小さくできる */
 var LV_STEP = 30;
-function radiusForLv(lv) { return Math.min(34, 28 + (lv - 1)); }
+var RADIUS_MIN = 18, RADIUS_MAX = 34;
+function radiusForTroops(hp, skills) {
+  var base = Math.round(28 + 4 * Math.log(Math.max(1, hp || 1) / 150) / Math.LN2);
+  base = Math.max(RADIUS_MIN, Math.min(RADIUS_MAX, base));
+  return Math.max(15, base - 3 * skillRankOf(skills, "compact"));
+}
 function expNeed(lv) { return 100; }   /* 約5戦でLv6 */
 /* 相性: 有利な相手には攻撃+30%（術は防御半分無視で重・槍・巨に有利）。
    逆の組み合わせは不利。歩兵は全て互角 */
@@ -837,7 +851,7 @@ var SKILLS = [
     costs:[1,2,3], desc:"防御+3／段階" },
   { id:"command", icon:"指", img:"assets/skill-icons/command-expansion.webp",
     name:"指揮拡張", short:"指", cat:"基本強化", max:2,
-    costs:[2,3], desc:"指揮兵数上限+20／段階（部隊は大きくならない）" },
+    costs:[2,3], desc:"指揮兵数上限+20／段階（兵数を増やすと部隊も大きくなる）" },
   { id:"move", icon:"速", img:"assets/skill-icons/mobility-upgrade.webp",
     name:"機動強化", short:"速", cat:"機動・射程・サイズ", max:3,
     costs:[1,2,3], desc:"移動力+10／段階" },
@@ -1136,10 +1150,6 @@ function skillSummary(skills, full) {
   });
   return parts.join(full ? "・" : " ");
 }
-function radiusForUnit(lv, skills) {
-  /* 密集陣形: 大きさを段階で下げて密集させる（-3/段階、最小半径24） */
-  return Math.max(24, radiusForLv(lv) - 3 * skillRankOf(skills, "compact"));
-}
 /* 地形防御（地の利込み） */
 function terrainDefFor(u, t) {
   var d = TERRAIN_DEF[t] || 0;
@@ -1167,7 +1177,8 @@ function terrainCostFor(u, t) {
    ここ1か所だけ。戦闘実値（mkUnit）とUI表示（rosterStats/rosterMax）は
    どちらもこれを通すので、表示と実値がズレない。
    optsは個体補正 {hp, atk, def}（rosterの個体値／敵の補正／node.mod込み）。
-   増援（増）の半径24固定（直径48。本隊より一回り小さい）。 */
+   半径rは現在の兵数で決まる。opts.hpNowがあればその兵数、なければ
+   満員（maxHp）の半径。増援（増）も同じ規則（兵60で半径23）。 */
 function computeUnitStats(kind, lv, skills, classId, opts) {
   var t = TYPE[kind], o = opts || {};
   var fx = fxFor(classId, skills);
@@ -1180,7 +1191,7 @@ function computeUnitStats(kind, lv, skills, classId, opts) {
     def: t.def + (o.def || 0) + 3 * skillRankOf(skills, "def") + (fx.def || 0),
     mv:  t.mv + (o.mv || 0) + 10 * skillRankOf(skills, "move") + (fx.mv || 0),
     rg:  t.rg + (o.rg || 0) + 10 * skillRankOf(skills, "range") + (fx.rg || 0),
-    r:   kind === "増" ? 24 : radiusForUnit(lv, skills) + (fx.r || 0)
+    r:   radiusForTroops(o.hpNow != null ? o.hpNow : maxHp, skills) + (fx.r || 0)
   };
 }
 var uid = 1;
@@ -1206,13 +1217,25 @@ function mkUnit(team, kind, name, x, y, opts) {
     classId: o.classId || null, turnStart: { x: x, y: y },
     mv: st.mv,
     rg: st.rg,
-    r: st.r,
     done: false, moved: false, reinf: kind === "増", targetId: null, flash: -1e9,
     coinAngle: 0, coinTarget: 0, coinLast: 0,   /* 0=クラスアイコン面 / π=顔グラ面 */
     objective: (o.objective != null ? o.objective : null),
     guardBase: (o.guardBase != null ? o.guardBase : null)
   };
   unit._fx = st.fx;
+  /* 半径は現在の兵数から常に導出する（保存値を持たない）。
+     ダメージ・補充合流・スライダー配分・レベルアップのどの経路で
+     hpが変わっても、次に読んだ時点で新しい大きさになる。
+     大きくなって地形・味方に重なった場合の脱出は field() の
+     開始セル緩和と味方重なり救済が受ける。旧コードの u.r 代入は
+     受け付けない（setterは無視。大きさは兵数で変える） */
+  Object.defineProperty(unit, "r", {
+    enumerable: true,
+    get: function () {
+      return radiusForTroops(unit.hp, unit.skills) + (unitFx(unit).r || 0);
+    },
+    set: function () { /* 半径は兵数から導出。直接代入は無効 */ }
+  });
   return unit;
 }
 function unitTitle(u) {
@@ -1702,7 +1725,7 @@ function updateCoin(u, now) {
 
 /* 編成: 加入済み全隊から出撃は最大7隊（最低1隊）。兵数は予備兵と配分できる。
    最大出撃数はステージごと（node.deployMax）にも持つ。初期配置スロットは
-   最大半径（Lv7以上34・フォートレス36）でも重ならない間隔で全ステージ
+   最大半径（兵420以上で34・フォートレス36）でも重ならない間隔で全ステージ
    7隊置けるため現行は全ステージ7隊。配置しきれないステージが出たら
    そのノードの deployMax を下げれば、編成表示・ブリーフィング・実際の
    出撃隊数（startBattleで切り詰め）まで一貫して効く。 */
@@ -1726,8 +1749,18 @@ function rosterMax(i) {
 }
 function rosterStats(i) {
   var r = ALLY_ROSTER[i];
+  /* 規模（半径）は現在の配分兵数での大きさ。スライダーで絞れば
+     編成表示もその場で小さくなる */
+  var opts = {}; Object.keys(r).forEach(function (k) { opts[k] = r[k]; });
+  opts.hpNow = campaign.rosterHp[i];
   return computeUnitStats(r.kind, campaign.rosterLv[i], activeSkills(i),
-    campaign.rosterClass ? campaign.rosterClass[i] : null, r);
+    campaign.rosterClass ? campaign.rosterClass[i] : null, opts);
+}
+/* 編成スライダーのドラッグ中など、兵数targetでの半径（表示用） */
+function rosterRadiusAt(i, hp) {
+  var eq = activeSkills(i);
+  var fx = fxFor(campaign.rosterClass ? campaign.rosterClass[i] : null, eq);
+  return radiusForTroops(hp, eq) + (fx.r || 0);
 }
 /* テスト固定化: UI表示（rosterStats）と戦闘実値（mkUnit）の値一致を確認する。
    node.mod（最終戦の味方補正など戦場固有の補正）は含めない素の値で比べる。
@@ -1739,7 +1772,9 @@ function verifyUnitStats() {
     var ui = rosterStats(i);
     var battle = mkUnit(0, r.kind, r.name, 0, 0,
       { atk: r.atk || 0, def: r.def || 0, hp: r.hp || 0,
+        mv: r.mv || 0, rg: r.rg || 0,
         lv: campaign.rosterLv[i], skills: activeSkills(i), classId: classId });
+    battle.hp = Math.max(1, Math.min(battle.max, campaign.rosterHp[i]));
     var pairs = [["maxHp", ui.maxHp, battle.max], ["atk", ui.atk, battle.atk],
       ["def", ui.def, battle.def], ["mv", ui.mv, battle.mv],
       ["rg", ui.rg, battle.rg], ["r", ui.r, battle.r]];

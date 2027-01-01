@@ -632,7 +632,7 @@ function gimSpawnNpcs(node) {
     u.hp = u.max = (node.gim && node.gim.npcHp) || 100;
     u.atk = 18; u.def = 8;
     u.mv = (node.gim && node.gim.npcMv) || 90;
-    u.rg = 70; u.r = 26;
+    u.rg = 70;   /* 半径は兵数から導出（兵100で半径26） */
     u.npc = true; u.done = true; u.noExp = true;
     units.push(u);
   });
@@ -913,7 +913,7 @@ function gimDoAction(u, act) {
     /* 上陸位置は舟着き場の範囲内で、この部隊が通常移動で入れる
        セル（clear かつ clearRad が部隊の大きさ分ある）のうち
        到着地点に最も近い所。名目上の到着地点は川際で、画面高が
-       低い実機ではy換算で川に近づき、Lv5以上の大きい部隊は
+       低い実機ではy換算で川に近づき、兵数の多い大きい部隊は
        周囲のセル全てが clearRad 不足で進入不可になり、渡った先で
        舟で戻る・待機・補充しかできなくなっていた（H460以下で再現）。
        範囲内に上陸できるセルが無ければ従来どおり塞がり扱い */

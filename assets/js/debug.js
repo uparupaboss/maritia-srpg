@@ -142,8 +142,8 @@ function debugSyncBattleUnits() {
     u._fx = st.fx; u.max = st.maxHp;
     u.atk = st.atk + (mod.allyAtk || 0);
     u.def = st.def + (mod.allyDef || 0);
-    u.mv = st.mv; u.rg = st.rg; u.r = st.r;
-    u.hp = Math.max(1, Math.min(u.max, campaign.rosterHp[i]));
+    u.mv = st.mv; u.rg = st.rg;
+    u.hp = Math.max(1, Math.min(u.max, campaign.rosterHp[i]));   /* 半径は兵数から導出 */
   });
 }
 function debugTrimSkills(i) {

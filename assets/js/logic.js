@@ -432,7 +432,7 @@ function updateSaveUI() {
 
 /* ---------- 戦術マップの配置 ---------- */
 /* 配置（設計座標390x700。yはYSで換算）: 味方7隊（うち1隊は本陣守備）＋敵最大5隊＝初期最大12隊。
-   半径はLvで28→34（フォートレスは36）まで育ち、画面が低い端末では
+   半径は現在の兵数で18→34（フォートレスは36）まで育ち、画面が低い端末では
    y方向がYS（基準390x844で約0.85、390x758で約0.73）だけ圧縮される。
    行を千鳥にずらした間隔（味方の最短は前列の横並び96px、敵北配置の
    最短は約94px）は最大半径同士（36+34=70）でも十分に開いており、
@@ -613,7 +613,7 @@ function startBattle(nodeId, force) {
   var atkBonus = (node.tier >= 3 ? 0 : node.tier >= 2 ? -2 : -4) +
     ((node.mod && node.mod.enemyAtk) || 0);
   var defBonus = (node.mod && node.mod.enemyDef) || 0;
-  var enemyLv = node.tier * 2 - 1;   /* tier1=Lv1 / tier2=Lv3 / tier3=Lv5（半径28/30/32） */
+  var enemyLv = node.tier * 2 - 1;   /* tier1=Lv1 / tier2=Lv3 / tier3=Lv5（兵数が増えて部隊も大きくなる） */
   var hpStart = node.tier <= 1 ? -30 : node.tier === 2 ? -35 : -40;
   for (var i = 0; !node.enemies && i < node.enemyCount; i++) {
     var isGuard = node.guard && i === node.enemyCount - 1;
@@ -1017,8 +1017,7 @@ function gainExp(u, amount) {
   while (u.lv < LV_MAX && u.exp >= expNeed(u.lv)) {
     u.exp -= expNeed(u.lv);
     u.lv++;
-    u.max += LV_STEP;                  /* 指揮能力↑: 扱える兵数上限が増える */
-    u.r = radiusForUnit(u.lv, u.skills) + (unitFx(u).r || 0); /* 少しだけ大きくなる（密集陣形で抑制可） */
+    u.max += LV_STEP;                  /* 指揮能力↑: 扱える兵数上限が増える（現在の兵数は変わらないので大きさも変わらない。補充で増やせば大きくなる） */
     addEffect(u.x, u.y - u.r - 16, "Lv" + u.lv + "！", "#ffe066", true);
     if (!levelSounded && !absorbLevelJingle) {
       bgmJingleOrSe("levelUp"); levelSounded = true;
