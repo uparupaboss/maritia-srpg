@@ -4130,11 +4130,14 @@ header {
 .tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;padding:8px 12px;border-radius:9px;border:1px solid #a67f34;background:#0b1830cc;color:#f4ecd8}
 /* 話者1人の腰上アップを大きく出す。絵柄の違うキャラが入れ替わっても
    まとまって見えるよう、配置の約束事を固定する。
-   (1) 目の高さ: 全員の両目の中心ラインを画面上から41%に固定する。
+   (1) 目の高さ: 全員の両目の中心ラインを画面上から32%に固定する。
        頭頂部や足元ではなく「目」を基準線に合わせる。
    (2) 頭のサイズ: 頭頂部〜アゴ先の長さを全員ほぼ同じにする
        （state.js の BUST_FRAME 実測 → --tk-s。肩幅・鎧のボリューム
        には引っ張られず、横幅は画面からはみ出してよい）。
+       全体の表示サイズは --tk-base で一律に決める（従来比1.35倍に
+       拡大し、画面いっぱいに迫力を出す。頭頂部は目のライン32%の
+       上に収まり、画面上端では切れない）。
    (3) 共通フィルタ brightness(.92) contrast(.95) sepia(.08) で
        主線の強弱・色味の差を馴染ませ、台詞窓は不透明にして
        立ち絵の下部は窓へ向けてグラデーションで消す
@@ -4147,7 +4150,7 @@ header {
    基準に絶対配置する（top の％がそのまま画面に対する割合になる。
    紋章だけは .tkCast の flex で中央に出る） */
 .tkCast{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.tkActor{--tk-base:min(72vh,660px);
+.tkActor{--tk-base:min(97.2vh,891px);  /* 従来 min(72vh,660px) の1.35倍 */
   --tk-side:calc(-1 * min(2.5vw,28px));  /* 味方はやや左寄り */
   --tk-shift:var(--tk-side);
   position:absolute;left:50%;bottom:-34px;z-index:1;
@@ -4159,20 +4162,21 @@ header {
   --tk-shift:calc(var(--tk-sh,0) * var(--tk-h) + var(--tk-side));
   width:calc(var(--tk-h) * var(--tk-ar,0.8));height:var(--tk-h);
   bottom:auto;
-  /* 両目の中心ライン（上端＋--tk-eye×表示高）を画面上から41%へ固定 */
-  top:calc(41% - var(--tk-eye,0.2) * var(--tk-h));
+  /* 両目の中心ライン（上端＋--tk-eye×表示高）を画面上から32%へ固定 */
+  top:calc(32% - var(--tk-eye,0.2) * var(--tk-h));
   transform-origin:calc(var(--tk-cx,0.5) * 100%)
     calc(var(--tk-eye,0.2) * 100%);
   /* 下部（腰まわり）は台詞窓へ向けて消す。フェード帯は画面の
-     70vh〜84vh に固定するので、キャラによらず同じ高さで消える
-     （マスク座標＝画面Y − 上端、上端＝41%−eye×h なので
-     画面70vh はマスク上 29vh＋eye×h の位置になる） */
+     70vh〜84vh に固定するので、キャラによらず同じ高さで消え、
+     台詞窓（不透明）の上端付近で自然につながる。拡大後も帯の
+     画面位置は変えない（マスク座標＝画面Y − 上端、上端＝32%−eye×h
+     なので画面70vh はマスク上 38vh＋eye×h の位置になる） */
   -webkit-mask-image:linear-gradient(180deg,#000
-    calc(29vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
-    calc(43vh + var(--tk-eye,0.2) * var(--tk-h)));
+    calc(38vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
+    calc(52vh + var(--tk-eye,0.2) * var(--tk-h)));
   mask-image:linear-gradient(180deg,#000
-    calc(29vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
-    calc(43vh + var(--tk-eye,0.2) * var(--tk-h)))}
+    calc(38vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
+    calc(52vh + var(--tk-eye,0.2) * var(--tk-h)))}
 .tkActor.in{opacity:1;transform:translateX(calc(-50% + var(--tk-shift)))}
 .tkActor.out{opacity:0;transform:translateX(calc(-50% + var(--tk-shift) - 44px))}
 .tkActor.dim{filter:brightness(.45) saturate(.5)}  /* 決め台詞の「間」 */
@@ -4200,7 +4204,7 @@ header {
 .tkName:empty{display:none}
 .tkBox p{margin:8px 0 0;font-size:18px;line-height:1.8}
 .tkBox i{position:absolute;right:14px;bottom:8px;font-style:normal;color:#eccd7e}
-@media (orientation:landscape){.tkActor{--tk-base:min(80vh,660px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
+@media (orientation:landscape){.tkActor{--tk-base:min(108vh,891px)}.tkActor.face{width:min(36vh,300px);height:auto}.tkBox{min-height:100px}}
 
 /* ---------- タイトル画面 ----------
    背景は世界地図（world-map.webp）。国名まで読めるよう地図全体を
