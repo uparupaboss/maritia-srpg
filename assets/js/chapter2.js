@@ -129,7 +129,7 @@ var NODES_CH2_DEF = [
     enemies:[["騎",70,90],["槍",200,80],["弓",280,110],["騎",340,90]],
     npcs:[{name:"防衛隊",x:110,y:230},{name:"防衛隊",x:200,y:200},
           {name:"防衛隊",x:290,y:260}],
-    gim:{ evacNeed:2, goalRect:[110,640,170,60], npcHp:125, npcMv:96 },
+    gim:{ evacNeed:2, goalRect:[110,640,170,60], npcHp:150, npcMv:96 },
     story:"アレン@serious「国境の防衛隊が崩れている。あの3隊を、なんとしても南へ逃がす」<br>" +
           "バルド「狭い方は1隊、広い方は2隊で塞げるな。壁を作るのは俺たちの役目だ」<br>" +
           "リーナ@serious「敵の騎馬が右から回り込んできます。防衛隊の通り道を残してください」<br>" +
@@ -823,7 +823,21 @@ function gimMoveNpcs() {
       var goal = { x:gim.goalRect[0] +
                      gim.goalRect[2] * (lane + 0.5) / Math.max(1, byX.length),
                    y:(gim.goalRect[1] + gim.goalRect[3] / 2) * YS };
-      var to = distFieldTo([cellOf(goal.x, goal.y)]);
+      /* 距離場の起点はレーン範囲内の進入可能セル全部。中心1セルだけを
+         起点にすると、画面高が低い実機では中心セルが下端マージン
+         （進入不可）に入って距離場が全域到達不能になり、防衛隊が
+         同点の走査順＝左上へ逃げてしまう（H460以下で再現） */
+      var laneW = gim.goalRect[2] / Math.max(1, byX.length);
+      var laneX0 = gim.goalRect[0] + laneW * lane;
+      var seeds = [];
+      for (var sk = 0; sk < GW * GH; sk++) {
+        if (!clear[sk]) continue;
+        var sp = cellPos(sk);
+        if (sp.x >= laneX0 && sp.x < laneX0 + laneW &&
+            gimRectContains(gim.goalRect, sp.x, sp.y)) seeds.push(sk);
+      }
+      var to = seeds.length ? distFieldTo(seeds) :
+        distFieldToPoint(goal.x, goal.y);
       var can = field([cellOf(u.x, u.y)], u.mv, u, true);
       var best = cellOf(u.x, u.y), bs = 1e18;
       for (var k = 0; k < GW * GH; k++) {
@@ -834,7 +848,10 @@ function gimMoveNpcs() {
               return o === u || o.hp <= 0 ||
                 dist(p, o) >= (o.npc ? 34 : o.r + u.r + 4);
             })) continue;
-        if (to[k] < bs) { bs = to[k]; best = k; }
+        /* 到達不能セル同士は退避地点への直線距離で比べる
+           （同点のまま走査順の左上を選ばない） */
+        var s = to[k] < 1e9 ? to[k] : 1e7 + dist(p, goal);
+        if (s < bs) { bs = s; best = k; }
       }
       return animateMove(u, cellPos(best), true).then(function () {
         if (gimGoalContains(u)) {

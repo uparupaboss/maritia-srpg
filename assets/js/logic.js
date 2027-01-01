@@ -1457,14 +1457,14 @@ function moveReinforcements(team) {
       if (tryMerge(r)) { draw(); return; }
       var t = reinfTarget(r);
       if (!t) { units = units.filter(function (u) { return u !== r; }); return; }
-      var to = distFieldTo([cellOf(t.x, t.y)]);
+      var to = distFieldToPoint(t.x, t.y);
       var can = field([cellOf(r.x, r.y)], r.mv, r, true);
       var best = cellOf(r.x, r.y), bs = 1e18;
       for (var k = 0; k < GW * GH; k++) {
         if (can[k] > r.mv) continue;
         var p = cellPos(k);
         if (dist(p, t) > t.r + r.r + 6 + (r.mergeBonus || 0) && !freeSpot(p, r)) continue;
-        var s = to[k];
+        var s = to[k] < 1e9 ? to[k] : 1e7 + dist(p, t);
         if (s < bs) { bs = s; best = k; }
       }
       return animateMove(r, cellPos(best), true).then(function () {

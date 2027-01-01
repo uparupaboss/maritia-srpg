@@ -553,6 +553,23 @@ function field(starts, maxCost, unit, useZoc) {
   return d;
 }
 function distFieldTo(goals) { return field(goals, 1e8, null, false); }
+/* 点までの距離場。起点セルが進入不可（画面端24pxマージンや岩・川の
+   際）だと、field() は起点から一歩も広がらず全域が到達不能（1e9）に
+   なる。その場で最小セルを選ぶ側は同点の走査順＝左上へ逃げてしまう
+   （第二章①で実機の画面高が低いとき防衛隊が左上へ逃げた原因。
+   退避地点の中心は設計y670で、H460以下では中心セルもその北隣も
+   下端マージン内に入る）。起点は最寄りの進入可能セルに寄せる */
+function distFieldToPoint(x, y) {
+  var c = cellOf(x, y);
+  if (clear[c]) return distFieldTo([c]);
+  var best = c, bd = 1e18;
+  for (var k = 0; k < GW * GH; k++) {
+    if (!clear[k]) continue;
+    var p = cellPos(k), d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+    if (d < bd) { bd = d; best = k; }
+  }
+  return distFieldTo([best]);
+}
 /* 各拠点までの距離場（AIの進路用。シナリオ読込時に再構築） */
 var TO_BASE = [];
 
