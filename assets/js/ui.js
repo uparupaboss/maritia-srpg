@@ -793,8 +793,19 @@ var helpMode = "rule";
 var helpCat = "basic";
 var helpCatsCache = null;
 var helpSpySuppressUntil = 0;
+/* 第二章オープニング全文（王妃リゼットとの問答。台詞は chapter2.js の
+   CH2_TALK.opening が正で、再生も同じものを使う） */
+function ch2OpeningHtml() {
+  if (typeof CH2_TALK === "undefined") return "";
+  return CH2_TALK.opening.map(function (l) {
+    return l.narr != null ? "<p class='storyNarr'>" + l.narr + "</p>" :
+      storyHTML(l.name + "「" + l.text + "」");
+  }).join("");
+}
 function helpStoryHtml() {
   return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」プロローグ</h2>" +
+    "<button class='sub helpWideBtn' id='ch2JumpBtn'>" +
+    "第二章「王都への道」オープニングへ</button>" +
     "<figure class='helpWorldMap'><img src='assets/world-map.webp' " +
     "alt='世界地図。聖フェルラーン王国、エストリア王国、マリティア王国などが描かれた羊皮紙風の地図'>" +
     "<figcaption>世界地図</figcaption></figure>" +
@@ -802,11 +813,91 @@ function helpStoryHtml() {
     "<figure class='helpFerlara'><img src='assets/flag-ferlara.webp' " +
     "alt='聖フェルラーン王国の国旗（白地に金の竜と三頭のライオン）'>" +
     "<figcaption>宗主国・聖フェルラーン王国の国旗</figcaption></figure>" +
-    "<h3>目的</h3><p>戦略ターン" + (campaign ? campaign.limit : 12) +
+    "<h3>目的</h3><p>戦略ターン12" +
     "以内に、包囲を突破して北東の<b>エストリア城</b>を制圧し、" +
     "裏切りの真意を確かめること。道中の拠点を落として進軍ルートを開く。</p>" +
     "<button class='sub helpWideBtn' id='guideReplayBtn'>" +
-    "プロローグ・案内を最初から再生</button></section>";
+    "プロローグ・案内を最初から再生</button>" +
+    "<h2 id='helpCh2Head'>第二章「王都への道」オープニング</h2>" +
+    "<p>エストリア城を制圧した先で待っていたのは、王妃リゼットとの問答だった。" +
+    "第一章の終わりから、部隊分割までを通して再生できる" +
+    "（進行やセーブデータには影響しない）。</p>" +
+    "<button class='sub helpWideBtn' id='ch2ReplayBtn'>" +
+    "第一章の終わりから第二章プロローグを再生</button>" +
+    ch2OpeningHtml() +
+    "<h3>部隊分割</h3><p>本隊は王都へ、セオを隊長とする追跡隊（セオ＋2人）は" +
+    "エストリア国王のもとへ。追跡隊は第二章で出撃できないが、" +
+    "本隊の半分の経験値が入る。アレン・リーナ・バルドは本隊に残る。</p>" +
+    "</section>";
+}
+/* ---------- あらすじ再生: 第一章エンディング→第二章オープニング→部隊分割 ----------
+   見学専用。campaign・セーブ・進行には一切触らず、終わったら
+   ヘルプのあらすじ（スクロール位置も）へ戻る。エンディングの結末表示は
+   現在のLEGITIMACYで判定する（第一章クリア時と同じ legitimacyEnding） */
+var storyReplay = null;   /* { stage:"ending"|"opening"|"pursuit", scrollTop } */
+function startStoryReplay() {
+  if (storyReplay) return;
+  var ending = legitimacyEnding();
+  storyReplay = { stage: "ending",
+    scrollTop: document.getElementById("helpScroll").scrollTop };
+  document.getElementById("manualOverlay").hidden = true;
+  var ov = document.getElementById("campaignEnd");
+  ov.classList.remove("lose", "retreat");
+  setEmblem("campaignEmblem", true);
+  document.getElementById("campaignKicker").textContent = "CHAPTER CLEAR";
+  document.getElementById("campaignEndTitle").textContent =
+    "第一章 勝利 — " + ending.title;
+  document.getElementById("campaignEndText").textContent =
+    "エストリア城を制圧しました。しかし裏切りの真意はまだ分かりません。" +
+    "第一章完了です。 " + ending.text;
+  document.getElementById("campaignChips").innerHTML = resultChipsHTML([
+    { label: "LEGITIMACY", nums: [ending.value, 100], sep: " / " },
+    { label: "評価", text: ending.rank }
+  ]);
+  document.getElementById("campaignReward").textContent =
+    "評価 " + ending.rank + "　LEGIT " + ending.value + "/100";
+  var evalEl = document.getElementById("campaignEval");
+  evalEl.innerHTML = "";
+  evalEl.hidden = true;   /* 空の評価枠を出さない（戻るときに復元） */
+  document.getElementById("campaignRetryBtn").textContent = "第二章へ";
+  document.getElementById("campaignReplayCloseBtn").hidden = false;
+  bgmSetScene("ending");
+  presentResultOverlay(ov, "victory", true);
+}
+function advanceStoryReplay() {
+  if (!storyReplay) return;
+  storyReplay.stage = "opening";
+  document.getElementById("campaignEnd").hidden = true;
+  document.getElementById("campaignReplayCloseBtn").hidden = true;
+  bgmSyncScene();
+  var opened = openTalk(CH2_TALK.opening, "assets/field-castle.webp",
+    "第二章　王都への道", {
+      onClose: function () {
+        if (!storyReplay) return;
+        storyReplay.stage = "pursuit";
+        openPursuitSelect({ replay: true });
+      }
+    });
+  if (!opened) finishStoryReplay();
+}
+function finishStoryReplay() {
+  if (!storyReplay) return;
+  var scrollTop = storyReplay.scrollTop;
+  storyReplay = null;
+  closeTalk(true);
+  if (typeof closePursuitSelect === "function") closePursuitSelect();
+  var ov = document.getElementById("campaignEnd");
+  ov.hidden = true;
+  document.getElementById("campaignReplayCloseBtn").hidden = true;
+  document.getElementById("campaignEval").hidden = false;
+  /* 再生用に書き換えた章終了画面は、次回の updateStrategyUI で
+     現在の進行どおりに描き直させる */
+  delete ov.dataset.sig;
+  document.getElementById("manualOverlay").hidden = false;
+  var sc = document.getElementById("helpScroll");
+  sc.scrollTop = scrollTop;
+  requestAnimationFrame(function () { sc.scrollTop = scrollTop; });
+  bgmSyncScene();
 }
 function helpSystemHtml() {
   return "<section class='helpSec'><h2>システム</h2>" +
@@ -964,7 +1055,17 @@ document.getElementById("helpNow").addEventListener("click", function (ev) {
 document.getElementById("manualCloseBtn2").addEventListener("click", closeHelp);
 /* あらすじタブ内ボタン（動的生成のため委譲）とシステムタブの音声切替 */
 document.getElementById("helpContent").addEventListener("click", function (ev) {
-  if (ev.target.id === "guideReplayBtn") {
+  if (ev.target.id === "ch2ReplayBtn") {
+    se("select");
+    startStoryReplay();
+  } else if (ev.target.id === "ch2JumpBtn") {
+    se("select");
+    var head = document.getElementById("helpCh2Head");
+    var sc2 = document.getElementById("helpScroll");
+    if (head && sc2)
+      sc2.scrollTop += head.getBoundingClientRect().top -
+        sc2.getBoundingClientRect().top - 4;
+  } else if (ev.target.id === "guideReplayBtn") {
     document.getElementById("manualOverlay").hidden = true;
     seenGuides = {};
     pendingGuides = [];
@@ -2824,8 +2925,13 @@ document.getElementById("resetCampaignBtn").addEventListener("click", function (
     sysMsg.textContent = msg;
   }
 });
+document.getElementById("campaignReplayCloseBtn").addEventListener("click", function () {
+  se("cancel");
+  finishStoryReplay();
+});
 document.getElementById("campaignRetryBtn").addEventListener("click", function () {
   se("confirm");
+  if (storyReplay) { advanceStoryReplay(); return; }
   if (campaign.over && campaign.over.win && campaign.chapter !== 2) {
     startChapter2();   /* 第一章クリア後は第二章へ */
     return;

@@ -100,6 +100,7 @@
     <div class="ovHead"><h1>部隊分割</h1></div>
     <div id="pursuitBody"></div>
     <button id="pursuitConfirmBtn" disabled>あと2人選ぶ</button>
+    <button class="sub" id="pursuitSubBtn" hidden></button>
   </div>
 </div>
 <div class="overlay" id="scoutOverlay" hidden>
@@ -286,6 +287,7 @@
     <div class="resultReward" id="campaignReward"></div>
     <div id="campaignEval"></div>
     <div class="resultActions">
+      <button class="sub" id="campaignReplayCloseBtn" hidden>あらすじへ戻る</button>
       <button id="campaignRetryBtn">最初から</button>
     </div>
     <div class="resultSkipHint" aria-hidden="true">タップで演出スキップ</div>
@@ -311,6 +313,36 @@
       <button data-dbg="own-reset">制圧リセット</button>
       <button data-dbg="to-strategy">戦略へ（戦闘破棄）</button>
     </div>
+  </details>
+  <details open>
+    <summary>第二章（戦場・追跡隊・ガレス・クラヴィス）</summary>
+    <div class="dbgVals" id="debugCh2Status"></div>
+    <div id="debugCh2Nodes"></div>
+    <div class="dbgRow">
+      <button data-dbg="ch2-pursuit">追跡隊を選び直す</button>
+      <button data-dbg="gares" id="debugGaresBtn">ガレス加入させる</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ch2-flag" data-flag="archers">弓兵増員（③）</button>
+      <button data-dbg="ch2-flag" data-flag="equip">古戦場の装備（⑥）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ch2-flag" data-flag="navy">海軍の援護（⑦）</button>
+      <button data-dbg="ch2-flag" data-flag="engineers">工兵（⑧）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ch2-legit" data-val="59">LEGITを59に（単独）</button>
+      <button data-dbg="ch2-legit" data-val="60">LEGITを60に（協力）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-ch2-opening">第二章オープニング再生</button>
+      <button data-dbg="ch2-story-reset">戦後会話の既読リセット</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-ch2-ending" data-kind="high">エンディング再生（協力）</button>
+      <button data-dbg="fx-ch2-ending" data-kind="low">エンディング再生（単独）</button>
+    </div>
+    <p class="dbgNote">戦場ジャンプは第一章からでも使えます（第二章へ跳んでから戦闘開始。追跡隊は既定のセオ・ボルグ・ノア）。クラヴィス協力エンディングはLEGITIMACY60以上。追跡隊の変更とガレス加入は戦略画面で（戦闘中は不可）。寄り道報酬は第二章へ跳ぶと初期化されるので、跳んだ後に切り替えてください。</p>
   </details>
   <details open>
     <summary>部隊</summary>

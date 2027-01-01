@@ -37,6 +37,8 @@ window.GAME = {
   terrainAt: terrainAt, baseAt: baseAt, field: field, cellOf: cellOf,
   showGuide: showGuide, hideGuide: hideGuide, layout: layout,
   showStory: showStory, showTitle: showTitle, openTalk: openTalk,
+  startStoryReplay: startStoryReplay, finishStoryReplay: finishStoryReplay,
+  get storyReplay() { return storyReplay; },
   closeTalk: closeTalk, get prologueActive() { return prologueActive; },
   get talkState() { return talkState; },
   playMarch: playMarch, finishMarch: finishMarch,

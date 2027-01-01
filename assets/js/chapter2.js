@@ -536,10 +536,26 @@ function setPursuit(list) {
   campaign.deployed = main.slice(0, deployCap());
 }
 var pursuitPick = [];
-function openPursuitSelect() {
+/* 部隊分割画面の用途: 通常（第二章開始）／あらすじ再生（見学のみで
+   進行に触らない）／デバッグ（追跡隊の選び直し）。再生・デバッグでは
+   閉じるための副ボタンを出し、確定時の挙動も切り替える */
+var pursuitReplayMode = false, pursuitDebugMode = false;
+function openPursuitSelect(opts) {
+  var o = opts || {};
+  pursuitReplayMode = !!o.replay;
+  pursuitDebugMode = !!o.debug;
   pursuitPick = [];
+  var sub = document.getElementById("pursuitSubBtn");
+  sub.hidden = !(pursuitReplayMode || pursuitDebugMode);
+  sub.textContent = pursuitReplayMode ? "あらすじへ戻る" : "閉じる（変更なし）";
   renderPursuitSelect();
   document.getElementById("pursuitOverlay").hidden = false;
+}
+function closePursuitSelect() {
+  document.getElementById("pursuitOverlay").hidden = true;
+  document.getElementById("pursuitSubBtn").hidden = true;
+  pursuitReplayMode = false;
+  pursuitDebugMode = false;
 }
 function renderPursuitSelect() {
   var theo = theoIndex();
@@ -565,8 +581,15 @@ function renderPursuitSelect() {
   document.getElementById("pursuitBody").innerHTML = html;
   var btn = document.getElementById("pursuitConfirmBtn");
   btn.disabled = pursuitPick.length !== 2;
-  btn.textContent = pursuitPick.length === 2 ?
-    "追跡隊を送り出す" : "あと" + (2 - pursuitPick.length) + "人選ぶ";
+  btn.textContent = pursuitPick.length !== 2 ?
+    "あと" + (2 - pursuitPick.length) + "人選ぶ" :
+    pursuitReplayMode ? "あらすじへ戻る" :
+    pursuitDebugMode ? "追跡隊を変更する" : "追跡隊を送り出す";
+  /* 再生では確定ボタンと副ボタンが同じ「あらすじへ戻る」になるため、
+     2人選んだら副ボタンを引っ込める */
+  if (pursuitReplayMode)
+    document.getElementById("pursuitSubBtn").hidden =
+      pursuitPick.length === 2;
 }
 document.getElementById("pursuitOverlay").addEventListener("click", function (ev) {
   var btn = ev.target.closest ? ev.target.closest("button[data-pursuit]") : null;
@@ -579,8 +602,35 @@ document.getElementById("pursuitOverlay").addEventListener("click", function (ev
   se("select");
   renderPursuitSelect();
 });
+document.getElementById("pursuitSubBtn").addEventListener("click", function () {
+  var replay = pursuitReplayMode;
+  se("cancel");
+  closePursuitSelect();
+  if (replay && typeof finishStoryReplay === "function") finishStoryReplay();
+  else if (typeof debugRefresh === "function") debugRefresh(true);
+});
 document.getElementById("pursuitConfirmBtn").addEventListener("click", function () {
   if (pursuitPick.length !== 2) return;
+  if (pursuitReplayMode) {
+    /* あらすじ再生: 選択は見学のみ。進行・編成には触らない */
+    se("confirm");
+    closePursuitSelect();
+    if (typeof finishStoryReplay === "function") finishStoryReplay();
+    return;
+  }
+  if (pursuitDebugMode) {
+    setPursuit([theoIndex()].concat(pursuitPick));
+    closePursuitSelect();
+    se("confirm");
+    if (typeof debugSyncAll === "function") {
+      debugMsg = "追跡隊を" + campaign.ch2.pursuit.map(function (i) {
+        return ALLY_ROSTER[i].name;
+      }).join("・") + "に変更した（出撃は本隊" +
+        deployedIndices().length + "隊）。";
+      debugSyncAll();
+    }
+    return;
+  }
   setPursuit([theoIndex()].concat(pursuitPick));
   document.getElementById("pursuitOverlay").hidden = true;
   se("confirm");

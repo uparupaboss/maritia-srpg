@@ -29,9 +29,12 @@ function debugInBattle() {
 function debugHideOverlays() {
   ["titleOverlay", "guideBar", "helpOverlay", "manualOverlay", "endOverlay",
    "campaignEnd", "recruitOverlay", "levelUpOverlay", "formationOverlay",
-   "skillOverlay", "classOverlay"].forEach(function (id) {
+   "skillOverlay", "classOverlay", "pursuitOverlay"].forEach(function (id) {
     document.getElementById(id).hidden = true;
   });
+  if (typeof closePursuitSelect === "function") closePursuitSelect();
+  if (typeof storyReplay !== "undefined" && storyReplay) storyReplay = null;
+  document.getElementById("campaignReplayCloseBtn").hidden = true;
   if (typeof closeTalk === "function") closeTalk(true);
   prologueActive = false;
   currentGuideKey = null; pendingGuides = [];
@@ -77,6 +80,30 @@ function debugRefresh(full) {
     (debugInBattle() ? "　戦闘内 物資" + supply.ally.food + "・予備" + supply.ally.men : "");
   document.getElementById("debugGustoBtn").textContent =
     isRecruited() ? "ガスト加入済み（解除）" : "ガスト加入させる";
+  document.getElementById("debugGaresBtn").textContent =
+    isRecruited("gares") ? "ガレス加入済み（解除）" : "ガレス加入させる";
+  /* 第二章の状態: 追跡隊・寄り道報酬・クラヴィス協力条件（LEGIT60以上） */
+  var c2 = campaign.ch2 || {};
+  var pursuitNames = c2.pursuit ? c2.pursuit.map(function (i) {
+    return ALLY_ROSTER[i].name;
+  }).join("・") : "未設定";
+  var flagLabel = { archers:"弓兵増員（③）", equip:"古戦場の装備（⑥）",
+                    navy:"海軍の援護（⑦）", engineers:"工兵（⑧）" };
+  document.getElementById("debugCh2Status").innerHTML =
+    (campaign.chapter === 2 ? "第二章" : "第一章") +
+    "　追跡隊：" + pursuitNames +
+    "　ガレス：" + (isRecruited("gares") ? "加入済み" : "未加入") + "<br>" +
+    "寄り道報酬：" + Object.keys(flagLabel).map(function (k) {
+      return flagLabel[k] + (c2[k] ? "○" : "×");
+    }).join("・") + "<br>" +
+    "クラヴィス協力：LEGIT " + campaign.legitimacy + "/100（60以上で協力）→ " +
+    (campaign.legitimacy >= 60 ? "協力エンディング" : "単独エンディング") +
+    "　戦後会話既読：" +
+    Object.keys(c2.storySeen || {}).length + "件";
+  document.querySelectorAll("#debugPanel [data-flag]").forEach(function (b) {
+    var k = b.getAttribute("data-flag");
+    b.textContent = flagLabel[k] + (c2[k] ? "：有効（解除）" : "：無効（有効化）");
+  });
   var data = readSave();
   document.getElementById("debugSaveInfo").textContent = data ?
     "通常セーブ：戦略ターン" + (data.campaign.turn || 1) + "／制圧" +
@@ -98,6 +125,20 @@ function debugRefresh(full) {
       "<button data-dbg='own' data-id='" + n.id + "'>" +
       (owned ? "解除" : "制圧する") + "</button></div>";
   }).join("");
+  /* 第二章の全戦場へ直接ジャンプ（第一章からでも可） */
+  document.getElementById("debugCh2Nodes").innerHTML =
+    (typeof NODES_CH2 !== "undefined" && NODES_CH2 ? NODES_CH2 : [])
+    .filter(function (n) { return n.template; })
+    .map(function (n) {
+      var owned = campaign.chapter === 2 && !!campaign.owned[n.id];
+      return "<div class='dbgNode'><span class='nm'>" + n.id + " " + n.name +
+        "<span class='st" + (owned ? " owned" : "") + "'>" +
+        (campaign.chapter === 2 ? (owned ? "制圧済み" : "未制圧") :
+          "第二章へ跳んで戦闘") + "</span></span>" +
+        "<button data-dbg='ch2-battle' data-id='" + n.id + "'>戦闘へ</button>" +
+        "<button data-dbg='ch2-own' data-id='" + n.id + "'>" +
+        (owned ? "解除" : "制圧する") + "</button></div>";
+    }).join("");
 }
 function toggleDebugPanel(force) {
   if (!DEBUG_ALLOWED) return;
@@ -352,6 +393,111 @@ function debugAction(act, btn) {
       debugMsg = "ガストを加入済みにした。編成で出撃させられます。";
     }
     debugSyncAll(); return;
+  }
+  if (act === "ch2-battle" || act === "ch2-own") {
+    if (busy) { debugMsg = "敵ターン中は移動できません。終わるまで待ってください。"; debugRefresh(false); return; }
+    debugTouch();
+    if (campaign.chapter !== 2) {
+      /* 第一章からでも第二章の戦場へ直接入れる */
+      debugHideOverlays();
+      startChapter2({ debug:true });
+    }
+    if (act === "ch2-battle") { debugStartBattle(id); return; }
+    if (campaign.owned[id]) {
+      delete campaign.owned[id];
+      if (campaign.current === id) {
+        var rest2 = NODES.filter(function (n) { return campaign.owned[n.id]; });
+        campaign.current = rest2.length ? rest2[rest2.length - 1].id : 0;
+      }
+      if (NODES[id].final) campaign.over = null;
+      debugMsg = NODES[id].name + "を未制圧に戻した。";
+    } else {
+      campaign.owned[id] = true;
+      campaign.current = id;
+      debugMsg = NODES[id].name + "を制圧済みにした。";
+    }
+    campaign.selected = id;
+    debugSyncAll(); return;
+  }
+  if (act === "ch2-pursuit") {
+    if (campaign.chapter !== 2) {
+      debugMsg = "追跡隊は第二章で選びます。先に「第二章へ」か戦場ジャンプで第二章へ。";
+      debugRefresh(false); return;
+    }
+    if (debugInBattle()) {
+      debugMsg = "追跡隊の変更は戦略画面で（「戦略へ」で戻れます）。";
+      debugRefresh(false); return;
+    }
+    debugTouch();
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    openPursuitSelect({ debug:true });
+    return;
+  }
+  if (act === "gares") {
+    if (debugInBattle()) {
+      debugMsg = "ガレスの加入切替は戦略画面で（港町ルミナの客将表示と重なるため）。";
+      debugRefresh(false); return;
+    }
+    debugTouch();
+    if (isRecruited("gares")) {
+      campaign.recruited.gares = false;
+      if (campaign.recruitPending === "gares") campaign.recruitPending = false;
+      if (campaign.ch2 && campaign.ch2.pursuit)
+        campaign.ch2.pursuit = campaign.ch2.pursuit.filter(function (i) {
+          return i !== recruitIndex("gares");
+        });
+      campaign.deployed = deployedIndices();
+      debugMsg = "ガレスを未加入に戻した（港町ルミナでは客将として現れます）。";
+    } else {
+      grantRecruit(NODES_CH2[4]);
+      debugMsg = "ガレスを加入済みにした（Lv" +
+        campaign.rosterLv[recruitIndex("gares")] + "）。編成で出撃させられます。";
+    }
+    debugSyncAll(); return;
+  }
+  if (act === "ch2-flag") {
+    debugTouch();
+    if (!campaign.ch2) campaign.ch2 = defaultCh2();
+    var flag = btn.getAttribute("data-flag");
+    campaign.ch2[flag] = !campaign.ch2[flag];
+    debugMsg = { archers:"弓兵増員（弓兵隊の攻撃+4）",
+                 equip:"古戦場の装備（全隊 攻+2・守+2）",
+                 navy:"海軍の援護（王城前で砲撃1回）",
+                 engineers:"工兵（王都の大橋で橋を落とせる）" }[flag] +
+      "を" + (campaign.ch2[flag] ? "有効" : "無効") + "にした。";
+    debugSyncAll(); return;
+  }
+  if (act === "ch2-legit") {
+    debugTouch();
+    var legitVal = clampNum(parseInt(btn.getAttribute("data-val"), 10) || 0, 0, 100);
+    var legitBefore2 = campaign.legitimacy;
+    campaign.legitimacy = legitVal;
+    pulseLegitimacy(legitVal - legitBefore2);
+    debugMsg = "LEGITIMACYを" + legitVal + "にした。クラヴィスは" +
+      (legitVal >= 60 ? "協力エンディング（60以上）" :
+        "単独エンディング（59以下）") + "になります。";
+    debugSyncAll(); return;
+  }
+  if (act === "ch2-story-reset") {
+    debugTouch();
+    if (!campaign.ch2) campaign.ch2 = defaultCh2();
+    campaign.ch2.storySeen = {};
+    debugMsg = "第二章の戦後会話・寸劇の既読をリセットした（勝利後に再び流れます）。";
+    debugSyncAll(); return;
+  }
+  if (act === "fx-ch2-opening" || act === "fx-ch2-ending") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (act === "fx-ch2-opening") {
+      openTalk(CH2_TALK.opening, "assets/field-castle.webp",
+        "第二章　王都への道");
+    } else {
+      var high = btn.getAttribute("data-kind") === "high";
+      openTalk(high ? CH2_TALK.endingHigh : CH2_TALK.endingLow, null,
+        "王城前　戦後（" + (high ? "協力" : "単独") + "）");
+    }
+    return;
   }
   if (act === "sp-grant") {
     debugTouch();
