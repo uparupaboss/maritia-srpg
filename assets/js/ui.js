@@ -195,6 +195,7 @@ function closeLevelUp() {
   levelUpCurrent = null;
   document.getElementById("levelUpOverlay").hidden = true;
   tryShowLevelUp();   /* 次の仲間がいれば続けて表示、いなければ閉じたまま */
+  if (!levelUpCurrent) flushToast();   /* 会話・表示の間に保留された通知 */
   maybeReleaseResultBgm();   /* 最後の表示を閉じたタップが区切り */
 }
 document.getElementById("levelUpOverlay").addEventListener("pointerdown", function (ev) {
@@ -223,7 +224,41 @@ function grantRecruit(node) {
   campaign.rosterHp[i] = rosterMax(i);
   return true;
 }
+/* 加入の流れ: まず会話画面（talk.js）で本人が台詞を言い、終わってから
+   （スキップ含む）加入カードを出す。台詞は文ごとに分割し、表情は
+   真剣→通常→笑顔と和らげる。背景は加入拠点（沼地）の戦場絵。
+   会話中は勝利BGMのまま（resultPostPending が talkOverlay も見る）で、
+   加入ジングルはカード表示時に鳴らす。recruitPending はカードを出す
+   まで残し、会話の途中でロードし直しても救済加入で再生できるようにする */
+var recruitTalkActive = false;
 function showRecruit() {
+  if (!isRecruited()) return;
+  var talkOv = document.getElementById("talkOverlay");
+  if (recruitTalkActive && talkOv && !talkOv.hidden) return;
+  if (!document.getElementById("recruitOverlay").hidden) return;
+  campaign.recruitPending = true;
+  var name = recruitName();
+  var node = NODES.filter(function (n) { return n.recruit === RECRUIT_ID; })[0];
+  recruitTalkActive = true;
+  var opened = openTalk([
+    { name: name, expr: "serious",
+      text: "同盟を裏切るなんて、最初から納得いかなかった。理由も聞かされちゃいない。" },
+    { name: name, expr: "normal",
+      text: "……あんたらの戦いぶりを見て決めた。俺の槍と盾はあんたらに預ける。" },
+    { name: name, expr: "smile",
+      text: "城で真意を確かめるまで、共に戦わせてくれ" }
+  ], node && node.fieldBg, (node ? node.name : "") + "　戦後", {
+    onClose: function () {
+      recruitTalkActive = false;
+      showRecruitCard();
+    }
+  });
+  if (!opened) {           /* 会話を開けなければカードだけ出す */
+    recruitTalkActive = false;
+    showRecruitCard();
+  }
+}
+function showRecruitCard() {
   if (!isRecruited()) return;
   campaign.recruitPending = false;
   var i = recruitIndex(), r = ALLY_ROSTER[i];
@@ -232,14 +267,11 @@ function showRecruit() {
   face.alt = r.name;
   document.getElementById("recruitTitle").textContent =
     r.name + "が仲間になった！";
-  /* 文字送り: 段落ごとに1文字ずつ。タップで全文表示に飛ばせる */
+  /* 台詞は会話画面で言い終えているので、カードは説明と案内だけ。
+     文字送りは従来どおり（タップで全文表示に飛ばせる） */
   startRecruitType([
     { text: "エストリア歩兵隊長" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
       "）がマリティア軍に加わった。" },
-    { br: 2 },
-    { talk: true, text: "「同盟を裏切るなんて、最初から納得いかなかった。" +
-      "理由も聞かされちゃいない。……あんたらの戦いぶりを見て決めた。" +
-      "俺の槍と盾はあんたらに預ける。城で真意を確かめるまで、共に戦わせてくれ」" },
     { br: 2 },
     { text: "編成画面で出撃部隊に入れられます（出撃は最大" + DEPLOY_MAX + "隊のまま）。" }
   ]);
@@ -307,6 +339,8 @@ function closeRecruit(goFormation) {
   } else {
     se("cancel");
     tryShowLevelUp();
+    /* 会話画面の間に保留された通知は、レベルアップが無ければここで出す */
+    if (!levelUpCurrent) flushToast();
     maybeReleaseResultBgm();
   }
 }
@@ -1317,6 +1351,7 @@ function resultPostPending(info) {
   return !!(levelUpCurrent || levelUpQueue.length ||
     (info && (info.recruitedNow || info.guidePending)) ||
     pendingGuides.length ||
+    !document.getElementById("talkOverlay").hidden ||
     !document.getElementById("recruitOverlay").hidden ||
     !document.getElementById("guideBar").hidden);
 }
