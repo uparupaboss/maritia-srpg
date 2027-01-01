@@ -4128,49 +4128,74 @@ header {
 .tkHead{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eccd7e}
 .tkHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000}
 .tkHead button{flex:none;white-space:nowrap;font:inherit;font-size:13px;padding:8px 12px;border-radius:9px;border:1px solid #a67f34;background:#0b1830cc;color:#f4ecd8}
-/* 話者1人の腰上アップを中央に大きく出す（画面高の7割ほど）。
-   下端は台詞窓の後ろへ少し潜らせ、腰の切り口を見せない。
-   横幅は画面より広く取ってよい（両脇は画面外へ逃がす）。
-   腰上アップ（.bust）はキャラごとに実測したフレーミング
-   （state.js の BUST_FRAME → CSS変数）で、顔の中心が画面の中心線に来て
-   頭の大きさが全員ほぼ同じになるよう拡大縮小・横移動する。
-   --tk-s＝表示倍率、--tk-ar＝画像の縦横比、--tk-sh＝表示高に対する
-   横移動の係数、--tk-cx＝顔の中心X（前進・静寂の拡大の中心に使う）。
-   頭の高さはキャラごとに違ってよい。下端は台詞窓の後ろへ潜らせるが、
-   拡大で頭が画面上へはみ出すキャラは上端で止める（下は窓の後ろへ） */
-.tkCast{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.tkActor{--tk-base:min(72vh,660px);--tk-shift:0px;
+/* 話者1人の腰上アップを大きく出す。絵柄の違うキャラが入れ替わっても
+   まとまって見えるよう、配置の約束事を固定する。
+   (1) 目の高さ: 全員の両目の中心ラインを画面上から41%に固定する。
+       頭頂部や足元ではなく「目」を基準線に合わせる。
+   (2) 頭のサイズ: 頭頂部〜アゴ先の長さを全員ほぼ同じにする
+       （state.js の BUST_FRAME 実測 → --tk-s。肩幅・鎧のボリューム
+       には引っ張られず、横幅は画面からはみ出してよい）。
+   (3) 共通フィルタ brightness(.92) contrast(.95) sepia(.08) で
+       主線の強弱・色味の差を馴染ませ、台詞窓は不透明にして
+       立ち絵の下部は窓へ向けてグラデーションで消す
+       （窓の下から服が透けて散らからないように）。
+   (4) 陣営の位置: 味方はやや左寄り、敵はやや右寄り
+       （--tk-side、画面幅の数％だけ。顔中心はほぼ中心線のまま）。
+   --tk-ar＝画像の縦横比、--tk-sh＝表示高に対する横移動の係数、
+   --tk-cx＝顔の中心X、--tk-eye＝両目の中心Y（画像高に対する割合）。
+   .tkCast は static のままにし、.tkActor は画面全体（#talkOverlay）を
+   基準に絶対配置する（top の％がそのまま画面に対する割合になる。
+   紋章だけは .tkCast の flex で中央に出る） */
+.tkCast{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.tkActor{--tk-base:min(72vh,660px);
+  --tk-side:calc(-1 * min(2.5vw,28px));  /* 味方はやや左寄り */
+  --tk-shift:var(--tk-side);
   position:absolute;left:50%;bottom:-34px;z-index:1;
   width:min(150vw,640px);height:var(--tk-base);
   opacity:0;transform:translateX(calc(-50% + var(--tk-shift) + 44px));
   transition:opacity .38s ease,transform .38s ease,filter .45s ease}
+.tkActor.enemy{--tk-side:min(2.5vw,28px)}  /* 敵はやや右寄り */
 .tkActor.bust{--tk-h:calc(var(--tk-base) * var(--tk-s,1));
-  --tk-shift:calc(var(--tk-sh,0) * var(--tk-h));
+  --tk-shift:calc(var(--tk-sh,0) * var(--tk-h) + var(--tk-side));
   width:calc(var(--tk-h) * var(--tk-ar,0.8));height:var(--tk-h);
   bottom:auto;
-  /* 上端は最大64pxまで下げてよいが、下端は台詞窓へ10px以上潜らせ、
-     拡大しすぎて頭が上へはみ出す場合は上端2pxで止める */
-  top:max(2px,clamp(calc(100% - var(--tk-h) + 10px),64px,
-    calc(100% - var(--tk-h) + 34px)));
-  transform-origin:calc(var(--tk-cx,0.5) * 100%) 18%}
+  /* 両目の中心ライン（上端＋--tk-eye×表示高）を画面上から41%へ固定 */
+  top:calc(41% - var(--tk-eye,0.2) * var(--tk-h));
+  transform-origin:calc(var(--tk-cx,0.5) * 100%)
+    calc(var(--tk-eye,0.2) * 100%);
+  /* 下部（腰まわり）は台詞窓へ向けて消す。フェード帯は画面の
+     70vh〜84vh に固定するので、キャラによらず同じ高さで消える
+     （マスク座標＝画面Y − 上端、上端＝41%−eye×h なので
+     画面70vh はマスク上 29vh＋eye×h の位置になる） */
+  -webkit-mask-image:linear-gradient(180deg,#000
+    calc(29vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
+    calc(43vh + var(--tk-eye,0.2) * var(--tk-h)));
+  mask-image:linear-gradient(180deg,#000
+    calc(29vh + var(--tk-eye,0.2) * var(--tk-h)),transparent
+    calc(43vh + var(--tk-eye,0.2) * var(--tk-h)))}
 .tkActor.in{opacity:1;transform:translateX(calc(-50% + var(--tk-shift)))}
 .tkActor.out{opacity:0;transform:translateX(calc(-50% + var(--tk-shift) - 44px))}
 .tkActor.dim{filter:brightness(.45) saturate(.5)}  /* 決め台詞の「間」 */
+/* 共通フィルタで絵柄の差を埋める（敵将は赤い縁光を重ねる） */
 .tkActor img{position:absolute;inset:0;width:100%;height:100%;
   object-fit:contain;object-position:bottom center;
-  filter:drop-shadow(0 16px 24px rgba(0,0,0,.6))}
+  filter:brightness(.92) contrast(.95) sepia(.08)
+    drop-shadow(0 16px 24px rgba(0,0,0,.6))}
 /* 同じ話者の表情変化は重ねてクロスフェード */
 .tkActor img.tkExprNext{opacity:0;transition:opacity .35s ease}
 .tkActor img.tkExprNext.in{opacity:1}
 /* 敵将は赤い縁光で敵と分かるようにする */
-.tkActor.enemy img{filter:drop-shadow(0 0 3px rgba(196,81,74,.9))
+.tkActor.enemy img{filter:brightness(.92) contrast(.95) sepia(.08)
+  drop-shadow(0 0 3px rgba(196,81,74,.9))
   drop-shadow(0 0 18px rgba(196,81,74,.5)) drop-shadow(0 16px 24px rgba(0,0,0,.6))}
 /* 表情差分のない話者は従来の顔グラカード */
-.tkActor.face{width:min(62vw,300px);height:auto;bottom:8px}
+.tkActor.face{width:min(62vw,300px);height:auto;top:12%;bottom:auto}
 .tkActor.face img{position:static;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;
-  border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block;filter:none}
+  border-radius:14px;border:2px solid #4f8fe0;box-shadow:0 10px 30px #000a;background:#fff;display:block;
+  filter:brightness(.92) contrast(.95) sepia(.08)}
 .tkActor.face.enemy img{border-color:#c4514a}
-.tkBox{position:relative;z-index:3;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830ee}
+/* 台詞窓は不透明（下の立ち絵を透かさない） */
+.tkBox{position:relative;z-index:3;min-height:150px;padding:16px 16px 22px;border-radius:14px;border:2px solid #a67f34;background:#0b1830}
 .tkName{position:absolute;top:-13px;left:14px;padding:2px 14px;border-radius:8px;background:#16294a;border:1px solid #a67f34;color:#ffe9a8;font-weight:900}
 .tkName:empty{display:none}
 .tkBox p{margin:8px 0 0;font-size:18px;line-height:1.8}
