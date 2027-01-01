@@ -326,10 +326,11 @@ function pickSeName(u) {
    80-112秒／defeat 112-128秒はMP3ループ、ending 144-178
    秒はMP3単発）、前作「Beyond the Sacred Gate」のカット
    （field 16-48秒はMP3ループ）、新曲「Banners
-   at the Gate」のカット3種（recruitジングル 0-8秒／
-   levelUpジングル 8-16秒はMP3単発、prep 16-48秒は
-   MP3ループ。いずれも末尾1秒フェード済み）。戦闘勝利時は
-   levelUpジングルと同じ8-16秒カットを victory として
+   at the Gate」のカット4種（recruitジングル 0-8秒／
+   levelUpジングル 8-16秒はMP3単発、prep 16-48秒と
+   victory 8-32秒はMP3ループ。ジングルとprepは末尾1秒
+   フェード済み）。戦闘勝利時はlevelUpジングルと同じ
+   入りから長く続く8-32秒カットを victory として
    ループ再生し、結果画面〜戦後表示の間鳴らし続けて、
    ボタン操作の区切りで戦略／編成曲へ順次フェードする
    （下の結果BGM保持。章クリアの ending は上書きしない）。
@@ -729,8 +730,8 @@ var BGM = (function () {
    0.55／levelUp 8-16秒 0.65で平均音量を均す。ジングルは
    8秒あるためダッキング保持は7.6秒＝末尾フェードに
    合わせて戻し始め、約8秒でBGMが復帰する）。victoryは
-   levelUpジングルと同じファイルをループ用に別登録する
-   （音量もジングルと同じ0.65）。 */
+   levelUpジングルと同じ入りから長く続く8-32秒カット
+   （24秒ループ、音量はジングルと同じ0.65）。 */
 BGM.load("title", "assets/bgm/title.mp3", 0.65, { preload: "auto" });
 BGM.load("strategy", "assets/bgm/strategy.mp3", 0.5);
 BGM.load("prep", "assets/bgm/prep.mp3", 0.5);
@@ -739,7 +740,7 @@ BGM.load("enemy", "assets/bgm/enemy.mp3", 0.5);
 BGM.load("boss", "assets/bgm/boss.mp3", 0.5);
 BGM.load("ending", "assets/bgm/ending.mp3", 0.5, { loop: false });
 BGM.load("defeat", "assets/bgm/defeat.mp3", 0.5);
-BGM.load("victory", "assets/bgm/jingle_levelup.mp3", 0.65,
+BGM.load("victory", "assets/bgm/victory.mp3", 0.65,
   { preload: "auto" });
 BGM.loadJingle("recruit", "assets/bgm/jingle_recruit.mp3", 0.55,
   { duckRatio: 0.25, holdMs: 7600 });
@@ -748,7 +749,8 @@ BGM.loadJingle("levelUp", "assets/bgm/jingle_levelup.mp3", 0.65,
 function bgmSetScene(name, transOpts) { BGM.setScene(name, transOpts); }
 /* ---------- 結果BGMの保持と区切り ----------
    勝敗が決まった瞬間に戦闘BGMを約0.5秒で下げ、勝利は
-   レベルアップ曲（victoryループ）、敗北・撤退は defeat
+   レベルアップ曲の長いカット（victory 8-32秒ループ）、
+   敗北・撤退は defeat
    ループを結果画面〜戦後の行軍・加入・レベルアップ表示の
    間鳴らし続ける。保持中は場面判定が結果曲を返すので、
    戦略画面へ戻っても戦略曲へ勝手に切り替わらない。
