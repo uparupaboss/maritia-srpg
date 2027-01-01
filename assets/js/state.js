@@ -1457,7 +1457,7 @@ var BUST_FRAME = {
   "baldo":  { cx: 0.458, len: 290, eye: 0.150, ar: 1.091 },
   "reena":  { cx: 0.425, len: 300, eye: 0.273, ar: 0.728 },
   "lugna":  { cx: 0.406, len: 245, eye: 0.127, ar: 1.008 },
-  "theo":   { cx: 0.510, len: 290, eye: 0.286, ar: 0.774 },
+  "theo":   { cx: 0.462, len: 240, eye: 0.223, ar: 0.777 },
   "borg":   { cx: 0.440, len: 320, eye: 0.155, ar: 1.055, f: 1.07 },
   "noa":    { cx: 0.484, len: 260, eye: 0.400, ar: 0.749 },
   "kai":    { cx: 0.584, len: 245, eye: 0.455, ar: 0.846 },
