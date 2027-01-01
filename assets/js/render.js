@@ -17,7 +17,7 @@ function showStrategy() {
 }
 function nodeStatusText(node) {
   if (campaign.owned[node.id]) return "制圧済み（マリティア）";
-  if (canAttack(node)) return "攻め込める（エストリア）";
+  if (canAttack(node)) return "攻め込める（" + enemyNation() + "）";
   return "敵の拠点（まだ進めない）";
 }
 var lastCampaignMsg = "";
@@ -47,8 +47,8 @@ function positionNodeInfo() {
   ctx.font = "bold 14px sans-serif";
   var obs = [];
   NODES.forEach(function (node) {
-    var p = nodeXY(node), r = node.id === 7 ? 34 : 27;
-    var m = node.id === 7 ? 11 : 7; /* 輪・バッジ・星形飾り縁の分 */
+    var p = nodeXY(node), r = node.final ? 34 : 27;
+    var m = node.final ? 11 : 7; /* 輪・バッジ・星形飾り縁の分 */
     obs.push({ x: ox + (p.x - r - m) * sx, y: oy + (p.y - r - m) * sy,
                w: (r * 2 + m * 2 + 6) * sx, h: (r * 2 + m * 2) * sy,
                weight: campaign.selected === node.id ? 2 : 1 });
@@ -69,10 +69,11 @@ function positionNodeInfo() {
                y: oy + (p.y + 6 - fh) * sy,
                w: fw * sx, h: fh * sy, weight: 1 });
   }
+  var fin = finalNode();
   flagObs(nodeXY(NODES[campaign.current]),
-          campaign.current === 7 ? 34 : 27);
-  if (!campaign.owned[7] && campaign.current !== 7)
-    flagObs(nodeXY(NODES[7]), 34);
+          NODES[campaign.current].final ? 34 : 27);
+  if (fin && !campaign.owned[fin.id] && campaign.current !== fin.id)
+    flagObs(nodeXY(fin), 34);
   var maxX = Math.max(6, stageW - w - 6), maxY = Math.max(6, stageH - h - 6);
   var bestX = 6, bestY = 6, bestScore = Infinity;
   function tryPos(x, y) {
@@ -114,6 +115,8 @@ function updateStrategyUI() {
     deployedHpMax() + "（" + deployedIndices().length + "隊）";
   document.getElementById("campBases").textContent =
     "拠点 " + Object.keys(campaign.owned).length + "/" + NODES.length;
+  document.getElementById("campGoal").textContent = "目標：" +
+    (campaign.chapter === 2 ? "王城前" : "エストリア城");
   document.getElementById("campDetail").classList.toggle("open", campDetailOn);
   var cdb = document.getElementById("campDetailBtn");
   cdb.classList.toggle("on", campDetailOn);
@@ -212,10 +215,18 @@ function updateStrategyUI() {
       end.classList.remove("retreat");
       document.getElementById("campaignKicker").textContent =
         campaign.over.win ? "CHAPTER CLEAR" : "DEFEAT";
+      var chapLabel = campaign.chapter === 2 ? "第二章" : "第一章";
       document.getElementById("campaignEndTitle").textContent =
-        campaign.over.win ? "第一章 勝利 — " + ending.title : "第一章 敗北";
+        campaign.over.win ?
+          chapLabel + " 勝利" +
+            (campaign.chapter === 2 ? "" : " — " + ending.title) :
+          chapLabel + " 敗北";
       document.getElementById("campaignEndText").textContent =
-        campaign.over.text + (campaign.over.win ? " " + ending.text : "");
+        campaign.over.text + (campaign.over.win ?
+          " " + (campaign.chapter === 2 ? ch2EndingText() : ending.text) :
+          "");
+      document.getElementById("campaignRetryBtn").textContent =
+        campaign.over.win && campaign.chapter !== 2 ? "第二章へ" : "最初から";
       document.getElementById("campaignChips").innerHTML = resultChipsHTML([
         { label: "戦略 TURNS", nums: [campaign.turn] },
         { label: "制圧拠点", nums: [Object.keys(campaign.owned).length, NODES.length],
@@ -232,8 +243,14 @@ function updateStrategyUI() {
         "徴発：" + st.levyMen + "兵（-" + st.levyPenalty + "）<br>" +
         "敵全滅：" + st.annihilations + "回／敗北・撤退：" + st.defeats + "回<br>" +
         "上昇合計 +" + st.gained + "／下降合計 -" + st.lost +
-        (campaign.over.win && ending.kind !== "high" ?
-          "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" : "");
+        (campaign.over.win && campaign.chapter !== 2 &&
+         ending.kind !== "high" ?
+          "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" :
+         campaign.over.win && campaign.chapter === 2 ?
+          (campaign.legitimacy >= 60 ?
+            "<br>ディートリヒ将軍は撤退を助けた。第三章で味方になるかもしれない。" :
+            "<br>正統性60以上で、ディートリヒ将軍が撤退を助ける結末になります。") :
+          "");
     }
     if (end.hidden)
       presentResultOverlay(end, campaign.over.win ? "victory" : "defeatEnd",
@@ -311,6 +328,10 @@ flagIconAlly.onload = function () { flagIconAllyReady = true; onFlagLoad(); };
 flagIconEnemy.onload = function () { flagIconEnemyReady = true; onFlagLoad(); };
 flagIconAlly.src = "assets/flag-icon-ally.webp";
 flagIconEnemy.src = "assets/flag-icon-enemy.webp";
+/* 聖フェルラーン公式旗（矩形・竿なし）。第二章の敵旗に竿を補って描く */
+var flagFerlara = new Image(), flagFerlaraReady = false;
+flagFerlara.onload = function () { flagFerlaraReady = true; onFlagLoad(); };
+flagFerlara.src = "assets/flag-ferlara.webp";
 /* 竿の下端（poleX, bottomY）に翻る旗を立てる。画像自体に旗竿と
    金の先端が含まれ、竿は画像左端から約3%の位置にある。旗布は
    竿の右へ翻るので、呼び出し側は poleX をノード・拠点中心より
@@ -320,6 +341,21 @@ flagIconEnemy.src = "assets/flag-icon-enemy.webp";
    opts.ground（戦略マップ）: 竿の付け根に接地影と金具の受け皿を
    描き、竿がノードの縁に「立っている」ように見せる。 */
 function drawFlagImage(ctx, team, poleX, bottomY, h, opts) {
+  if (team && campaign && campaign.chapter === 2 && flagFerlaraReady) {
+    /* 聖フェルラーン公式旗: 竿を描いて矩形の旗布を掲げる */
+    var fw2 = h * 1.15, fh2 = fw2 * 2 / 3;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+    ctx.drawImage(flagFerlara, poleX + 2, bottomY - h, fw2, fh2);
+    ctx.restore();
+    ctx.strokeStyle = "#2a1f10"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(poleX, bottomY);
+    ctx.lineTo(poleX, bottomY - h - 4); ctx.stroke();
+    ctx.beginPath(); ctx.arc(poleX, bottomY - h - 6, 3, 0, 7);
+    ctx.fillStyle = "#e8c877"; ctx.fill();
+    return;
+  }
   var img = team ? flagEnemy : flagAlly;
   var fw = h * img.naturalWidth / img.naturalHeight;
   var fx = poleX - fw * 0.03;
@@ -363,13 +399,16 @@ function drawFlagImage(ctx, team, poleX, bottomY, h, opts) {
 /* 勝敗画面の紋章（円形メダルWebP）。両軍とも正式国旗中央の
    ライオン紋章盾を切り出したもの。勝利＝マリティア紋章、
    敗北＝エストリア紋章。敗北側も先読みしておく */
-["assets/emblem-maritia.webp", "assets/emblem-estria.webp"].forEach(function (src) {
+["assets/emblem-maritia.webp", "assets/emblem-estria.webp",
+ "assets/emblem-ferlara.webp"].forEach(function (src) {
   var im = new Image(); im.src = src;
 });
 function setEmblem(id, win) {
   var el = document.getElementById(id);
-  el.src = win ? "assets/emblem-maritia.webp" : "assets/emblem-estria.webp";
-  el.alt = win ? "マリティア紋章" : "エストリア紋章";
+  var foe = campaign && campaign.chapter === 2 ? "ferlara" : "estria";
+  el.src = win ? "assets/emblem-maritia.webp" :
+    "assets/emblem-" + foe + ".webp";
+  el.alt = win ? "マリティア紋章" : enemyNation() + "紋章";
   el.hidden = false;
 }
 function drawStrategy() {
@@ -377,8 +416,70 @@ function drawStrategy() {
   var c = cv2.getContext("2d");
   c.setTransform(2, 0, 0, 2, 0, 0);
   function Y(y) { return y * SY; }
-  /* 背景画像（読み込み前・失敗時は地色のみで道とノードは描く） */
-  if (stratBgReady) {
+  /* 背景画像（読み込み前・失敗時は地色のみで道とノードは描く）。
+     第二章はマリティア領内を自前描画（西の海・大河・峠の山並み） */
+  if (campaign && campaign.chapter === 2) {
+    var g2 = c.createLinearGradient(0, 0, 0, SH);
+    g2.addColorStop(0, "#8fae66"); g2.addColorStop(0.55, "#6d8f52");
+    g2.addColorStop(1, "#4f703e");
+    c.fillStyle = g2; c.fillRect(0, 0, SW, SH);
+    /* 西の海と港 */
+    var sea = c.createLinearGradient(0, 0, 110, 0);
+    sea.addColorStop(0, "#2e6f9e"); sea.addColorStop(1, "rgba(46,111,158,0)");
+    c.fillStyle = sea;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(86, 0);
+    c.quadraticCurveTo(40, SH * 0.35, 66, SH * 0.55);
+    c.quadraticCurveTo(30, SH * 0.8, 0, SH);
+    c.closePath(); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 2;
+    for (var wi = 0; wi < 7; wi++) {
+      c.beginPath();
+      c.arc(18 + (wi % 3) * 16, SH * (0.12 + wi * 0.12), 9, 0.2, 2.4);
+      c.stroke();
+    }
+    /* 大河（西へ流れる） */
+    c.strokeStyle = "rgba(70,140,190,0.85)"; c.lineWidth = 15;
+    c.lineCap = "round";
+    c.beginPath(); c.moveTo(SW, Y(300));
+    c.quadraticCurveTo(SW * 0.62, Y(340), SW * 0.4, Y(300));
+    c.quadraticCurveTo(SW * 0.2, Y(265), 30, Y(320)); c.stroke();
+    c.strokeStyle = "rgba(190,225,250,0.7)"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(SW, Y(296));
+    c.quadraticCurveTo(SW * 0.62, Y(336), SW * 0.4, Y(296));
+    c.quadraticCurveTo(SW * 0.2, Y(261), 30, Y(316)); c.stroke();
+    /* 東の山並み */
+    c.fillStyle = "rgba(96,110,92,0.9)";
+    [[300,150],[345,190],[315,250],[360,300],[330,370]].forEach(
+      function (m) {
+        var my = Y(m[1]);
+        c.beginPath(); c.moveTo(m[0] - 42, my + 26);
+        c.lineTo(m[0], my - 34); c.lineTo(m[0] + 42, my + 26);
+        c.closePath(); c.fill();
+        c.fillStyle = "rgba(240,246,250,0.9)";
+        c.beginPath(); c.moveTo(m[0] - 11, my - 16);
+        c.lineTo(m[0], my - 34); c.lineTo(m[0] + 11, my - 16);
+        c.lineTo(m[0] + 4, my - 11); c.lineTo(m[0], my - 16);
+        c.lineTo(m[0] - 5, my - 10); c.closePath(); c.fill();
+        c.fillStyle = "rgba(96,110,92,0.9)";
+      });
+    /* 黄金の穀倉の麦畑 */
+    c.fillStyle = "rgba(222,184,92,0.55)";
+    [[150,300],[205,285],[180,330],[120,335]].forEach(function (f) {
+      c.save(); c.translate(f[0], Y(f[1])); c.rotate(-0.12);
+      c.fillRect(-34, -16, 68, 32); c.restore();
+    });
+    /* 森の点描 */
+    c.fillStyle = "rgba(46,84,44,0.75)";
+    for (var ti = 0; ti < 60; ti++) {
+      var tx = 60 + ((ti * 53) % 300), ty = Y(60 + ((ti * 97) % 520));
+      c.beginPath(); c.arc(tx, ty, 5 + (ti % 3) * 2, 0, 7); c.fill();
+    }
+    var vg2 = c.createLinearGradient(0, 0, 0, SH);
+    vg2.addColorStop(0, "rgba(10,16,24,0.16)");
+    vg2.addColorStop(0.2, "rgba(10,16,24,0)");
+    vg2.addColorStop(1, "rgba(10,16,24,0.20)");
+    c.fillStyle = vg2; c.fillRect(0, 0, SW, SH);
+  } else if (stratBgReady) {
     c.drawImage(stratBg, 0, 0, SW, SH);
     /* 絵の明暗に負けないよう全体に薄い暗幕＋上下の締め */
     c.fillStyle = "rgba(18,24,16,0.14)";
@@ -545,9 +646,9 @@ function drawStrategy() {
     var atk = canAttack(node);
     var isCur = campaign.current === node.id;
     var p = nodeXY(node);
-    var r = node.id === 7 ? 34 : 27;   /* ノード直径54px以上（城は大きく） */
+    var r = node.final ? 34 : 27;   /* ノード直径54px以上（城は大きく） */
     /* 最終目標の城: 星形の飾り縁 */
-    if (node.id === 7) {
+    if (node.final) {
       c.save();
       c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 10; c.shadowOffsetY = 3;
       c.beginPath();
@@ -570,12 +671,12 @@ function drawStrategy() {
        「？」バッジ）。画像が無い場合は従来の自前描画メダル。 */
     var unknown = !owned && !atk && !intelKnown(node);
     var top = owned ? "#2f6fd0" : atk ? "#c8542e" :
-      node.id === 7 ? "#a83226" : "#274a73";
+      node.final ? "#a83226" : "#274a73";
     var bot = owned ? "#123a75" : atk ? "#7e2418" :
-      node.id === 7 ? "#641a12" : "#0e2138";
+      node.final ? "#641a12" : "#0e2138";
     if (USE_NODE_ICON_IMAGES && nodeIconsReady) {
-      var idx = (unknown && node.id !== 7) ? NODE_ICON_UNKNOWN :
-        NODE_ICON_INDEX[node.id];
+      var idx = (unknown && !node.final) ? NODE_ICON_UNKNOWN :
+        (node.iconIdx != null ? node.iconIdx : NODE_ICON_INDEX[node.id]);
       c.save();
       c.shadowColor = isCur ? "rgba(255,205,80,0.95)" :
         atk ? "rgba(255,130,40,0.85)" :
@@ -626,7 +727,7 @@ function drawStrategy() {
        重ならない。翻る旗（60〜68）とは約3倍の大小差で主従を付ける。
        未偵察ノードには出さない（所有を明かさない）。行軍中は現在地の
        旗が移動するので、出発ノードにもこのマークを残す。 */
-    var waveHere = (isCur && !marchState) || (node.id === 7 && !owned);
+    var waveHere = (isCur && !marchState) || (node.final && !owned);
     if (USE_FLAG_IMAGES && !waveHere && (owned || intelKnown(node))) {
       var oImg = owned ? (flagIconAllyReady ? flagIconAlly : null) :
                          (flagIconEnemyReady ? flagIconEnemy : null);
@@ -654,17 +755,18 @@ function drawStrategy() {
     drawFlagImage(c, team, p.x - r - 3, p.y + 6, fh,
                   { glow: true, ground: true });
   }
-  var castleP = nodeXY(NODES[7]);
-  if (USE_FLAG_IMAGES && flagEnemyReady &&
-      !campaign.owned[7] && campaign.current !== 7)
+  var finNode = finalNode();
+  var castleP = nodeXY(finNode);
+  if (USE_FLAG_IMAGES && (flagEnemyReady || flagFerlaraReady) &&
+      !campaign.owned[finNode.id] && campaign.current !== finNode.id)
     stratFlag(1, castleP, 34);
   var curNode = NODES[campaign.current];
   var cur = nodeXY(curNode);
   if (USE_FLAG_IMAGES && flagAllyReady && !marchState) {
-    stratFlag(0, cur, curNode.id === 7 ? 34 : 27);
+    stratFlag(0, cur, curNode.final ? 34 : 27);
   } else if (!marchState) {
     /* 従来表示: 自前描画の小旗（竿は画像版と同じく左縁に立てる） */
-    var curR = curNode.id === 7 ? 34 : 27;
+    var curR = curNode.final ? 34 : 27;
     var poleX = cur.x - curR - 3;
     c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
     c.beginPath(); c.moveTo(poleX, cur.y + 6); c.lineTo(poleX, cur.y - curR - 22);
@@ -684,7 +786,7 @@ function drawStrategy() {
     var owned = !!campaign.owned[node.id];
     var atk = canAttack(node);
     var p = nodeXY(node);
-    var r = node.id === 7 ? 34 : 27;
+    var r = node.final ? 34 : 27;
     var unknown = !owned && !atk && !intelKnown(node);
     /* バッジ: 攻／斥候中／情報あり。未偵察の「？」はメダル自体が示す
        （画像なし・エストリア城のみ「？」バッジ） */
@@ -694,7 +796,7 @@ function drawStrategy() {
     } else if (unknown) {
       var left = campaign.scouts[node.id];
       if (left != null) badge(bx, by, 13, "#3a5fa8", "斥" + left, 11);
-      else if (!(USE_NODE_ICON_IMAGES && nodeIconsReady) || node.id === 7)
+      else if (!(USE_NODE_ICON_IMAGES && nodeIconsReady) || node.final)
         badge(bx, by, 11.5, "#12263f", "？", 14);
     } else if (!owned && campaign.intel[node.id]) {
       badge(bx, by, 11.5, "#1e6a5e", "情", 13);
@@ -804,7 +906,8 @@ function renderBG() {
     b.fill();
   }
   var COL = { water:"#3f7f9e", bridge:"#b08a5a", ford:"#c9b083", forest:"#466f43",
-              rock:"#7b786e", road:"#cbb27f", town:"#e0d3ae", castle:"#d8c9a3" };
+              rock:"#7b786e", road:"#cbb27f", town:"#e0d3ae", castle:"#d8c9a3",
+              wheat:"#deb85c", tower:"#9a7a52", dry:"#cbb489", fire:"#5a2c1c" };
   TERRAIN.forEach(function (pair, idx) {
     var name = pair[0], p = pair[1];
     b.save();
@@ -883,6 +986,57 @@ function renderBG() {
         b.moveTo(x5, y6 - s); b.lineTo(x5 + s * 0.45, y6 - s * 0.1);
         b.lineTo(x5, y6 + s * 0.1); b.closePath(); b.fill();
       }
+    } else if (name === "wheat") {
+      b.strokeStyle = "rgba(160,116,32,0.65)"; b.lineWidth = 2.2;
+      for (var wx = minX + 8; wx < maxX; wx += 15) {
+        b.beginPath(); b.moveTo(wx, maxY);
+        b.quadraticCurveTo(wx + 4, (minY + maxY) / 2, wx, minY + 6);
+        b.stroke();
+      }
+      b.fillStyle = "rgba(255,236,160,0.8)";
+      for (var wn = 0; wn < Math.min(70, area / 500); wn++) {
+        b.beginPath();
+        b.ellipse(minX + r2() * (maxX - minX), minY + r2() * (maxY - minY),
+                  3, 7, 0.4, 0, 7);
+        b.fill();
+      }
+    } else if (name === "tower") {
+      var tcx = (minX + maxX) / 2, tcy = (minY + maxY) / 2;
+      b.fillStyle = "#7d5f3c";
+      b.fillRect(tcx - 24, tcy - 6, 48, 34);
+      b.fillStyle = "#5e452a";
+      b.beginPath(); b.moveTo(tcx - 30, tcy - 6); b.lineTo(tcx, tcy - 34);
+      b.lineTo(tcx + 30, tcy - 6); b.closePath(); b.fill();
+      b.strokeStyle = "rgba(46,32,16,0.8)"; b.lineWidth = 3;
+      [-16, 0, 16].forEach(function (off) {
+        b.beginPath(); b.moveTo(tcx + off, tcy - 4);
+        b.lineTo(tcx + off, tcy + 27); b.stroke();
+      });
+      b.fillStyle = "#f3e2ae";
+      b.beginPath(); b.arc(tcx, tcy - 14, 5, 0, 7); b.fill();
+    } else if (name === "dry") {
+      b.fillStyle = "rgba(120,100,70,0.45)";
+      for (var dn = 0; dn < Math.min(60, area / 350); dn++) {
+        b.beginPath();
+        b.ellipse(minX + r2() * (maxX - minX), minY + r2() * (maxY - minY),
+                  7 + r2() * 9, 3.5 + r2() * 4, r2() * 3, 0, 7);
+        b.fill();
+      }
+      b.strokeStyle = "rgba(255,255,255,0.35)"; b.lineWidth = 2;
+      for (var dn2 = 0; dn2 < 14; dn2++) {
+        var dx = minX + r2() * (maxX - minX), dy = minY + r2() * (maxY - minY);
+        b.beginPath(); b.arc(dx, dy, 8 + r2() * 6, 0.3, 2.8); b.stroke();
+      }
+    } else if (name === "fire") {
+      for (var fn = 0; fn < Math.min(80, area / 420); fn++) {
+        var fx = minX + r2() * (maxX - minX), fy = minY + r2() * (maxY - minY);
+        var fh = 16 + r2() * 22;
+        b.fillStyle = r2() > 0.45 ? "rgba(240,110,30,0.9)" :
+          "rgba(255,190,60,0.95)";
+        b.beginPath(); b.moveTo(fx - 7, fy);
+        b.quadraticCurveTo(fx, fy - fh, fx + 7, fy);
+        b.closePath(); b.fill();
+      }
     } else if (name === "town" || name === "castle") {
       b.fillStyle = "rgba(150,125,80,0.35)";
       var nd = Math.round(area / 700);
@@ -902,7 +1056,10 @@ function renderBG() {
 }
 
 var OWNER_COLOR = ["#1a6fd6", "#d93a26", "#8a7a3a"];   /* 自軍青／敵軍赤 */
-var OWNER_NAME = ["マリティア", "エストリア", "中立"];
+function ownerName(owner) {
+  return owner === 1 ? enemyNation() :
+    ["マリティア", "", "中立"][owner];
+}
 function baseBBox(base) {
   var p = base.poly, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
   for (var i = 0; i < p.length; i += 2) {
@@ -1091,6 +1248,7 @@ function draw() {
   g.textAlign = "center"; g.textBaseline = "middle";
   drawBases();
   if (mapInfoOn) drawTerrainLabels();
+  drawGimMarkers(now);
 
   /* 選択中の移動範囲 */
   if (sel && reach && !sel.moved) {
@@ -1105,6 +1263,7 @@ function draw() {
   if ((sel && !sel.done) || intentEnemy) {
     units.forEach(function (u) {
       if (!u.team || u.reinf) return;
+      if (typeof gimVisible === "function" && !gimVisible(u)) return;
       if (!(sel && !sel.done) && u !== intentEnemy) return;
       var lastStand = hasLastStand(u);
       g.setLineDash([7, 6]);
@@ -1131,12 +1290,15 @@ function draw() {
     g.setLineDash([6, 6]);
     g.strokeStyle = "rgba(220,50,40,0.7)"; g.lineWidth = 2;
     g.beginPath();
-    g.arc(sel.x, sel.y, Math.max(sel.rg, sel.r + 30 + CONTACT_GAP), 0, 7);
+    g.arc(sel.x, sel.y,
+      Math.max(onTowerAt(sel.x, sel.y) ? Math.max(sel.rg, TOWER_RG) : sel.rg,
+        sel.r + 30 + CONTACT_GAP), 0, 7);
     g.stroke();
     g.setLineDash([]);
   }
   /* 敵の意図（橙の矢印） */
-  if (intentEnemy && campaign.unlocked.intent && units.indexOf(intentEnemy) >= 0 && !busy && !over) {
+  if (intentEnemy && campaign.unlocked.intent && units.indexOf(intentEnemy) >= 0 && !busy && !over &&
+      (typeof gimVisible !== "function" || gimVisible(intentEnemy))) {
     if (!intentCache || intentCache.ver !== stateVer || intentCache.unit !== intentEnemy) {
       intentCache = { ver: stateVer, unit: intentEnemy, plan: aiPlan(intentEnemy) };
     }
@@ -1195,6 +1357,7 @@ function draw() {
   var coinAnimating = false;
   var sorted = units.slice().sort(function (a, b) { return a.y - b.y; });
   sorted.forEach(function (u) {
+    if (typeof gimVisible === "function" && !gimVisible(u)) return;
     var flashing = now - u.flash >= 0 && now - u.flash < 160;
     g.save();
     if (u.fxOff && !fxReduced()) {
@@ -1208,7 +1371,8 @@ function draw() {
     var ringW = 2.5 + Math.min(1.5, Math.floor((u.lv - 1) / 2) * 0.75);
     var faceR = u.r - 1.5 - ringW;
     g.beginPath(); g.ellipse(u.x, u.y + u.r * 0.78, u.r * 0.95, u.r * 0.34, 0, 0, 7);
-    g.fillStyle = u.team ? "rgba(210,50,30,0.34)" : "rgba(30,110,230,0.34)";
+    g.fillStyle = u.npc ? "rgba(40,170,80,0.4)" :
+      u.team ? "rgba(210,50,30,0.34)" : "rgba(30,110,230,0.34)";
     g.fill();
     if (u.reinf) {
       var t = units.filter(function (o) { return o.id === u.targetId; })[0];
@@ -1228,7 +1392,10 @@ function draw() {
     g.beginPath(); g.arc(u.x, u.y, u.r - 0.8, 0, 7);
     g.lineWidth = 1.6; g.strokeStyle = goldGrd; g.stroke();
     var ringGrd = g.createLinearGradient(u.x, u.y - u.r, u.x, u.y + u.r);
-    if (u.team) {
+    if (u.npc) {
+      ringGrd.addColorStop(0, "#7be495"); ringGrd.addColorStop(0.55, "#2fae5c");
+      ringGrd.addColorStop(1, "#1c7a3e");
+    } else if (u.team) {
       ringGrd.addColorStop(0, "#ff6a4d"); ringGrd.addColorStop(0.55, "#e83a26");
       ringGrd.addColorStop(1, "#a81f12");
     } else {
@@ -1364,7 +1531,8 @@ function draw() {
   var focus = sel || intentEnemy;
   if (focus && !focus.reinf && !busy && !over) {
     units.forEach(function (u) {
-      if (u.team === focus.team || u.reinf) return;
+      if (u.team === focus.team || u.reinf || u.npc) return;
+      if (typeof gimVisible === "function" && !gimVisible(u)) return;
       var m = matchOf(focus, u);
       var text = m > 0 ? "▲有利" : m < 0 ? "▼不利" : "＝互角";
       g.font = "bold 12.5px sans-serif";
@@ -1381,6 +1549,7 @@ function draw() {
     });
   }
 
+  drawFogOverlay();
   /* 浮遊テキスト（ダメージ数は跳ね上がってから浮く） */
   effects = effects.filter(function (ef) { return now - ef.t0 < 1100; });
   effects.forEach(function (ef) {
@@ -1404,4 +1573,128 @@ function draw() {
     g.globalAlpha = 1;
   });
   if (effects.length || coinAnimating || fxActive) requestAnimationFrame(draw);
+}
+
+/* ---------- 第二章ギミックの表示 ---------- */
+function gimRectDraw(rect, fill, stroke, label) {
+  var x = rect[0], y = rect[1] * YS, w = rect[2], h = rect[3] * YS;
+  g.save();
+  g.fillStyle = fill;
+  g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill();
+  g.lineWidth = 2.4; g.strokeStyle = stroke;
+  g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]);
+  if (label) {
+    g.font = "bold 13px sans-serif";
+    var tw = g.measureText(label).width + 16;
+    var lx = Math.max(3, Math.min(W - tw - 3, x + w / 2 - tw / 2));
+    var ly = Math.max(3, Math.min(H - 24, y + h / 2 - 11));
+    g.fillStyle = "rgba(16,24,18,0.78)";
+    g.beginPath(); g.roundRect(lx, ly, tw, 22, 8); g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = "rgba(255,243,192,0.85)"; g.stroke();
+    g.fillStyle = "#fff6da";
+    g.fillText(label, lx + tw / 2, ly + 12);
+  }
+  g.restore();
+}
+function drawGimMarkers(now) {
+  if (typeof gim === "undefined" || !gim) return;
+  if (gim.goalRect)
+    gimRectDraw(gim.goalRect, "rgba(60,200,110,0.20)",
+      "rgba(70,220,130,0.95)",
+      gim.evacNeed ? "退避先 " + gim.escaped + "/" + gim.evacNeed : "到達目標");
+  if (gim.ferry) {
+    gimRectDraw(gim.ferry.south, "rgba(80,170,255,0.18)",
+      "rgba(120,200,255,0.95)", "舟着き場");
+    gimRectDraw(gim.ferry.north, "rgba(80,170,255,0.18)",
+      "rgba(120,200,255,0.95)", "舟着き場");
+    /* 舟 */
+    var bx = gim.ferry.southTo[0], by = (gim.ferry.south[1] - 22) * YS;
+    g.save();
+    g.fillStyle = "#7a5636";
+    g.beginPath();
+    g.moveTo(bx - 30, by); g.lineTo(bx + 30, by);
+    g.lineTo(bx + 18, by + 14); g.lineTo(bx - 18, by + 14);
+    g.closePath(); g.fill();
+    g.strokeStyle = "#4a341e"; g.lineWidth = 2.4; g.stroke();
+    g.fillStyle = "#e8dcc0"; g.fillRect(bx - 3, by - 26, 6, 26);
+    g.restore();
+  }
+  if (gim.sluice && !gim.sluiceUsed)
+    gimRectDraw(gim.sluice.lever, "rgba(255,210,90,0.22)",
+      "rgba(255,205,80,0.95)",
+      gim.sluicePending ? "水門開放中…" : "水門のレバー");
+  if (gim.bonfire) {
+    var fx = gim.bonfire[0], fy = gim.bonfire[1] * YS;
+    g.save();
+    g.fillStyle = "rgba(60,42,24,0.9)";
+    g.beginPath(); g.ellipse(fx, fy + 8, 26, 9, 0, 0, 7); g.fill();
+    if (gim.bonfireLit) {
+      var fl = fxReduced() ? 1 : 1 + Math.sin(now / 130) * 0.12;
+      g.fillStyle = "rgba(240,110,30,0.95)";
+      g.beginPath(); g.moveTo(fx - 14, fy + 8);
+      g.quadraticCurveTo(fx, fy - 38 * fl, fx + 14, fy + 8);
+      g.closePath(); g.fill();
+      g.fillStyle = "rgba(255,205,80,0.95)";
+      g.beginPath(); g.moveTo(fx - 7, fy + 8);
+      g.quadraticCurveTo(fx, fy - 22 * fl, fx + 7, fy + 8);
+      g.closePath(); g.fill();
+    } else {
+      g.strokeStyle = "#4a341e"; g.lineWidth = 5; g.lineCap = "round";
+      g.beginPath(); g.moveTo(fx - 18, fy + 10); g.lineTo(fx + 14, fy - 8);
+      g.stroke();
+      g.beginPath(); g.moveTo(fx + 18, fy + 10); g.lineTo(fx - 14, fy - 8);
+      g.stroke();
+      g.font = "bold 12.5px sans-serif";
+      g.fillStyle = "rgba(16,24,18,0.78)";
+      var tw2 = g.measureText("篝火").width + 14;
+      g.beginPath(); g.roundRect(fx - tw2 / 2, fy - 34, tw2, 20, 7); g.fill();
+      g.fillStyle = "#fff6da"; g.fillText("篝火", fx, fy - 23);
+    }
+    g.restore();
+  }
+  gim.wheat.forEach(function (w) {
+    if (w.state === "pending")
+      gimRectDraw(w.rect, "rgba(255,150,40,0.22)",
+        "rgba(255,160,50,0.95)", "着火（次のターン）");
+    else if (w.state === "enemyPending")
+      gimRectDraw(w.rect, "rgba(255,60,40,0.22)",
+        "rgba(255,80,60,0.95)", "敵の火矢が狙っている");
+  });
+  if (gim.tide) {
+    var dryNow = Math.floor((turn - 1) / 2) % 2 === 0;
+    g.save();
+    g.font = "bold 13px sans-serif";
+    var label = dryNow ? "干潮（干潟が出ている）" : "満潮（干潟は水没）";
+    var tw3 = g.measureText(label).width + 18;
+    g.fillStyle = "rgba(16,36,52,0.82)";
+    g.beginPath(); g.roundRect(W / 2 - tw3 / 2, 6, tw3, 24, 9); g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = "rgba(170,220,255,0.9)"; g.stroke();
+    g.fillStyle = "#eaf6ff"; g.fillText(label, W / 2, 19);
+    g.restore();
+  }
+}
+var fogCanvas = document.createElement("canvas");
+function drawFogOverlay() {
+  if (typeof gim === "undefined" || !gim || !gim.fog) return;
+  /* 霧は別レイヤーに描いて穴を開け、最後に重ねる
+     （本体キャンバスで消すと部隊まで消えてしまう） */
+  fogCanvas.width = W * 2; fogCanvas.height = Math.round(H * 2);
+  var f = fogCanvas.getContext("2d");
+  f.setTransform(2, 0, 0, 2, 0, 0);
+  f.fillStyle = "rgba(196,208,216,0.66)";
+  f.fillRect(0, 0, W, H);
+  f.globalCompositeOperation = "destination-out";
+  function hole(x, y, r) {
+    var gr = f.createRadialGradient(x, y, r * 0.45, x, y, r);
+    gr.addColorStop(0, "rgba(0,0,0,1)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    f.fillStyle = gr;
+    f.beginPath(); f.arc(x, y, r, 0, 7); f.fill();
+  }
+  units.forEach(function (u) {
+    if (!u.team && !u.reinf && !u.npc) hole(u.x, u.y, 185);
+  });
+  if (gim.bonfireLit && gim.bonfire)
+    hole(gim.bonfire[0], gim.bonfire[1] * YS, 285);
+  g.drawImage(fogCanvas, 0, 0, W, H);
 }

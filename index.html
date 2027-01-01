@@ -64,6 +64,7 @@
     <div id="selInfo"><div class="row1">部隊をタップで選択</div></div>
     <div id="cmd">
       <button class="cmdbtn warn" id="reinforceBtn" disabled hidden>補充</button>
+      <button class="cmdbtn gim" id="gimBtn" hidden>仕掛け</button>
       <button class="cmdbtn" id="undoBtn" disabled>取消</button>
       <button class="cmdbtn" id="waitBtn" disabled>待機</button>
       <button class="cmdbtn primary" id="endBtn">終了</button>
@@ -89,6 +90,14 @@
       <button class="sub" id="formationCloseBtn">戻る</button>
       <button id="formationConfirmBtn">出撃確定</button>
     </div>
+  </div>
+</div>
+<!-- 部隊分割（第二章冒頭）: セオ隊長固定＋2人選択 -->
+<div class="overlay" id="pursuitOverlay" hidden>
+  <div class="card">
+    <div class="ovHead"><h1>部隊分割</h1></div>
+    <div id="pursuitBody"></div>
+    <button id="pursuitConfirmBtn" disabled>あと2人選ぶ</button>
   </div>
 </div>
 <div class="overlay" id="scoutOverlay" hidden>
@@ -291,6 +300,10 @@
   <details open>
     <summary>ステージ（即移動・制圧切替）</summary>
     <div id="debugNodes"></div>
+    <div class="dbgRow">
+      <button data-dbg="chapter2">第二章へ</button>
+      <button data-dbg="chapter1">第一章へ</button>
+    </div>
     <div class="dbgRow">
       <button data-dbg="own-all">全制圧</button>
       <button data-dbg="own-reset">制圧リセット</button>
@@ -501,7 +514,7 @@
     <p class="dbgNote">デバッグ中（変更後も含む）は通常セーブへ書きません。ロード・最初から・再読み込みで通常セーブに戻れます。</p>
   </details>
 </aside>
-<!-- 読み込み順: 音声 → 状態 → 描画 → ロジック → UI → デバッグ → 起動 -->
+<!-- 読み込み順: 音声 → 状態 → 描画 → ロジック → UI → デバッグ → 会話 → 第二章 → 起動 -->
 <script src="assets/js/audio.js"></script>
 <script src="assets/js/state.js"></script>
 <script src="assets/js/render.js"></script>
@@ -509,6 +522,7 @@
 <script src="assets/js/ui.js"></script>
 <script src="assets/js/debug.js"></script>
 <script src="assets/js/talk.js"></script>
+<script src="assets/js/chapter2.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
 </html>

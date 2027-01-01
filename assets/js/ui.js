@@ -214,12 +214,13 @@ document.getElementById("levelUpOverlay").addEventListener("pointerdown", functi
    （tier3でLv3）、兵力は満員。出撃は自動では入れず、編成で
    選ばせる（出撃上限7を維持し、楽になりすぎないようにする） */
 function grantRecruit(node) {
-  if (!campaign || isRecruited()) return false;
+  var id = node && node.recruit ? node.recruit : RECRUIT_ID;
+  if (!campaign || isRecruited(id)) return false;
   campaign.recruited = campaign.recruited || {};
-  campaign.recruited[RECRUIT_ID] = true;
-  var i = recruitIndex();
+  campaign.recruited[id] = true;
+  var i = recruitIndex(id);
   campaign.rosterLv[i] = Math.max(campaign.rosterLv[i] || 1,
-    node ? Math.max(2, node.tier || 2) : 2);
+    node ? (node.recruitLv || Math.max(2, node.tier || 2)) : 2);
   campaign.rosterExp[i] = campaign.rosterExp[i] || 0;
   campaign.rosterHp[i] = rosterMax(i);
   return true;
@@ -231,23 +232,30 @@ function grantRecruit(node) {
    加入ジングルはカード表示時に鳴らす。recruitPending はカードを出す
    まで残し、会話の途中でロードし直しても救済加入で再生できるようにする */
 var recruitTalkActive = false;
-function showRecruit() {
-  if (!isRecruited()) return;
+var recruitShowingId = null;
+function showRecruit(id) {
+  id = id || (campaign.recruitPending === true ? RECRUIT_ID :
+    campaign.recruitPending) || RECRUIT_ID;
+  if (!isRecruited(id)) return;
+  recruitShowingId = id;
   var talkOv = document.getElementById("talkOverlay");
   if (recruitTalkActive && talkOv && !talkOv.hidden) return;
   if (!document.getElementById("recruitOverlay").hidden) return;
-  campaign.recruitPending = true;
-  var name = recruitName();
-  var node = NODES.filter(function (n) { return n.recruit === RECRUIT_ID; })[0];
+  campaign.recruitPending = id;
+  var name = recruitName(id);
+  var node = (id === "gares" ? NODES_CH2 : NODES_CH1).filter(
+    function (n) { return n.recruit === id; })[0];
   recruitTalkActive = true;
-  var opened = openTalk([
+  var lines = id === "gares" ? CH2_TALK.recruitGares : [
     { name: name, expr: "serious",
       text: "同盟を裏切るなんて、最初から納得いかなかった。理由も聞かされちゃいない。" },
     { name: name, expr: "normal",
       text: "……あんたらの戦いぶりを見て決めた。俺の槍と盾はあんたらに預ける。" },
     { name: name, expr: "smile",
       text: "城で真意を確かめるまで、共に戦わせてくれ" }
-  ], node && node.fieldBg, (node ? node.name : "") + "　戦後", {
+  ];
+  var opened = openTalk(lines, node && node.fieldBg,
+    (node ? node.name : "") + "　戦後", {
     onClose: function () {
       recruitTalkActive = false;
       showRecruitCard();
@@ -259,9 +267,10 @@ function showRecruit() {
   }
 }
 function showRecruitCard() {
-  if (!isRecruited()) return;
+  var id = recruitShowingId || RECRUIT_ID;
+  if (!isRecruited(id)) return;
   campaign.recruitPending = false;
-  var i = recruitIndex(), r = ALLY_ROSTER[i];
+  var i = recruitIndex(id), r = ALLY_ROSTER[i];
   var face = document.getElementById("recruitFace");
   face.src = "assets/faces/" + FACE_BY_NAME[r.name] + ".webp";
   face.alt = r.name;
@@ -270,10 +279,13 @@ function showRecruitCard() {
   /* 台詞は会話画面で言い終えているので、カードは説明と案内だけ。
      文字送りは従来どおり（タップで全文表示に飛ばせる） */
   startRecruitType([
-    { text: "エストリア歩兵隊長" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
-      "）がマリティア軍に加わった。" },
+    { text: (id === "gares" ?
+        "大槌の傭兵" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
+        "・重装と巨人に強い）がマリティア軍に加わった。" :
+        "エストリア歩兵隊長" + r.name + "（歩兵隊 Lv" + campaign.rosterLv[i] +
+        "）がマリティア軍に加わった。") },
     { br: 2 },
-    { text: "編成画面で出撃部隊に入れられます（出撃は最大" + DEPLOY_MAX + "隊のまま）。" }
+    { text: "編成画面で出撃部隊に入れられます（出撃は最大" + deployCap() + "隊のまま）。" }
   ]);
   var rov = document.getElementById("recruitOverlay");
   rov.classList.remove("fx-fade", "staged");
@@ -539,14 +551,18 @@ function helpCats() {
   return [
     ["basic", "基本操作", "基本操作",
      "<ul>" +
-     "<li><b>目的：</b>戦略ターン" + (c ? c.limit : 12) +
-       "以内に北東の<b>エストリア城</b>を制圧する。道中の拠点を落として進軍ルートを開く。</li>" +
+     "<li><b>目的：</b>" + (c && c.chapter === 2 ?
+       "戦略ターン8以内に王城前へ到達する。最短5戦、寄り道は全部回れない。" +
+       "敵を全滅させるより足止め・突破で勝つほど正統性が上がる。" :
+       "戦略ターン" + (c ? c.limit : 12) +
+       "以内に北東の<b>エストリア城</b>を制圧する。道中の拠点を落として進軍ルートを開く。") +
+       "</li>" +
      "<li><b>流れ：</b>戦略マップで進軍先を選び「進軍」→戦術マップで戦闘→" +
        "損耗・物資・経験を持ち帰って戦略マップへ。</li>" +
      "<li>部隊の丸はコインの裏表で、<b>未選択・行動済みは基本クラスのアイコン</b>、" +
        "<b>選択すると裏返って顔グラ</b>になる。アイコンは自軍が紺地、敵が赤地。" +
        "<b>青いリング＋青い兵力帯＝自軍（マリティア）</b>、" +
-       "<b>赤いリング＋赤い兵力帯＝敵軍（エストリア）</b>。行動済みはアイコンが暗くなり、" +
+       "<b>赤いリング＋赤い兵力帯＝敵軍（" + enemyNation() + "）</b>。行動済みはアイコンが暗くなり、" +
        "「済」が付く。数字＝兵数。名前・Lv・能力はタップ時の情報欄に出る。</li>" +
      "<li>ヘルプはどの画面からも開ける。あらすじはヘルプ上部の「あらすじ」タブ、" +
        "音声設定とデータ初期化は「システム」タブに分かれている。</li>" +
@@ -603,6 +619,23 @@ function helpCats() {
        "スキル「密集陣形」で緩和できる。味方同士は前列の隙間を通り抜けて" +
        "入れ替えられる（重なって止まることはできない）。</li>" +
      "<li>街道は速く、森・浅瀬は遅い。森・街・城に乗ると防御が上がる。</li></ul>"],
+    ["chapter2", "第二章", "第二章「王都への道」の仕掛け",
+     "<ul>" +
+     "<li><b>部隊分割：</b>出撃は5隊。追跡隊（セオ＋2人）は第二章で出撃できないが、" +
+       "勝利経験値の半分が入る。</li>" +
+     "<li><b>友軍の退避：</b>緑リングの友軍は自軍フェイズ終了後に退避先へ進む。" +
+       "敵は友軍を狙うので、封鎖で守る。必要数を逃がせば勝利。</li>" +
+     "<li><b>渡し舟：</b>舟着き場で「舟で渡る」。1ターンに1隊だけ対岸へ。" +
+       "使うと敵の守備隊が舟着き場へ戻ってくる。</li>" +
+     "<li><b>弓櫓：</b>乗った部隊は兵種を問わず射程175で射撃できる（防御+10）。</li>" +
+     "<li><b>火計：</b>リーナが麦畑の近くで「火矢」。次のターンから燃えて通れなくなる。" +
+       "敵の火矢兵は狙う畑を1ターン前に予告する。燃え残った畑の数だけ物資が増える。</li>" +
+     "<li><b>霧：</b>味方の近くしか敵が見えない。中央の篝火に近づくと点火し、周りが晴れる。</li>" +
+     "<li><b>潮：</b>干潟は2ターンごとに現れて消える。満ちると通れず、中の部隊は損害を受ける。</li>" +
+     "<li><b>水門：</b>レバーで「水門を開く」。次のターンに水路跡が川になり、中の部隊が大打撃。" +
+       "石橋の上は安全。</li>" +
+     "<li><b>到達勝利：</b>王都の大橋と王城前は、目標へ1隊を届ければ勝ち。全滅は不要で、" +
+       "正統性も大きく上がる。</li></ul>"],
     ["match", "相性・兵種", "相性と兵種一覧",
      "<p>部隊を選ぶと敵に<b>▲有利</b>（攻撃+30%）／<b>▼不利</b>（相手の攻撃+30%）／＝互角が出る。" +
      "歩兵は全て互角。魔導は防御を半分無視する。</p>" +
@@ -632,13 +665,12 @@ function helpCats() {
        helpLock("補充（増援）", "円形要塞の戦いで解放されます。"))],
     ["formation", "編成・セーブ", "編成とセーブ",
      "<ul>" +
-     "<li>全" + availableRosterCount() + "隊から出撃は最大" + DEPLOY_MAX + "隊・最低1隊。" +
+     "<li>全" + availableRosterCount() + "隊から出撃は最大" + deployCap() + "隊・最低1隊。" +
        "上の顔一覧で、選択中の顔をもう一度タップすると出撃／待機が切り替わる" +
        "（待機は顔一覧の右側に寄る）。最大出撃数はステージごとに決まっており、" +
-       "編成画面の「斥候」一覧と拠点詳細に表示される（現行は全ステージ" +
-       DEPLOY_MAX + "隊で、初期配置が重ならない間隔を確保している）。</li>" +
+       "編成画面の「斥候」一覧と拠点詳細に表示される。</li>" +
      "<li><b>仲間加入：</b>思わぬ仲間と出会えることも？" +
-       "加入後も出撃は最大" + DEPLOY_MAX + "隊で、編成で入れ替える。</li>" +
+       "加入後も出撃は最大" + deployCap() + "隊で、編成で入れ替える。</li>" +
      "<li>カードを横にフリック、または上の顔一覧をタップで隊を切り替える" +
      "（出撃中は青リング、待機は暗く、選択中は金リング）。" +
      "スライダー、「＋／−」（" + ALLOC_STEP + "ずつ）、「上限」、または兵数の数字をタップして直接入力で配分。" +
@@ -1263,12 +1295,18 @@ function projectedLegit() {
   var apply = function (d) { v = Math.max(0, Math.min(100, v + d)); };
   if (over.win) {
     apply(3);
-    if (over.reason === "capture" && battleNode.par) {
+    if ((over.reason === "capture" ||
+         (battleNode.chapter === 2 && over.reason !== "annihilate")) &&
+        battleNode.par) {
       if (turn <= battleNode.par) apply(4);
       else if (turn <= battleNode.par + 2) apply(2);
     }
-    if (over.reason === "annihilate") apply(-3);
+    if (over.reason === "annihilate")
+      apply(battleNode.chapter === 2 ? -9 : -3);
     if (over.reason === "enemySupply") apply(2);
+    if (battleNode.chapter === 2 &&
+        (over.reason === "evacuate" || over.reason === "reach")) apply(5);
+    if (battleNode.id === 4 && battleNode.chapter === 2) apply(4);
   } else {
     apply(-3);
   }
@@ -1293,6 +1331,7 @@ function showBattleResult() {
   document.getElementById("endText").textContent = over.text;
   var reasonLabel = {
     capture: "制圧", annihilate: "全滅", enemySupply: "物資切れ",
+    evacuate: "退避成功", reach: "到達", evacFail: "退避失敗",
     homeFall: "陥落", allyAnnihilate: "全滅", allySupply: "物資切れ",
     retreat: "撤退"
   }[over.reason] || (win ? "制圧" : "敗北");
@@ -1314,7 +1353,7 @@ function showBattleResult() {
     reward + (legit ? "　" + legit : "");
   /* 章クリア戦の後は編成ではなく章終了画面へ進む */
   document.getElementById("endFormationBtn").hidden =
-    !!(win && battleNode && battleNode.id === 7);
+    !!(win && battleNode && battleNode.final);
   document.getElementById("retryBtn").textContent = "次へ";
   presentResultOverlay(ov, win ? "victory" : "defeatEnd", win);
 }
@@ -1637,7 +1676,10 @@ function formationCardHTML(i, dep) {
       (stand ? "</button>" : "</div>") +
       "<div class='heroInfo'>" +
         "<div class='heroName'>" + r.name +
-          "<span class='heroKind'>" + t.label + "</span></div>" +
+          "<span class='heroKind'>" + t.label + "</span>" +
+          (inPursuit(i) ?
+            "<span class='heroPursuit'>追跡隊・出撃不可（経験値半分）</span>" :
+            "") + "</div>" +
         "<div class='heroSub'>" +
           "<span>Lv <b>" + lv + "</b></span>" +
           "<span>経験値 <b>" + (lv >= LV_MAX ? "MAX" :
@@ -1757,12 +1799,13 @@ function renderFormation() {
     "<span class='sumItem legit'><span class='sumDim'>LEGIT・正統性</span><b>" +
       campaign.legitimacy + "<span class='sumUnit'>/100</span></b></span>";
   var flags = "<span class='flagLabel'>出撃</span>";
-  for (var fi = 0; fi < DEPLOY_MAX; fi++) {
+  for (var fi = 0; fi < deployCap(); fi++) {
     flags += "<span class='flagSlot" + (fi < dep.length ? "" : " empty") +
       "'><img src='assets/flag-icon-ally.webp' alt=''></span>";
   }
-  flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + DEPLOY_MAX +
-    "隊　全" + available.length + "隊</span>";
+  flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + deployCap() +
+    "隊　全" + available.length + "隊" +
+    (campaign.chapter === 2 ? "（追跡隊3人は出撃不可）" : "") + "</span>";
   document.getElementById("deployFlags").innerHTML = flags;
   showFormationToast();
 
@@ -1780,17 +1823,20 @@ function renderFormation() {
     var benchFirst = !on && !benchSeen;
     if (!on) benchSeen = true;
     var ccReady = campaign.rosterLv[i] >= CLASS_CHANGE_LV && !rosterClass(i);
+    var pursuit = inPursuit(i);
     return "<button class='facePick" + (on ? " deployed" : " bench") +
+      (pursuit ? " pursuit" : "") +
       (benchFirst ? " benchFirst" : "") +
       (sel ? " selected" : "") +
       (ccReady ? " ccReady" : "") +
       "' data-act='select' data-i='" + i + "' data-name='" + r.name +
       "' aria-pressed='" + sel + "' aria-label='" + r.name +
-      (on ? "（出撃中）" : "（待機）") +
+      (pursuit ? "（追跡隊・出撃不可）" : on ? "（出撃中）" : "（待機）") +
       (ccReady ? "（クラスチェンジ可能）" : "") +
       (sel ? "。もう一度タップで" + (on ? "待機" : "出撃") + "に切り替え" :
              "。タップで選択") + "'>" +
       "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      (pursuit ? "<span class='pursuitBadge'>追跡隊</span>" : "") +
       (ccReady ? "<span class='faceShine' aria-hidden='true'></span>" +
         "<span class='faceSpark' aria-hidden='true'></span>" : "") +
       "</button>";
@@ -2310,7 +2356,10 @@ function advanceCampaignTurn() {
   });
   if (!campaign.over && campaign.turn > campaign.limit) {
     campaign.over = { win:false,
-      text:"戦略ターン" + campaign.limit + "を過ぎ、エストリア軍の反攻でマリティア軍は撤退しました。裏切りの真意は分からないままだった。" };
+      text:"戦略ターン" + campaign.limit + "を過ぎ、" +
+        (campaign.chapter === 2 ?
+          "討伐軍に王都を落とされ、マリティア軍は撤退しました。" :
+          "エストリア軍の反攻でマリティア軍は撤退しました。裏切りの真意は分からないままだった。") };
   }
 }
 function restCampaign() {
@@ -2387,7 +2436,7 @@ function syncUI() {
   document.getElementById("turnLabel").textContent = "ターン " + turn;
   document.getElementById("allySupply").innerHTML = supplyText(0, "マリティア", "blue");
   document.getElementById("enemySupply").innerHTML =
-    supplyText(1, "エストリア", "red", true);
+    supplyText(1, enemyNation(), "red", true);
   document.getElementById("reserveInfo").textContent =
     "予備 自" + supply.ally.men + "／敵" + supply.enemy.men +
     "　拠点" + ownedBases(0).length + "/" + ownedBases(1).length +
@@ -2416,6 +2465,13 @@ function syncUI() {
     rb.disabled = ub.disabled = wb.disabled = true;
   }
   eb.disabled = busy || !!over;
+  /* 第二章ギミックボタン（舟・火矢・水門・橋・海軍砲撃） */
+  var gb = document.getElementById("gimBtn");
+  var act = (typeof gimActionFor === "function" && sel) ?
+    gimActionFor(sel) : null;
+  gb.hidden = !act;
+  if (act) gb.textContent = act.label;
+  document.getElementById("cmd").classList.toggle("has-gim", !!act);
   updateSelInfo();
   tryShowLevelUp();
 }
@@ -2459,6 +2515,17 @@ document.getElementById("undoBtn").addEventListener("click", function () {
 document.getElementById("waitBtn").addEventListener("click", function () {
   if (sel && !busy && !over) { se("wait"); finishUnit(sel); }
   else se("error");
+});
+document.getElementById("gimBtn").addEventListener("click", function () {
+  if (!sel || busy || over) { se("error"); return; }
+  var act = gimActionFor(sel);
+  if (!act) { se("error"); return; }
+  var u = sel;
+  if (gimDoAction(u, act)) {
+    checkCaptures();
+    if (!checkEnd()) finishUnit(u);
+    else { syncUI(); draw(); }
+  } else { syncUI(); draw(); }
 });
 document.getElementById("endBtn").addEventListener("click", function () {
   if (!busy && !over) { se("confirm"); endPlayerPhase(); }
@@ -2726,8 +2793,12 @@ document.getElementById("resetCampaignBtn").addEventListener("click", function (
   }
 });
 document.getElementById("campaignRetryBtn").addEventListener("click", function () {
-  resetCampaign();
   se("confirm");
+  if (campaign.over && campaign.over.win && campaign.chapter !== 2) {
+    startChapter2();   /* 第一章クリア後は第二章へ */
+    return;
+  }
+  resetCampaign();
 });
 document.getElementById("stratCv").addEventListener("pointerdown", function (ev) {
   if (campaign.over || marchState) return;
@@ -2754,7 +2825,8 @@ document.getElementById("startBtn").addEventListener("click", function () {
   if (!battleStarted) {
     battleStarted = true;
     if (battleNode && battleNode.guide)
-      showGuide("node" + battleNode.id, battleNode.guide[0], battleNode.guide[1]);
+      showGuide("node" + (battleNode.chapter || 1) + "-" + battleNode.id,
+        battleNode.guide[0], battleNode.guide[1]);
   }
   flushToast();
   tryShowLevelUp();
@@ -2778,6 +2850,7 @@ function pointerPos(ev) {
 function unitAt(p) {
   var best = null, bd = 1e9;
   units.forEach(function (u) {
+    if (typeof gimVisible === "function" && !gimVisible(u)) return;
     var d = dist(u, p);
     if (d < Math.max(u.r + 6, TAP_R) && d < bd) { bd = d; best = u; }
   });
@@ -2802,7 +2875,8 @@ cv.addEventListener("pointerdown", function (ev) {
      味方選択より攻撃を優先する。 */
   if (sel && !sel.done) {
     var tapped = units.filter(function (e) {
-      return e.team && dist(p, e) <= e.r + 4 && inAttackRange(sel, e);
+      return e.team && gimVisible(e) && dist(p, e) <= e.r + 4 &&
+        inAttackRange(sel, e);
     }).sort(function (a, b) { return dist(p, a) - dist(p, b); })[0];
     if (tapped) {
       var atk0 = sel;
@@ -2860,7 +2934,8 @@ cv.addEventListener("pointerdown", function (ev) {
   if (u && !u.team) {
     se("info");
     selectedBaseId = null;
-    infoText = u.reinf ? "<b>マリティア増援隊</b>　兵" + u.hp + "　合流先へ自動で進みます"
+    infoText = u.npc ? unitInfoRows(u, "友軍。退避先へ自動で進みます") :
+      u.reinf ? "<b>マリティア増援隊</b>　兵" + u.hp + "　合流先へ自動で進みます"
                        : unitInfoRows(u, "行動終了");
     syncUI(); draw();
   } else if (!u) {
@@ -2869,7 +2944,7 @@ cv.addEventListener("pointerdown", function (ev) {
     var b = baseAt(p.x, p.y);
     selectedBaseId = b ? b.id : null;
     if (b) {
-      infoText = "<div class='row1'><b>" + b.name + "</b>（" + OWNER_NAME[b.owner] + "）　" +
+      infoText = "<div class='row1'><b>" + b.name + "</b>（" + ownerName(b.owner) + "）　" +
           (b.kind === "castle" ? "城" : "街") + "</div>" +
           "<div class='row2'>物資+" + b.food + "/T・予備+" + b.men + "/T・守+" +
           (b.kind === "castle" ? "15" : "5") + "　部隊が入ると制圧</div>";
@@ -2878,7 +2953,11 @@ cv.addEventListener("pointerdown", function (ev) {
       var tnote = tt === "forest" ? "移動が遅い" :
         tt === "ford" ? "移動が遅い" :
         tt === "road" ? "移動が速い" :
-        tt === "bridge" ? "狭い橋は1隊で封鎖できる" : "";
+        tt === "bridge" ? "狭い橋は1隊で封鎖できる" :
+        tt === "wheat" ? "火矢で燃やすと通れなくなる" :
+        tt === "tower" ? "乗ると兵種を問わず射程175で射撃できる" :
+        tt === "dry" ? "潮で現れたり消えたりする" :
+        tt === "fire" ? "燃えていて通れない" : "";
       infoText = "<div class='row1'><b>" + TERRAIN_NAME[tt] + "</b>" +
         (td ? "　守+" + td : "") + "</div>" +
         (tnote ? "<div class='row2'>" + tnote + "</div>" : "");
@@ -2967,6 +3046,7 @@ function endDrag() {
             return e.team !== u.team && e.hp > 0 && dist(e, u) <= zocR(e) + 1;
           })) se("zoc");
       checkMerges();
+      gimAfterMove(u);
       var captured = checkCaptures();
       if (!checkEnd() && !captured.length) {
         var targets = units.filter(function (e) { return e.team && inAttackRange(u, e); });

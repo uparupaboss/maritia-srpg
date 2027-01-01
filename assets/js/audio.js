@@ -805,11 +805,11 @@ function bgmSceneForState() {
   if (screenMode === "tactical") {
     if (over)
       return over.win ?
-        (battleNode && battleNode.id === 7 ? "ending" : "victory") :
+        (battleNode && battleNode.final ? "ending" : "victory") :
         "defeat";
-    if (enemyTurnActive && !(battleNode && battleNode.id === 7))
+    if (enemyTurnActive && !(battleNode && battleNode.boss))
       return "enemy";
-    return battleNode && battleNode.id === 7 ? "boss" : "field";
+    return battleNode && battleNode.boss ? "boss" : "field";
   }
   return "strategy";
 }

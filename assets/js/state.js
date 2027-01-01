@@ -319,7 +319,7 @@ var NODES = [
            "アレン@serious「持ち込める物資は少ないぞ」<br>" +
            "ルグナー@serious「長居はできん。浅瀬を避け、最短で叩く」<br>" +
            "アレン@serious「わかった。短期決戦で切り抜ける」" },
-  { id:7, name:"エストリア城", icon:"城", x:312, y:80, template:"final", tier:3, deployMax:7,
+  { id:7, name:"エストリア城", icon:"城", x:312, y:80, template:"final", tier:3, deployMax:7, final:true, boss:true,
     fieldBg:"assets/field-castle.webp",
     enemyCount:5, enemyFood:290, enemyMen:100, rewardFood:0, rewardMen:0, par:10,
     guard:true, general:"both", incomeFood:40, incomeMen:20, objName:"エストリア城",
@@ -337,6 +337,20 @@ var NODES = [
            "アレン@serious「ならば、通って確かめる。全軍、前へ！」" }
 ];
 var EDGES = [[0,1],[1,2],[2,3],[3,4],[3,5],[3,6],[4,7],[5,7],[4,6]];
+/* 章ごとの戦略マップ。第二章のノード・辺は chapter2.js が登録し、
+   setChapter で NODES / EDGES を差し替える（idは章内番号） */
+var NODES_CH1 = NODES, EDGES_CH1 = EDGES;
+var NODES_CH2 = null, EDGES_CH2 = null;
+function chapterOf() { return campaign && campaign.chapter === 2 ? 2 : 1; }
+function enemyNation() { return chapterOf() === 2 ? "フェルラーン" : "エストリア"; }
+function setChapter(ch) {
+  if (ch === 2 && NODES_CH2) { NODES = NODES_CH2; EDGES = EDGES_CH2; }
+  else { NODES = NODES_CH1; EDGES = EDGES_CH1; }
+}
+function finalNode() {
+  for (var i = 0; i < NODES.length; i++) if (NODES[i].final) return NODES[i];
+  return NODES[NODES.length - 1];
+}
 /* 検証の基準ルート: 川辺の村(1) → 石橋の関(2) → 円形要塞(3) → エストリア城(7)。
    各戦の初期物資（capFood/capMen・enemyFood/enemyMen）・目安ターン（par）・
    敵Lv（tier）はこのルートで通しクリアできる値を崩さないこと。
@@ -366,9 +380,11 @@ function nodeAdj(id) {
 /* 戦場背景絵は先読みしておき、出撃直後から絵で表示する */
 NODES.forEach(function (n) { if (n.fieldBg) fieldBgImg(n.fieldBg); });
 
-var TERRAIN_DEF = { plain:0, road:0, bridge:0, ford:0, forest:10, town:5, castle:15, water:0, rock:0 };
+var TERRAIN_DEF = { plain:0, road:0, bridge:0, ford:0, forest:10, town:5, castle:15, water:0, rock:0,
+                    wheat:0, tower:10, dry:0, fire:0 };
 var TERRAIN_NAME = { plain:"平地", road:"街道", bridge:"橋", ford:"浅瀬", forest:"森",
-                     town:"街", castle:"城", water:"川", rock:"山地" };
+                     town:"街", castle:"城", water:"川", rock:"山地",
+                     wheat:"麦畑", tower:"弓櫓", dry:"干潟・水路跡", fire:"炎上" };
 var TERRAIN_COST = { forest:1.8, ford:1.7, road:0.72 };
 
 function inPoly(x, y, p) {
@@ -406,7 +422,7 @@ function buildGrid() {
     var j = Math.max(0, Math.min(GH - 1, Math.floor(y / S)));
     return grid[j * GW + i];
   }
-  function solid(t) { return t === "water" || t === "rock"; }
+  function solid(t) { return t === "water" || t === "rock" || t === "fire"; }
   for (var k = 0; k < GW * GH; k++) {
     var x = (k % GW) * S + S / 2, y = Math.floor(k / GW) * S + S / 2, r = 20;
     var ok = x >= 24 && x <= W - 24 && y >= 24 && y <= H - 24 && !solid(grid[k]);
@@ -466,7 +482,7 @@ function field(starts, maxCost, unit, useZoc) {
      敵部隊の衝突を受けずに通過できる。味方の衝突は別途受ける。 */
   var pierce = !!(useZoc && unit && unitSkill(unit, "breakthrough"));
   var foes = useZoc ? units.filter(function (e) {
-    return e.team !== unit.team && e.hp > 0 &&
+    return e.team !== unit.team && e.hp > 0 && !e.npc &&
       (!pierce || hasLastStand(e));   /* 絶対死守は突破陣形を無効化 */
   }) : [];
   /* ZOC（半径=ユニット半径+22）に入ると移動停止。ZOC内側は通り抜け不可で、
@@ -489,7 +505,7 @@ function field(starts, maxCost, unit, useZoc) {
       return o !== unit && o.team === unit.team && !o.reinf && o.hp > 0 &&
         dist(unit, o) < o.r + unit.r;
     }));
-    if (unit && !unit.reinf && !unitSkill(unit, "ghost") && !overlappedAlly) {
+    if (unit && !unit.reinf && !unit.npc && !unitSkill(unit, "ghost") && !overlappedAlly) {
       allyBlock = new Uint8Array(GW * GH);
       units.forEach(function (o) {
         if (o === unit || o.team !== unit.team || o.reinf || o.hp <= 0) return;
@@ -572,6 +588,9 @@ function expNeed(lv) { return 100; }   /* 約5戦でLv6 */
 var MATCH_STRONG = { "騎":["弓","術"], "槍":["騎"], "弓":["巨"], "術":["重","槍","巨"] };
 function matchOf(a, b) {
   if (!a || !b || a.reinf || b.reinf) return 0;
+  /* 大槌のガレス: 重装・巨人に特攻（第二章加入） */
+  if (a.name === "ガレス" && (b.kind === "重" || b.kind === "巨")) return 1;
+  if (b.name === "ガレス" && (a.kind === "重" || a.kind === "巨")) return -1;
   if ((MATCH_STRONG[a.kind] || []).indexOf(b.kind) >= 0) return 1;
   if ((MATCH_STRONG[b.kind] || []).indexOf(a.kind) >= 0) return -1;
   return 0;
@@ -583,9 +602,18 @@ function matchOf(a, b) {
    〜隙間20pxまでは兵種・Lvを問わず必ず届く。弓・術はrgが大きいので
    従来どおりrgが効く。移動しなくても射程内なら攻撃できる。 */
 var CONTACT_GAP = 20;
-function attackReach(a, b) { return Math.max(a.rg, a.r + b.r + CONTACT_GAP); }
+/* 弓櫓（第二章）: 乗った部隊は兵種を問わず射程175で射撃できる */
+var TOWER_RG = 175;
+function onTowerAt(x, y) { return TERRAIN.length && terrainAt(x, y) === "tower"; }
+function attackReach(a, b) {
+  var rg = onTowerAt(a.x, a.y) ? Math.max(a.rg, TOWER_RG) : a.rg;
+  return Math.max(rg, a.r + b.r + CONTACT_GAP);
+}
 function inAttackRange(a, b) { return dist(a, b) <= attackReach(a, b); }
-function inAttackRangeFrom(a, p, b) { return dist(p, b) <= attackReach(a, b); }
+function inAttackRangeFrom(a, p, b) {
+  var rg = onTowerAt(p.x, p.y) ? Math.max(a.rg, TOWER_RG) : a.rg;
+  return dist(p, b) <= Math.max(rg, a.r + b.r + CONTACT_GAP);
+}
 /* ---------- スキル（SP制＋装備枠）とクラス能力（別枠） ----------
    レベルアップごとにスキルポイント（SP）+1。編成の「スキル」で
    共通スキル一覧から任意に選び、SPを消費して習得する。
@@ -966,6 +994,10 @@ function legitNote(actual, reason) {
 }
 function updateLegitUI() {
   if (!campaign) return;
+  var lab = document.getElementById("legitLabel");
+  if (lab && lab.firstChild)
+    lab.firstChild.textContent =
+      (chapterOf() === 2 ? "第二章" : "第一章") + " LEGIT・正統性 ";
   var v = document.getElementById("legitVal");
   var f = document.getElementById("legitFill");
   if (v) v.textContent = campaign.legitimacy;
@@ -1083,8 +1115,8 @@ function computeUnitStats(kind, lv, skills, classId, opts) {
     maxHp: maxHp,
     atk: t.atk + (o.atk || 0) + 4 * skillRankOf(skills, "atk") + (fx.atk || 0),
     def: t.def + (o.def || 0) + 3 * skillRankOf(skills, "def") + (fx.def || 0),
-    mv:  t.mv + 10 * skillRankOf(skills, "move") + (fx.mv || 0),
-    rg:  t.rg + 10 * skillRankOf(skills, "range") + (fx.rg || 0),
+    mv:  t.mv + (o.mv || 0) + 10 * skillRankOf(skills, "move") + (fx.mv || 0),
+    rg:  t.rg + (o.rg || 0) + 10 * skillRankOf(skills, "range") + (fx.rg || 0),
     r:   kind === "増" ? 24 : radiusForUnit(lv, skills) + (fx.r || 0)
   };
 }
@@ -1119,7 +1151,8 @@ function mkUnit(team, kind, name, x, y, opts) {
   return unit;
 }
 function unitTitle(u) {
-  if (u.reinf) return (u.team ? "エストリア" : "マリティア") + "増援隊";
+  if (u.reinf) return (u.team ? enemyNation() : "マリティア") + "増援隊";
+  if (u.npc) return u.name;
   return u.name + TYPE[u.kind].label;
 }
 
@@ -1253,17 +1286,28 @@ var ALLY_ROSTER = [
   { kind:"重", name:"ボルグ" },
   { kind:"槍", name:"ノア",   def:2 },
   { kind:"騎", name:"カイ",   atk:2 },
-  { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" }
+  { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" },
+  /* 第二章・港町ルミナで加入する傭兵（仮名）。能力目安165/50/20/84/78、
+     重装・巨人特攻（matchOf）。絵は髭の傭兵の準備素材 */
+  { kind:"歩", name:"ガレス",   hp:-5, atk:2, def:-3, mv:-8, recruit:"gares" }
 ];
 var RECRUIT_ID = "gusto";
-function recruitIndex() {
+function recruitIndex(id) {
+  id = id || RECRUIT_ID;
   for (var i = 0; i < ALLY_ROSTER.length; i++)
-    if (ALLY_ROSTER[i].recruit === RECRUIT_ID) return i;
+    if (ALLY_ROSTER[i].recruit === id) return i;
   return -1;
 }
-function recruitName() { return ALLY_ROSTER[recruitIndex()].name; }
-function isRecruited() {
-  return !!(campaign && campaign.recruited && campaign.recruited[RECRUIT_ID]);
+function recruitName(id) { return ALLY_ROSTER[recruitIndex(id)].name; }
+function isRecruited(id) {
+  return !!(campaign && campaign.recruited &&
+            campaign.recruited[id || RECRUIT_ID]);
+}
+/* 第二章の追跡隊（セオ隊長＋2人）は出撃できない */
+function inPursuit(i) {
+  return !!(campaign && campaign.chapter === 2 && campaign.ch2 &&
+            campaign.ch2.pursuit &&
+            campaign.ch2.pursuit.indexOf(i) >= 0);
 }
 /* 加入前キャラはロスターに存在しても使えない（編成・出撃・集計の対象外） */
 function rosterAvailable(i) {
@@ -1278,7 +1322,7 @@ function availableRosterIndices() {
 function availableRosterCount() { return availableRosterIndices().length; }
 /* このノードをクリアすると仲間が増えるか（加入済みなら二重加入しない） */
 function nodeHasRecruit(node) {
-  return !!(node && node.recruit === RECRUIT_ID && !isRecruited());
+  return !!(node && node.recruit && !isRecruited(node.recruit));
 }
 /* 顔グラ: 資料シート（senjyutsu-srpg/prototypes/characters）の通常顔・兜を
    assets/faces/ に切り出したもの。USE_FACES=falseで従来の漢字表示に戻る。
@@ -1291,12 +1335,18 @@ var FACE_BY_NAME = {
   "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
   "セオ":"theo", "ボルグ":"borg", "ノア":"noa", "カイ":"kai",
   "ガスト":"gusto", "兵士":"mob-soldier",
-  "ヴォルネイ":"estria-knight", "ジャルク":"jark"
+  "ヴォルネイ":"estria-knight", "ジャルク":"jark",
+  "ガレス":"gares", "リゼット":"lizette", "王妃リゼット":"lizette",
+  "ディートリヒ":"dietrich", "ディートリヒ将軍":"dietrich",
+  "巨人":"estria-giant", "防衛隊":"mob-soldier", "防衛隊長":"mob-soldier",
+  "避難民":"mob-soldier", "船乗り":"mob-soldier", "水守り":"mob-soldier",
+  "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier"
 };
 var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armor",
   "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant" };
 /* ブリーフィング会話の話者の陣営（顔リング・名前色用）。載っていない話者は自軍 */
-var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true };
+var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true,
+  "ディートリヒ":true, "ディートリヒ将軍":true, "巨人":true };
 var faceImgs = {};
 function faceImg(key) {
   if (!key) return null;
@@ -1407,13 +1457,18 @@ var BUST_BY_NAME = {
   "アレン":"allen", "バルド":"baldo", "リーナ":"reena", "ルグナー":"lugna",
   "セオ":"theo", "ボルグ":"borg", "ノア":"noa", "カイ":"kai",
   "ガスト":"gusto", "兵士":"mob",
-  "ヴォルネイ":"volney", "ジャルク":"jark"
+  "ヴォルネイ":"volney", "ジャルク":"jark",
+  "ガレス":"gares", "リゼット":"lizette", "王妃リゼット":"lizette",
+  "ディートリヒ":"dietrich", "ディートリヒ将軍":"dietrich",
+  "巨人":"giant"
 };
 var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
 function bustForName(name, expr) {
   var key = BUST_BY_NAME[name];
   if (!key) return null;
-  if (!BUST_EXPRS[expr] || (key === "mob" && expr !== "normal")) expr = "normal";
+  if (!BUST_EXPRS[expr] ||
+      ((key === "mob" || key === "dietrich" || key === "giant") &&
+       expr !== "normal")) expr = "normal";
   return "assets/bust/" + key + "-" + expr + ".webp";
 }
 /* 会話シーンの頭合わせ用フレーミング（normal 画像を実測。表情差分は
@@ -1443,7 +1498,14 @@ var BUST_FRAME = {
   "gusto":  { cx: 0.385, len: 240, eye: 0.168, ar: 0.992 },
   "mob":    { cx: 0.462, len: 308, eye: 0.297, ar: 0.889 },
   "volney": { cx: 0.350, len: 260, eye: 0.159, ar: 1.126 },
-  "jark":   { cx: 0.506, len: 280, eye: 0.168, ar: 1.104, f: 1.05 }
+  "jark":   { cx: 0.506, len: 280, eye: 0.168, ar: 1.104, f: 1.05 },
+  /* 第二章追加分（切り抜き後に実測。ガレス＝髭の傭兵素材、
+     リゼット＝準備済み素材、ディートリヒ＝新規生成1枚、
+     巨人＝ドルガン立ち絵の上半身） */
+  "gares":    { cx: 0.468, len: 306, eye: 0.186, ar: 1.075, f: 1.05 },
+  "lizette":  { cx: 0.405, len: 360, eye: 0.275, ar: 0.725 },
+  "dietrich": { cx: 0.415, len: 315, eye: 0.174, ar: 0.817, f: 1.05 },
+  "giant":    { cx: 0.480, len: 330, eye: 0.200, ar: 0.910, f: 1.10 }
 };
 function bustFrameStyle(name) {
   var f = BUST_FRAME[BUST_BY_NAME[name]];
@@ -1542,10 +1604,12 @@ function updateCoin(u, now) {
    そのノードの deployMax を下げれば、編成表示・ブリーフィング・実際の
    出撃隊数（startBattleで切り詰め）まで一貫して効く。 */
 var DEPLOY_MAX = 7, ALLOC_STEP = 10;
+/* 出撃上限は章で変わる（第一章7隊／第二章は部隊分割で5隊） */
+function deployCap() { return chapterOf() === 2 ? 5 : DEPLOY_MAX; }
 function deployMaxFor(node) {
-  if (!node || !node.template) return DEPLOY_MAX;
-  var n = Math.floor(node.deployMax || DEPLOY_MAX);
-  return Math.max(1, Math.min(DEPLOY_MAX, n));
+  if (!node || !node.template) return deployCap();
+  var n = Math.floor(node.deployMax || deployCap());
+  return Math.max(1, Math.min(deployCap(), n));
 }
 var SCOUT_COST = 30;            /* 斥候1回分の物資 */
 var SAVE_KEY = "hex-island-srpg-save-v2";

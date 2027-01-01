@@ -281,7 +281,7 @@ function debugAction(act, btn) {
         var rest = NODES.filter(function (n) { return campaign.owned[n.id]; });
         campaign.current = rest.length ? rest[rest.length - 1].id : 0;
       }
-      if (id === 7) campaign.over = null;
+      if (NODES[id].final) campaign.over = null;
       debugMsg = NODES[id].name + "を未制圧に戻した。";
     } else {
       campaign.owned[id] = true;
@@ -291,11 +291,25 @@ function debugAction(act, btn) {
     campaign.selected = id;
     debugSyncAll(); return;
   }
+  if (act === "chapter2" || act === "chapter1") {
+    debugTouch();
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (act === "chapter2") {
+      startChapter2({ debug:true });
+      debugMsg = "第二章へ跳んだ（追跡隊はセオ・バルド・ノア）。";
+    } else {
+      resetCampaign();
+      debugMsg = "第一章の最初へ戻した。";
+    }
+    debugSyncAll(); return;
+  }
   if (act === "own-all" || act === "own-reset") {
     debugTouch();
     if (act === "own-all") {
       NODES.forEach(function (n) { campaign.owned[n.id] = true; });
-      campaign.current = 7; campaign.selected = 7;
+      var finId = finalNode().id;
+      campaign.current = finId; campaign.selected = finId;
       debugMsg = "全ノードを制圧済みにした（クリア画面は出ません）。";
     } else {
       campaign.owned = { 0: true };
