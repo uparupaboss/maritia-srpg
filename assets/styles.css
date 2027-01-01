@@ -19,9 +19,17 @@ body { color: var(--ink);
 /* 基本設計: 基準390x844。上部2行・戦場は画面幅いっぱい・下部操作バー1段
    高さはdvhではなくiframe実高（100%）基準。dvhが表示領域より大きい端末でも
    下部バーが画面外へ押し出されない。--reserveはシェルのタブバーが覆う分 */
-:root { --reserve: 0px; }
+:root { --reserve: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
 @media (max-width: 520px) {
-  :root { --reserve: max(var(--bottom-padding, 0px), 96px); }
+  /* ドック実高が --bottom-padding より大きい端末でも下部ボタンが
+     隠れないよう、床を120pxに取る（実機報告 2027-01-01） */
+  :root { --reserve: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 120px); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  /* 横画面スマホは幅が520pxを超えて従来 --reserve:0 になり、
+     全画面の下部ボタンがドックに重なっていた。高さが乏しい分
+     床は84pxとし、不足分は各画面のスクロール領域が吸収する */
+  :root { --reserve: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 84px); }
 }
 /* スマホ幅では画面いっぱい（左右余白ゼロ）。430px上限は
    デスクトップ等の広い画面で間延びしないためのもの */
@@ -4477,4 +4485,35 @@ header {
   font-size:11.5px; font-weight:800; border-radius:8px;
   background:#5a4a1e; color:#ffe9a8; border:1px solid #e8c877;
   vertical-align:middle;
+}
+
+/* ============================================================
+   下部ボタンとMuseドックの重なり対策（2027-01-01 実機報告）
+   追跡隊選択は候補一覧が縦に溢れると、スクロール領域が無いため
+   確定ボタンがカード下部余白（--reserve）ごと画面下へ押し出され
+   ドックに隠れていた。一覧側をスクロールさせ、確定ボタンは
+   カード下端（ドック分の余白の上）に固定する。
+   他の全画面オーバーレイ（編成・斥候・スキル・クラス・作戦・
+   ヘルプ）は既に中央が flex:1 のスクロール／カルーセルで
+   下部ボタンが固定されていることを確認済み。結果・加入・
+   レベルアップ・案内・会話・タイトル・立ち絵・カットイン・
+   デバッグも --reserve 分の下部余白を持つ（横画面の --reserve
+   追加で全画面に効く）。
+   ============================================================ */
+#pursuitBody {
+  flex:1 1 auto; min-height:0;
+  overflow-y:auto; overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+#pursuitConfirmBtn { flex:none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  /* 横画面は高さが乏しいので候補を3列にして一覧を短くする */
+  #pursuitOverlay .card { padding-top:10px; }
+  .pursuitFixed { padding:6px 10px; margin-bottom:4px; }
+  .pursuitFixed .pursuitFace { width:40px; height:40px; }
+  .pursuitNote { margin:2px 2px 6px; }
+  .pursuitGrid { grid-template-columns:repeat(3, 1fr); margin-bottom:6px; }
+  .pursuitPick { padding:6px 8px; }
+  .pursuitPick .pursuitFace { width:36px; height:36px; }
+  #pursuitConfirmBtn { min-height:48px; margin-top:8px; }
 }
