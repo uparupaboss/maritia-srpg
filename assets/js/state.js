@@ -573,8 +573,27 @@ var TYPE = {
   "重": { hp:195, atk:45, def:34, mv:76,  rg:82,  label:"重装隊" },
   "術": { hp:108, atk:64, def:8,  mv:84,  rg:132, label:"魔導隊" },
   "巨": { hp:215, atk:62, def:26, mv:80,  rg:86,  label:"巨人隊" },
+  /* 将: クラヴィス専用クラス（2027-01-01決定）。討伐軍を束ねる将軍。
+     相性の有利不利なし（歩兵と同じく全て互角）。クラスチェンジ先は
+     未定（第三章で仲間になる想定） */
+  "将": { hp:165, atk:56, def:21, mv:108, rg:82,  label:"将軍隊" },
   "増": { hp:60,  atk:27, def:5,  mv:REINF_MV, rg:70, label:"増援隊" }
 };
+/* 将のクラス能力「軍律」の指揮効果: 半径110以内の同軍の他部隊は
+   攻撃+3・防御+2。本人には効かない（単体で無双しない）。重複しない。
+   敵将（第二章のクラヴィス）にも同値で効く（控えめな値に設定）。
+   damageOf と情報欄表示が共通で使う */
+var COMMAND_R = 110, COMMAND_ATK = 3, COMMAND_DEF = 2;
+function commandAura(u) {
+  if (!u || u.kind === "将" || u.reinf) return null;
+  for (var i = 0; i < units.length; i++) {
+    var o = units[i];
+    if (o !== u && o.kind === "将" && o.team === u.team && o.hp > 0 &&
+        unitSkill(o, "cc_shogun") && dist(u, o) <= COMMAND_R)
+      return { atk: COMMAND_ATK, def: COMMAND_DEF };
+  }
+  return null;
+}
 /* レベル・指揮能力: Lvが上がると扱える兵数上限+30。円はLvごとに
    半径+1だけ大きくなり上限34（直径56→最大68。フォートレス+2で72）。
    7隊並んでも傷ついた部隊を下げ・入れ替える余地を残すため、Lv差は
@@ -852,6 +871,16 @@ Object.keys(CLASSES).forEach(function (kind) {
     });
   });
 });
+/* 将（クラヴィス専用クラス）のクラス能力「軍律」: 将クラス自体が
+   持つ能力で、SP消費なし・装備枠とは別枠で常時発動する
+   （クラスチェンジ先は未定。敵将の間も、第三章で仲間になってからも
+   同じ形で効く）。効果の実体は commandAura / damageOf */
+SKILLS.push({
+  id: "cc_shogun", icon: "将", img: "assets/class-icons/general-command.webp",
+  name: "軍律", short: "軍律", cat: "クラス能力", max: 1, costs: [0],
+  desc: "指揮効果：半径110以内の同軍の他部隊は攻撃+3・防御+2（本人には効かない）",
+  classId: "shogun", fx: { commandAura: 1 }
+});
 var SKILL_BY_ID = {};
 SKILLS.forEach(function (sk) { SKILL_BY_ID[sk.id] = sk; });
 /* 共通スキルの習得に必要なSP（2〜5）。段階は1段階のみ習得できる現行仕様。
@@ -869,12 +898,18 @@ function unitSkill(u, id) { return u ? skillRankOf(u.skills, id) : 0; }
 function isClassSkill(def) { return !!(def && def.classId); }
 /* そのクラスのクラス能力ID一覧（excl＋excl2） */
 function classAbilityIds(classId) {
+  if (classId === "shogun") return ["cc_shogun"];
   var cl = classId ? CLASS_BY_ID[classId] : null;
   if (!cl) return [];
   var out = [];
   if (cl.excl) out.push(cl.excl.id);
   if (cl.excl2) out.push(cl.excl2.id);
   return out;
+}
+/* 基本クラス自体が持つクラス能力（将の「軍律」のみ。
+   クラスチェンジ前から別枠・常時発動） */
+function baseClassAbilityIds(kind) {
+  return kind === "将" ? ["cc_shogun"] : [];
 }
 /* 絶対死守（重装のクラス能力・別枠常時発動）: この部隊のZOC/封鎖は
    スキル「突破陣形」でも通り抜けられない */
@@ -941,6 +976,8 @@ function equippedSkills(i) {
    戦闘ユニット・表示ステータスはこちらを通す */
 function activeSkills(i) {
   var out = equippedSkills(i);
+  baseClassAbilityIds(ALLY_ROSTER[i] ? ALLY_ROSTER[i].kind : null)
+    .forEach(function (id) { out[id] = 1; });
   classAbilityIds(campaign && campaign.rosterClass ?
     campaign.rosterClass[i] : null).forEach(function (id) { out[id] = 1; });
   return out;
@@ -1129,6 +1166,8 @@ function mkUnit(team, kind, name, x, y, opts) {
     var r = skillRankOf(o.skills, sk.id);
     if (r > 0) skills[sk.id] = r;
   });
+  /* 将のクラス能力「軍律」は自動獲得（別枠・常時発動） */
+  baseClassAbilityIds(kind).forEach(function (id) { skills[id] = 1; });
   var st = computeUnitStats(kind, lv, skills, o.classId, o);
   var max = st.maxHp;
   var hp = Math.max(1, max + (o.hpStart || 0));
@@ -1343,16 +1382,17 @@ var FACE_BY_NAME = {
   "ガスト":"gusto", "兵士":"mob-soldier",
   "ヴォルネイ":"estria-knight", "ジャルク":"jark",
   "ガレス":"gares", "リゼット":"lizette", "王妃リゼット":"lizette",
-  "ディートリヒ":"dietrich", "ディートリヒ将軍":"dietrich",
+  "クラヴィス":"clavis", "クラヴィス将軍":"clavis",
   "巨人":"estria-giant", "防衛隊":"mob-soldier", "防衛隊長":"mob-soldier",
   "避難民":"mob-soldier", "船乗り":"mob-soldier", "水守り":"mob-soldier",
   "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier"
 };
 var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armor",
-  "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant" };
+  "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant",
+  "将":"clavis" };
 /* ブリーフィング会話の話者の陣営（顔リング・名前色用）。載っていない話者は自軍 */
 var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true,
-  "ディートリヒ":true, "ディートリヒ将軍":true, "巨人":true };
+  "クラヴィス":true, "クラヴィス将軍":true, "巨人":true };
 var faceImgs = {};
 function faceImg(key) {
   if (!key) return null;
@@ -1455,7 +1495,9 @@ function baseStandForName(name) {
 }
 /* 会話シーン用の腰上アップ＋表情差分（assets/bust/、透過WebP）。
    表情は normal（通常）/ serious（真剣・威圧）/ shock（驚き、ジャルクは
-   激怒）/ smile（笑顔、ヴォルネイは悲痛、ジャルクは嘲笑）。
+   激怒、クラヴィスは呆れ顔。驚かせる台詞は書かない）/
+   smile（笑顔、ヴォルネイは悲痛、ジャルクは嘲笑、
+   クラヴィスは歯を見せず口角だけ上がる）。
    伝令兵「兵士」は兜のフェイスガードを上げて顔が見える絵だが、
    表情差分は未作成のため normal のみ。
    差分のない話者・表情は null（talk.js が顔グラ表示にフォールバック） */
@@ -1465,7 +1507,7 @@ var BUST_BY_NAME = {
   "ガスト":"gusto", "兵士":"mob",
   "ヴォルネイ":"volney", "ジャルク":"jark",
   "ガレス":"gares", "リゼット":"lizette", "王妃リゼット":"lizette",
-  "ディートリヒ":"dietrich", "ディートリヒ将軍":"dietrich",
+  "クラヴィス":"clavis", "クラヴィス将軍":"clavis",
   "巨人":"giant"
 };
 var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
@@ -1473,7 +1515,7 @@ function bustForName(name, expr) {
   var key = BUST_BY_NAME[name];
   if (!key) return null;
   if (!BUST_EXPRS[expr] ||
-      ((key === "mob" || key === "dietrich" || key === "giant") &&
+      ((key === "mob" || key === "giant") &&
        expr !== "normal")) expr = "normal";
   return "assets/bust/" + key + "-" + expr + ".webp";
 }
@@ -1508,10 +1550,12 @@ var BUST_FRAME = {
   /* 第二章追加分（切り抜き後に実測。ガレス＝巨人族デザイン新規生成
      （灰色の肌・赤長髪・三つ編み赤髭・大槌。髭の傭兵素材は人間
      キャラとして別に温存）、リゼット＝準備済み素材、
-     ディートリヒ＝新規生成1枚、巨人＝ドルガン立ち絵の上半身） */
+     クラヴィス＝白龍鎧デザイン（通常単体の体に表情シートの顔を
+     合成。shock枠は驚きでなく呆れ顔。旧ディートリヒ画像は温存）、
+     巨人＝ドルガン立ち絵の上半身） */
   "gares":    { cx: 0.445, len: 305, eye: 0.205, ar: 0.765, f: 1.05 },
   "lizette":  { cx: 0.405, len: 360, eye: 0.275, ar: 0.725 },
-  "dietrich": { cx: 0.415, len: 315, eye: 0.174, ar: 0.817, f: 1.05 },
+  "clavis":   { cx: 0.405, len: 320, eye: 0.185, ar: 0.794, f: 1.05 },
   "giant":    { cx: 0.480, len: 330, eye: 0.200, ar: 0.910, f: 1.10 }
 };
 function bustFrameStyle(name) {
@@ -1549,7 +1593,7 @@ Object.keys(FACE_ENEMY_KIND).forEach(function (k) { faceImg(FACE_ENEMY_KIND[k]);
    戦術マップでは未選択・行動済み＝このアイコン、選択中（ドラッグ中含む）や
    敵の意図表示中＝顔グラへ、コインが裏返るように切り替える。 */
 var CLASS_ICON_BY_KIND = { "騎":"cavalry", "歩":"infantry", "弓":"archer",
-  "重":"armor", "術":"mage", "槍":"spear", "巨":"giant" };
+  "重":"armor", "術":"mage", "槍":"spear", "巨":"giant", "将":"general" };
 var classIconImgs = {};
 function classIconImg(kind, team) {
   var key = CLASS_ICON_BY_KIND[kind];

@@ -502,11 +502,11 @@ function helpCats() {
   var anyLv3 = !!(c && c.rosterLv.some(function (lv, i) {
     return lv >= CLASS_CHANGE_LV || rosterClass(i);
   }));
-  var typeRows = ["騎","歩","槍","弓","重","術","巨","増"].map(function (k) {
+  var typeRows = ["騎","歩","槍","弓","重","術","巨","将","増"].map(function (k) {
     var t = TYPE[k];
     return [k + " " + t.label, t.hp, t.atk, t.def, t.mv, t.rg];
   });
-  var matchRows = ["騎","歩","槍","弓","重","術","巨"].map(function (k) {
+  var matchRows = ["騎","歩","槍","弓","重","術","巨","将"].map(function (k) {
     var strong = (MATCH_STRONG[k] || []).map(function (x) {
       return TYPE[x].label; }).join("・") || "—";
     var weak = Object.keys(MATCH_STRONG).filter(function (a) {
@@ -646,7 +646,12 @@ function helpCats() {
      "<h3>兵種一覧（基本値）</h3>" +
      helpTable(["兵種", "兵数", "攻", "守", "移動", "射程"], typeRows) +
      "<p>兵数は指揮上限の基本値。個人差・Lv・スキル・クラスで変わる。" +
-     "移動・射程はマップ上の距離。増援隊は補充で出る弱い部隊。</p>"],
+     "移動・射程はマップ上の距離。増援隊は補充で出る弱い部隊。</p>" +
+     "<p><b>将（クラヴィス専用）：</b>相性の有利不利なし。クラス能力" +
+     "「軍律」（SP消費なし・別枠常時発動）の指揮効果で、金の破線" +
+     "（半径110）の中にいる同軍の他部隊は攻撃+3・防御+2。" +
+     "本人には効かない。敵将の指揮範囲に入った敵も強くなるので、" +
+     "範囲の外で戦うか、将を退かせるのが有効。</p>"],
     ["supply", "物資・補充", "物資と補充",
      "<ul>" +
      "<li>物資は毎ターンの収支で増減する（自軍はターン開始時、敵は敵ターン開始時。初ターンは減らない）。" +
@@ -1655,7 +1660,7 @@ function formationCardHTML(i, dep) {
   var classKey = CLASS_ICON_BY_KIND[r.kind];
   /* 兵科ミニバッジ（UI刷新フェーズ4素材）。未対応の兵科は従来アイコン */
   var kindBadge = { "騎":"cavalry", "歩":"infantry", "弓":"archer",
-    "重":"armor", "術":"mage", "槍":"spear", "巨":"giant" }[r.kind];
+    "重":"armor", "術":"mage", "槍":"spear", "巨":"giant", "将":"general" }[r.kind];
   return "<article class='formationCard" +
       (i === formationSelIndex ? " current" : "") + (on ? "" : " bench") +
       "' data-i='" + i + "' aria-label='" + r.name + t.label + "'>" +
@@ -1951,8 +1956,10 @@ function renderSkill() {
   /* クラス能力: CCで自動獲得・別枠常時発動。習得ボタン・SP表示・
      装備操作は付けず、共通スキル一覧とは分けて表示する */
   var classHtml = "<h3 class='skCat'>クラス能力（別枠・常時発動）</h3>";
-  if (cl) {
-    classHtml += "<div class='skClassList'>" + classAbilityIds(cl.id).map(function (id) {
+  var abilityIds = baseClassAbilityIds(r.kind)
+    .concat(cl ? classAbilityIds(cl.id) : []);
+  if (abilityIds.length) {
+    classHtml += "<div class='skClassList'>" + abilityIds.map(function (id) {
       var d = SKILL_BY_ID[id];
       return "<div class='skClassAbility'>" + skillIconHTML(d) + "<span><b>" + d.name +
         "</b><small>" + d.desc.replace(/／段階/g, "") +
@@ -2400,6 +2407,8 @@ function unitInfoHTML(u) {
       " Lv" + u.lv + "　兵" + u.hp + "/" + u.max +
       "　" + TERRAIN_NAME[t] + (tdef ? "(+" + tdef + ")" : ""),
     line2: "攻" + u.atk + " 守" + u.def + " 移" + u.mv + " 射" + u.rg +
+      (commandAura(u) ? "　指揮下:攻+" + COMMAND_ATK + "・守+" +
+        COMMAND_DEF : "") +
       (skillSummary(u.skills, false) ? "　技:" + skillSummary(u.skills, false) : "")
   };
 }

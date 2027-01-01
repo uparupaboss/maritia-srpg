@@ -260,8 +260,8 @@ function updateStrategyUI() {
           "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" :
          campaign.over.win && campaign.chapter === 2 ?
           (campaign.legitimacy >= 60 ?
-            "<br>ディートリヒ将軍は撤退を助けた。第三章で味方になるかもしれない。" :
-            "<br>正統性60以上で、ディートリヒ将軍が撤退を助ける結末になります。") :
+            "<br>クラヴィス将軍は撤退を助けた。第三章で味方になるかもしれない。" :
+            "<br>正統性60以上で、クラヴィス将軍が撤退を助ける結末になります。") :
           "");
     }
     if (end.hidden)
@@ -1425,6 +1425,17 @@ function draw() {
       g.setLineDash([]);
     });
   }
+  /* 将の指揮範囲（半径COMMAND_R。範囲内の同軍他部隊が攻+3・守+2）。
+     ZOCより大きく薄い金の破線で常時表示する */
+  units.forEach(function (u) {
+    if (u.kind !== "将" || u.hp <= 0) return;
+    if (typeof gimVisible === "function" && !gimVisible(u)) return;
+    g.setLineDash([3, 7]);
+    g.strokeStyle = u.team ? "rgba(232,184,75,0.55)" : "rgba(120,190,255,0.55)";
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(u.x, u.y, COMMAND_R, 0, 7); g.stroke();
+    g.setLineDash([]);
+  });
   /* 味方の封鎖線（選択中のみ、ZOC同士が接する味方を細く結ぶ） */
   if (sel && !sel.done) {
     var allies = units.filter(function (u) { return !u.team && !u.reinf; });

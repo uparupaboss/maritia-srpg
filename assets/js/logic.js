@@ -261,6 +261,9 @@ function normalizeCampaign(c, saveVersion) {
   if (c.chapter === 2) {
     c.ch2 = (c.ch2 && typeof c.ch2 === "object") ? c.ch2 : {};
     c.ch2.storySeen = c.ch2.storySeen || {};
+    /* 旧名ディートリヒ時代の初対面既読キーをクラヴィスへ引き継ぐ */
+    if (c.ch2.storySeen.dietrichMeet && !c.ch2.storySeen.clavisMeet)
+      c.ch2.storySeen.clavisMeet = true;
     ["navy","engineers","archers","equip"].forEach(function (k) {
       c.ch2[k] = !!c.ch2[k];
     });
@@ -600,7 +603,7 @@ function startBattle(nodeId, force) {
           guardBase:o.guard ? enemyHomeId : null,
           skills:enemySkillsFor(node, i, kind, !!o.guard, false) });
       if (o.fireArcher) e.fireArcher = true;
-      if (o.dietrich) e.dietrich = true;
+      if (o.clavis) e.clavis = true;
       if (o.giant) e.giant = true;
       units.push(e);
     });
@@ -967,16 +970,16 @@ function turnsLeft(team) {
 
 /* ---------- 戦闘 ---------- */
 /* 戦闘補正の順序（固定。並べ替えると数値が変わるので変えない）:
-   1) 基礎攻撃力 a.atk ＋ 自地形ボーナス（橋・街道・平地の地の利／クラス専用 terrainAtk）
+   1) 基礎攻撃力 a.atk ＋ 将の指揮効果（commandAura）＋ 自地形ボーナス（橋・街道・平地の地の利／クラス専用 terrainAtk）
    2) 対兵種ボーナス vsAtk ＋ 突撃ボーナス charge（ターン開始位置から60以上移動）
    3) 相性倍率（有利時のみ 1.3 + 0.15×相性強化 + fx.match を atk に乗算）
-   4) 防御側 def = b.def + terrainDefFor（地の利込み）+ vsDef、魔導（術）は def を半減
+   4) 防御側 def = b.def + 将の指揮効果 + terrainDefFor（地の利込み）+ vsDef、魔導（術）は def を半減
    5) 増援補正（防御側が増援なら atk×1.15）と最低保証 Math.max(6, ...) */
 function damageOf(a, b) {
   var afx = unitFx(a), bfx = unitFx(b);
   var at = terrainAt(a.x, a.y);
-  /* 1) 基礎＋自地形 */
-  var atk = a.atk;
+  /* 1) 基礎＋指揮効果＋自地形 */
+  var atk = a.atk + (commandAura(a) ? COMMAND_ATK : 0);
   if (at === "tower") atk += 4;   // 弓櫓からの射撃
   if (at === "bridge") atk += 4 * unitSkill(a, "bridge");   // 橋・狭路の地の利
   if (at === "plain" || at === "road") atk += 3 * unitSkill(a, "plain"); // 平原の地の利
@@ -988,7 +991,8 @@ function damageOf(a, b) {
   if (matchOf(a, b) > 0)
     atk *= 1.3 + 0.15 * unitSkill(a, "match") + (afx.match || 0); // 相性有利＋強化
   /* 4) 防御側（地形防御・対兵種防御込み）／魔導半減 */
-  var def = b.def + terrainDefFor(b, terrainAt(b.x, b.y));
+  var def = b.def + (commandAura(b) ? COMMAND_DEF : 0) +
+    terrainDefFor(b, terrainAt(b.x, b.y));
   if (bfx.vsDef && bfx.vsDef[a.kind]) def += bfx.vsDef[a.kind];
   if (a.kind === "術") def *= 0.5;                    // 魔導は防御を半分無視
   /* 5) 増援補正＋最低保証 */
@@ -1278,26 +1282,26 @@ function applyHit(a, b, scale) {
   stateVer++;
   return dmg;
 }
-function gimDietrichWithdraw() {
-  var d = units.filter(function (u) { return u.dietrich; })[0];
+function gimClavisWithdraw() {
+  var d = units.filter(function (u) { return u.clavis; })[0];
   if (d && d.hp > 0 && d.hp <= d.max * 0.3) {
     units = units.filter(function (u) { return u !== d; });
     if (intentEnemy === d) intentEnemy = null;
     addEffect(d.x, d.y - d.r - 10, "撤退", "#ffd166", true, { pop:true });
-    say("ディートリヒ将軍は兵を引いた。", true);
+    say("クラヴィス将軍は兵を引いた。", true);
     stateVer++;
   }
 }
 function doAttack(a, b) {
   applyHit(a, b, 1);
-  gimDietrichWithdraw();
+  gimClavisWithdraw();
   se("hit", { kind: a.kind, advantage: matchOf(a, b) > 0, ko: b.hp <= 0 });
   if (b.hp > 0 && units.indexOf(b) >= 0 && inAttackRange(b, a)) {
     applyHit(b, a, 0.6);   // 反撃（6割）
     if (window.__FAST) se("hit", { counter: true });
     else setTimeout(function () { se("hit", { counter: true }); }, 240);
   }
-  gimDietrichWithdraw();
+  gimClavisWithdraw();
   checkCaptures();
   checkEnd();
 }
