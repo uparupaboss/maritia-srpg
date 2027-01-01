@@ -149,7 +149,11 @@ var NODES_CH2_DEF = [
     allySlots:[[65,600],[130,630],[195,590],[260,630],[320,600]],
     enemies:[["槍",45,240],["重",230,230],["弓",330,250],["歩",180,110],
              ["騎",300,100]],
-    gim:{ ferry:{ south:[110,400,70,45], north:[110,250,70,45],
+    /* 舟着き場は川から離れた側へ広く取る。到着地点（southTo/northTo）は
+       川際で、画面高が低い実機ではy換算で川に近づき、大きい部隊が
+       入れない帯（clearRad不足）に入って移動不能になるため、実際の
+       上陸位置は gimDoAction がこの範囲内の進入可能セルへ寄せる */
+    gim:{ ferry:{ south:[110,395,70,95], north:[110,205,70,90],
                   southTo:[145,422], northTo:[145,272] } },
     story:"リーナ「大河です。橋は2本、狭い方と広い方。それと、渡し舟が1艘」<br>" +
           "アレン「舟は1ターンに1隊だけだ。橋で敵を引きつけ、舟で裏へ回す」<br>" +
@@ -185,7 +189,7 @@ var NODES_CH2_DEF = [
     loseText:"南の<b>港</b>陥落／避難民が2列未満しか残らない／マリティア軍全滅／物資切れ（撤退も可）",
     guide:["避難民の護衛",
       "緑の避難民は毎ターン港へ向かいます。街角を塞いで道を守りましょう。\n大槌の傭兵ガレスも加勢しています。巨人には彼が有効です。"],
-    trait:"避難民の列が港へ向かう。街角を塞いで列を切らせない。港では傭兵が巨人と戦っている。",
+    trait:"避難民の列が港へ向かう。街角を塞いで列を切らせない。港では巨人が暴れている。",
     bases:[["港","castle",0,238,612,104,88],
            ["港町の市場","town",2,150,450,90,70],
            ["西の倉庫","town",0,0,612,104,88], ch2Goal("討伐軍本陣")],
@@ -904,8 +908,24 @@ function gimDoAction(u, act) {
   if (!act) return false;
   if (act.id === "ferry" || act.id === "ferryBack") {
     var to = act.id === "ferry" ? gim.ferry.northTo : gim.ferry.southTo;
-    var dest = { x:to[0], y:to[1] * YS };
-    if (!freeSpot(dest, u)) {
+    var rect = act.id === "ferry" ? gim.ferry.north : gim.ferry.south;
+    var nominal = { x:to[0], y:to[1] * YS };
+    /* 上陸位置は舟着き場の範囲内で、この部隊が通常移動で入れる
+       セル（clear かつ clearRad が部隊の大きさ分ある）のうち
+       到着地点に最も近い所。名目上の到着地点は川際で、画面高が
+       低い実機ではy換算で川に近づき、Lv5以上の大きい部隊は
+       周囲のセル全てが clearRad 不足で進入不可になり、渡った先で
+       舟で戻る・待機・補充しかできなくなっていた（H460以下で再現）。
+       範囲内に上陸できるセルが無ければ従来どおり塞がり扱い */
+    var radNeed = Math.min(u.r - 6, 34), dest = null, bestD = 1e18;
+    for (var fk = 0; fk < GW * GH; fk++) {
+      if (!clear[fk] || clearRad[fk] < radNeed) continue;
+      var fp = cellPos(fk);
+      if (!gimRectContains(rect, fp.x, fp.y) || !freeSpot(fp, u)) continue;
+      var fd = dist(fp, nominal);
+      if (fd < bestD) { bestD = fd; dest = fp; }
+    }
+    if (!dest) {
       say("対岸の舟着き場が塞がっている。", true); se("error");
       return false;
     }

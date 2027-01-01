@@ -478,6 +478,15 @@ function field(starts, maxCost, unit, useZoc) {
   }
   var startSet = {};
   starts.forEach(function (k) { d[k] = 0; startSet[k] = true; push(k, 0); });
+  /* 大きい部隊が入れる幅（clearRad）の下限。開始セル自体がその幅に
+     満たない場所（舟の上陸・潮の押し戻し・画面高変更で川際の帯に
+     入った等）にいる場合は、下限を開始セルの幅まで緩めて脱出できる
+     ようにする。緩めても開始地点より狭い場所へは入れないので、
+     狭路の封鎖や大きい部隊の通りにくさは変わらない */
+  var radNeed = unit ? Math.min(unit.r - 6, 34) : 0;
+  if (unit) starts.forEach(function (k) {
+    radNeed = Math.min(radNeed, clearRad[k]);
+  });
   /* スキル「突破陣形」（コスト4・装備枠使用）装備中は敵のZOC足止めと
      敵部隊の衝突を受けずに通過できる。味方の衝突は別途受ける。 */
   var pierce = !!(useZoc && unit && unitSkill(unit, "breakthrough"));
@@ -543,7 +552,7 @@ function field(starts, maxCost, unit, useZoc) {
       if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
       var nk = y * GW + x;
       if (!clear[nk]) continue;
-      if (unit && !startSet[nk] && clearRad[nk] < Math.min(unit.r - 6, 34)) continue;
+      if (unit && !startSet[nk] && clearRad[nk] < radNeed) continue;
       if (useZoc && !startSet[nk] && blockGrid[nk]) continue;
       if (allyBlock && !startSet[nk] && allyBlock[nk]) continue;
       var nv = v + S * Math.hypot(DIRS[n][0], DIRS[n][1]) * terrainCostFor(unit, grid[nk]);
