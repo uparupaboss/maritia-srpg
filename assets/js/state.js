@@ -227,10 +227,10 @@ var TEMPLATES = { river:terrainRiver, road:terrainRoad, mountain:terrainMountain
    南東の沼地は円形要塞・見張り塔のどちらからも行ける寄り道。
    要素は段階解放（unlock）。 */
 var NODES = [
-  { id:0, name:"遠征軍野営地", icon:"街", x:82, y:438, route:"出発地点", template:null,
+  { id:0, name:"遠征軍野営地", icon:"街", x:82, y:438, template:null,
     incomeFood:35, incomeMen:16,
     trait:"共同遠征のため進軍中、合流するはずだったエストリア軍の攻撃を受け、包囲されたマリティア遠征軍の野営地。退路は断たれた。包囲を突破し、北東のエストリア城を目指す。" },
-  { id:1, name:"川辺の村", icon:"街", x:142, y:316, route:"第1段階・基本", template:"road", tier:1, deployMax:7,
+  { id:1, name:"川辺の村", icon:"街", x:142, y:316, template:"road", tier:1, deployMax:7,
     fieldBg:"assets/field-village.webp",
     enemyCount:3, enemyFood:240, enemyMen:50, rewardFood:120, rewardMen:50, par:6,
     incomeFood:25, incomeMen:9, objName:"川辺の村", capFood:320, capMen:150,
@@ -245,7 +245,7 @@ var NODES = [
            "アレン@serious「家には手を出すな。我々は略奪者ではない」<br>" +
            "リーナ「はい。敵の前哨は三隊。正面を避けて、隙を狙います」<br>" +
            "アレン@serious「行くぞ。ここが帰り道の一歩目だ」" },
-  { id:2, name:"石橋の関", icon:"橋", x:80, y:254, route:"第2段階・封鎖", template:"river", tier:1, deployMax:7,
+  { id:2, name:"石橋の関", icon:"橋", x:80, y:254, template:"river", tier:1, deployMax:7,
     fieldBg:"assets/field-bridge.webp",
     enemyCount:4, enemyFood:260, enemyMen:70, rewardFood:80, rewardMen:50, par:7,
     incomeFood:15, incomeMen:7, objName:"石橋の砦", capFood:320, capMen:150, unlock:"intent",
@@ -260,7 +260,7 @@ var NODES = [
            "バルド@smile「盾を並べて通せんぼか。俺の得意分野だ」<br>" +
            "アレン@serious「敵の動きをよく見ろ。焦って飛び出すな」<br>" +
            "バルド@serious「任せろ。一人も通さねえ」" },
-  { id:3, name:"円形要塞", icon:"砦", x:212, y:212, route:"第3段階・補充", template:"plain", tier:2, deployMax:7,
+  { id:3, name:"円形要塞", icon:"砦", x:212, y:212, template:"plain", tier:2, deployMax:7,
     fieldBg:"assets/field-fortress.webp",
     enemyCount:5, enemyFood:240, enemyMen:100, rewardFood:100, rewardMen:70, par:7,
     incomeFood:20, incomeMen:12, objName:"円形要塞", capFood:320, capMen:150,
@@ -277,7 +277,7 @@ var NODES = [
            "アレン@shock「どこの紋章だ？」<br>" +
            "セオ@serious「……聖フェルラーン。宗主国のものだと」<br>" +
            "アレン@serious「噂だけでは決められない。真意は城で聞く」" },
-  { id:4, name:"東の見張り塔", icon:"塔", x:328, y:206, route:"寄り道・地形", template:"mountain", tier:2, deployMax:7, detour:true,
+  { id:4, name:"東の見張り塔", icon:"塔", x:328, y:206, template:"mountain", tier:2, deployMax:7, detour:true,
     fieldBg:"assets/field-watchtower.webp",
     enemyCount:5, enemyFood:240, enemyMen:90, rewardFood:90, rewardMen:60, par:9,
     incomeFood:15, incomeMen:9, objName:"見張り塔", capFood:340, capMen:150,
@@ -291,7 +291,7 @@ var NODES = [
            "アレン@smile「なら、数で押されることはない」<br>" +
            "リーナ「森に入れば守りやすくなります。弓も隠せます」<br>" +
            "アレン@smile「地形を味方につける。案内を頼む」" },
-  { id:5, name:"北の農地", icon:"街", x:152, y:138, route:"寄り道・補給", template:"plain", tier:2, deployMax:7, detour:true,
+  { id:5, name:"北の農地", icon:"街", x:152, y:138, template:"plain", tier:2, deployMax:7, detour:true,
     fieldBg:"assets/field-farm.webp",
     enemyCount:4, enemyFood:240, enemyMen:90, rewardFood:180, rewardMen:40, par:6,
     incomeFood:35, incomeMen:7, objName:"農地の村", capFood:340, capMen:150,
@@ -305,7 +305,7 @@ var NODES = [
            "セオ@serious「徴発が過ぎれば、民の支持を失います」<br>" +
            "バルド@smile「じゃあ、まず敵を追い払って恩を売るか」<br>" +
            "セオ@smile「言い方はともかく、順番は正しいです」" },
-  { id:6, name:"南東の沼地", icon:"沼", x:284, y:514, route:"寄り道・沼地", template:"wetland", tier:3, deployMax:7, detour:true, recruit:"gusto",
+  { id:6, name:"南東の沼地", icon:"沼", x:284, y:514, template:"wetland", tier:3, deployMax:7, detour:true, recruit:"gusto",
     fieldBg:"assets/field-swamp.webp",
     enemyCount:4, enemyFood:260, enemyMen:80, rewardFood:70, rewardMen:70, par:8,
     incomeFood:8, incomeMen:6, objName:"沼地の砦", capFood:280, capMen:130,
@@ -319,7 +319,7 @@ var NODES = [
            "アレン@serious「持ち込める物資は少ないぞ」<br>" +
            "ルグナー@serious「長居はできん。浅瀬を避け、最短で叩く」<br>" +
            "アレン@serious「わかった。短期決戦で切り抜ける」" },
-  { id:7, name:"エストリア城", icon:"城", x:312, y:80, route:"最終段階・総合戦", template:"final", tier:3, deployMax:7,
+  { id:7, name:"エストリア城", icon:"城", x:312, y:80, template:"final", tier:3, deployMax:7,
     fieldBg:"assets/field-castle.webp",
     enemyCount:5, enemyFood:290, enemyMen:100, rewardFood:0, rewardMen:0, par:10,
     guard:true, general:"both", incomeFood:40, incomeMen:20, objName:"エストリア城",

@@ -157,7 +157,6 @@ function updateStrategyUI() {
   /* 詳細（縦画面はタップで案内ウインドウ、横画面は左パネルに常時表示） */
   var detailLines = [];
   if (known) {
-    detailLines.push(node.route);
     detailLines.push(nodeStatusText(node));
     if (node.template && !owned)
       detailLines.push("敵" + node.enemyCount + "隊／最大出撃" +
@@ -177,9 +176,8 @@ function updateStrategyUI() {
     detailLines.push("前線以外は敵情報が伏せられています。" +
       "斥候を放つか、前線が近づけば分かります。");
   }
-  nodeDetailTitle = node.name + (known ? "（" + node.route + "）" : "");
-  /* 詳細ウインドウでは題名と重なる段階表示（先頭行）を省く */
-  nodeDetailText = (known ? detailLines.slice(1) : detailLines).join("\n");
+  nodeDetailTitle = node.name;
+  nodeDetailText = detailLines.join("\n");
   var html = "<div class='nodeMain'><div class='nodeText'>" +
     "<div class='l1'><span class='nm'>" + node.name + "</span>" +
     (scoutBtn ? "" : "<span class='st st-" + stCls + "'>" + stText + "</span>") +

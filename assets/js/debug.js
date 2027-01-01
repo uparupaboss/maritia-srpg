@@ -88,7 +88,7 @@ function debugRefresh(full) {
     var owned = !!campaign.owned[n.id];
     return "<div class='dbgNode'><span class='nm'>" + n.id + " " + n.name +
       "<span class='st" + (owned ? " owned" : "") + "'>" +
-      (owned ? "制圧済み" : "未制圧") + "・" + n.route + "</span></span>" +
+      (owned ? "制圧済み" : "未制圧") + "</span></span>" +
       "<button data-dbg='battle' data-id='" + n.id + "'>戦闘へ</button>" +
       "<button data-dbg='own' data-id='" + n.id + "'>" +
       (owned ? "解除" : "制圧する") + "</button></div>";
