@@ -297,7 +297,7 @@ function debugAction(act, btn) {
     debugHideOverlays();
     if (act === "chapter2") {
       startChapter2({ debug:true });
-      debugMsg = "第二章へ跳んだ（追跡隊はセオ・バルド・ノア）。";
+      debugMsg = "第二章へ跳んだ（追跡隊はセオ・ボルグ・ノア）。";
     } else {
       resetCampaign();
       debugMsg = "第一章の最初へ戻した。";

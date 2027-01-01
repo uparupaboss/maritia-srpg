@@ -324,8 +324,8 @@ var NODES_CH2_DEF = [
              ["弓",80,210],["弓",310,210]],
     gim:{ goalRect:[135,8,120,72] },
     story:"アレン@serious「王城だ。城門に1隊届けばいい。全滅させる必要はない」<br>" +
-          "ディートリヒ@serious「最後の防衛線だ。……アレン、その偽の使者の話、まだ信じられぬ」<br>" +
-          "アレン「信じなくていい。だが、民を巻き込むな。将軍もそう思っているはずだ」<br>" +
+          "ディートリヒ@serious「最後の防衛線だ。……アレン、疑いは晴れておらぬ。だが、剣を鈍らせるわけにもいかぬ」<br>" +
+          "アレン「分かっています。ですが将軍、民だけは巻き込まないでください」<br>" +
           "ディートリヒ「……来い。道は、剣で開けてみせろ」" }
 ];
 NODES_CH2 = NODES_CH2_DEF;
@@ -358,7 +358,7 @@ var CH2_TALK = {
     ch2Narr("謎は深まった。だが、立ち止まる時間はない。王都への道を急ぐ。")
   ],
   dietrichMeet: [
-    ch2Narr("戦いの後、対岸にフェルラーンの旗が立った。討伐軍の指揮官、ディートリヒ将軍である。"),
+    ch2Narr("戦いの後、戦場の向こうにフェルラーンの旗が立った。討伐軍の指揮官、ディートリヒ将軍である。"),
     ch2Line("ディートリヒ将軍","serious","アレンか。王子は死んだ。言い分は剣を置いてから聞く"),
     ch2Line("アレン","shock","王子が……死んだ？　セレーネ様はどうなったのです"),
     ch2Line("ディートリヒ将軍","serious","妃と姫は行方知れず。王子殺害の疑いがかかっている。引き渡しが我らの任務だ"),
@@ -497,8 +497,9 @@ function startChapter2(opts) {
   campaignMsgUrgent = true;
   showStrategy();
   if (o.debug) {
-    /* デバッグ直行: 追跡隊は既定（セオ・バルド・ノア）で即開始 */
-    setPursuit([theoIndex(), 3, 6]);
+    /* デバッグ直行: 追跡隊は既定（セオ・ボルグ・ノア）で即開始。
+       バルドは本隊固定なので追跡隊に入れない */
+    setPursuit([theoIndex(), 5, 6]);
     updateStrategyUI(); drawStrategy();
     return;
   }
@@ -526,9 +527,11 @@ function renderPursuitSelect() {
     "<div><b>セオ</b>（隊長・固定）<br><small>国王を追い、嘘の出どころを探る</small></div></div>" +
     "<p class='pursuitNote'>追跡隊に加える2人を選んでください。" +
     "追跡隊は第二章で出撃できませんが、本隊の半分の経験値が入ります。" +
-    "アレンは本隊を率います。</p><div class='pursuitGrid'>";
+    "アレン・リーナ・バルドは本隊に残ります。</p><div class='pursuitGrid'>";
   availableRosterIndices().forEach(function (i) {
-    if (i === theo || i === allenIndex()) return;
+    /* アレン・リーナ・バルドは本隊固定（台詞と火計に必要） */
+    if (i === theo || i === allenIndex() ||
+        ALLY_ROSTER[i].name === "リーナ" || ALLY_ROSTER[i].name === "バルド") return;
     var r = ALLY_ROSTER[i];
     var on = pursuitPick.indexOf(i) >= 0;
     html += "<button class='pursuitPick" + (on ? " on" : "") +
