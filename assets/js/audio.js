@@ -84,6 +84,25 @@ var SE = (function () {
            type, vol, i * step);
     });
   }
+  /* 折れ線エンベロープのゲイン（pts = [[開始からの秒, 音量], …]） */
+  function envGain(c, t, pts) {
+    var g = c.createGain();
+    g.gain.setValueAtTime(pts[0][1], t + pts[0][0]);
+    for (var i = 1; i < pts.length; i++)
+      g.gain.linearRampToValueAtTime(pts[i][1], t + pts[i][0]);
+    return g;
+  }
+  /* 金属の倍音1本（pts = [[秒, 音量比], …]、volで全体を縮尺） */
+  function partial(c, t, freq, vol, pts) {
+    var osc = c.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    var g = envGain(c, t, pts.map(function (p) {
+      return [p[0], Math.max(0.0001, p[1] * vol)];
+    }));
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + pts[pts.length - 1][0] + 0.02);
+  }
   var sfx = {
     /* UI */
     select: function () { tone(560, 740, 0.055, "triangle", 0.22); },
@@ -144,6 +163,31 @@ var SE = (function () {
       [0, 0.18, 0.36, 0.45, 0.54].forEach(function (d) {
         tone(105, 55, 0.12, "triangle", 0.3, d);
       });
+    },
+    /* 進軍ボタン専用（約0.48秒）: 剣のチャキッ。
+       ユーザー指定WAV（sword-chaki-user.wav）の解析再現——
+       チャ（0〜0.09秒、921/1830/3100Hzの金属音＋擦れ）→
+       キッ（0.10秒から2479/3720Hzが鳴って減衰）。
+       連打の多重再生は play 側で止める */
+    shingun: function () {
+      var c = ensure(); if (!c) return;
+      var t = c.currentTime;
+      noise(0.06, 2600, 1100, "bandpass", 0.3, 0, 1.4);
+      partial(c, t, 921, 0.34,
+        [[0, 0], [0.004, 1], [0.03, 0.45], [0.06, 0.16], [0.1, 0]]);
+      partial(c, t, 1830, 0.17,
+        [[0, 0], [0.004, 1], [0.025, 0.4], [0.05, 0.12], [0.09, 0]]);
+      partial(c, t, 3100, 0.09,
+        [[0, 0], [0.004, 1], [0.02, 0.35], [0.05, 0.08], [0.08, 0]]);
+      noise(0.03, 5000, 8000, "highpass", 0.18, 0.1, 0.8);
+      partial(c, t + 0.1, 2479, 0.32,
+        [[0, 0], [0.003, 1], [0.05, 0.62], [0.12, 0.3], [0.22, 0.12],
+         [0.38, 0]]);
+      partial(c, t + 0.1, 3720, 0.17,
+        [[0, 0], [0.003, 1], [0.05, 0.62], [0.12, 0.3], [0.22, 0.12],
+         [0.38, 0]]);
+      partial(c, t + 0.1, 1179, 0.13,
+        [[0, 0], [0.003, 1], [0.03, 0.35], [0.07, 0]]);
     },
     rest: function () { arp([392, 523, 659], 0.4, "sine", 0.14, 0.14); },
 
@@ -220,9 +264,15 @@ var SE = (function () {
       });
     }
   };
+  var lastShingunAt = -Infinity;   /* 進軍SEの再トリガー防止（0.5秒） */
   return {
     play: function (name) {
       if (!enabled || !sfx[name]) return false;
+      if (name === "shingun") {
+        var now = Date.now();
+        if (now - lastShingunAt < 500) return false;
+        lastShingunAt = now;
+      }
       try { sfx[name](); } catch (e) { return false; }
       return true;
     },
@@ -241,21 +291,21 @@ var SE_ALIAS = { place: "step", warn: "error", hurt: "hit", spawn: "reinforce",
                  lose: "defeatEnd", heal: "confirm" };
 function sePlayOne(name, opts) {
   if (SE.names().indexOf(name) < 0) return false;
+  if (!SE.play(name)) return false;   /* 再生中ガード等で鳴らなければ記録しない */
   seLog.push({ kind: name, opts: opts || {} });
   if (seLog.length > 100) seLog.shift();
-  SE.play(name);
   return true;
 }
 function se(kind, opts) {
-  if (!seOn || !SE.isEnabled()) return;
+  if (!seOn || !SE.isEnabled()) return false;
   var o = opts || {};
   if (kind === "hit" && (o.kind || o.advantage || o.ko)) {
     sePlayOne(o.kind === "弓" ? "bow" : o.kind === "術" ? "magic" : "attack", o);
     if (o.advantage) sePlayOne("crit", o);
     if (o.ko) sePlayOne("defeat", o);
-    return;
+    return true;
   }
-  sePlayOne(SE_ALIAS[kind] || kind, o);
+  return sePlayOne(SE_ALIAS[kind] || kind, o);
 }
 /* 兵科から移動音・足音・選択音の名前を引く */
 function moveSeName(u, tick) {

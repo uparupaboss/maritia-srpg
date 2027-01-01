@@ -1005,7 +1005,9 @@ document.getElementById("cutinOverlay").addEventListener("pointerdown", function
 /* ---------- 行軍線（戦略〜戦術のつながり） ----------
    進軍時は現在地から進軍先へ、帰還時は逆向きに、金色の線が伸びて
    旗が移動してから画面が切り替わる。約0.95秒・タップでスキップ可。
-   reduced-motionでは短い表示だけ、__FASTでは即時。判定には触れない */
+   reduced-motionでは短い表示だけ、__FASTでは即時。判定には触れない。
+   音は既定で行軍太鼓。進軍ボタン経由だけ opts.sound="shingun" で
+   専用SE（剣のチャキッ、約0.48秒）に置き換える */
 var marchState = null, marchRaf = null;
 function finishMarch() {
   if (!marchState) return;
@@ -1027,8 +1029,8 @@ function cancelMarch() {
   document.getElementById("marchOverlay").hidden = true;
   document.body.classList.remove("marching");
 }
-function playMarch(fromId, toId, label, done) {
-  se("marchDrum");
+function playMarch(fromId, toId, label, done, opts) {
+  se(opts && opts.sound ? opts.sound : "marchDrum");
   var from = NODES[fromId], to = NODES[toId];
   if (!from || !to || fromId === toId || window.__FAST ||
       screenMode !== "strategy") {
@@ -2457,10 +2459,10 @@ document.getElementById("attackBtn").addEventListener("click", function () {
     campaign.current :
     nodeAdj(node.id).filter(function (id) { return campaign.owned[id]; })[0];
   SE.unlock();
-  se("confirm");
+  /* 進軍ボタンだけ専用SE。決定音・行軍太鼓とは重ねない */
   playMarch(fromId, node.id, "進軍 — " + node.name + "へ", function () {
     startBattle(node.id);
-  });
+  }, { sound: "shingun" });
 });
 document.getElementById("restBtn").addEventListener("click", function () {
   restCampaign();

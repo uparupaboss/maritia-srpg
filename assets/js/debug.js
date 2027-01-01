@@ -257,9 +257,10 @@ function debugAction(act, btn) {
   if (act === "fx-se") {
     var seName = btn.getAttribute("data-se");
     SE.unlock();
-    se(seName);
-    debugMsg = seOn ? "SE「" + seName + "」を再生した。" :
-                      "SEオフのため無音（SE「" + seName + "」）。";
+    var sePlayed = se(seName);
+    debugMsg = !seOn ? "SEオフのため無音（SE「" + seName + "」）。" :
+      sePlayed ? "SE「" + seName + "」を再生した。" :
+      "SE「" + seName + "」は再生中のため再トリガーしなかった。";
     debugRefresh(false);
     return;
   }
