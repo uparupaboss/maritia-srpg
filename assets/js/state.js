@@ -1294,7 +1294,7 @@ var ALLY_ROSTER = [
   { kind:"騎", name:"カイ",   atk:2 },
   { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" },
   /* 第二章・港町ルミナで加入する傭兵（仮名）。能力目安165/50/20/84/78、
-     重装・巨人特攻（matchOf）。絵は髭の傭兵の準備素材 */
+     重装・巨人特攻（matchOf）。絵は巨人族デザイン（灰色の肌・赤長髪） */
   { kind:"歩", name:"ガレス",   hp:-5, atk:2, def:-3, mv:-8, recruit:"gares" }
 ];
 var RECRUIT_ID = "gusto";
@@ -1318,7 +1318,7 @@ function inPursuit(i) {
 /* 加入前キャラはロスターに存在しても使えない（編成・出撃・集計の対象外） */
 function rosterAvailable(i) {
   var r = ALLY_ROSTER[i];
-  return !!r && (!r.recruit || isRecruited());
+  return !!r && (!r.recruit || isRecruited(r.recruit));
 }
 function availableRosterIndices() {
   var out = [];
@@ -1505,10 +1505,11 @@ var BUST_FRAME = {
   "mob":    { cx: 0.462, len: 308, eye: 0.297, ar: 0.889 },
   "volney": { cx: 0.350, len: 260, eye: 0.159, ar: 1.126 },
   "jark":   { cx: 0.506, len: 280, eye: 0.168, ar: 1.104, f: 1.05 },
-  /* 第二章追加分（切り抜き後に実測。ガレス＝髭の傭兵素材、
-     リゼット＝準備済み素材、ディートリヒ＝新規生成1枚、
-     巨人＝ドルガン立ち絵の上半身） */
-  "gares":    { cx: 0.468, len: 306, eye: 0.186, ar: 1.075, f: 1.05 },
+  /* 第二章追加分（切り抜き後に実測。ガレス＝巨人族デザイン新規生成
+     （灰色の肌・赤長髪・三つ編み赤髭・大槌。髭の傭兵素材は人間
+     キャラとして別に温存）、リゼット＝準備済み素材、
+     ディートリヒ＝新規生成1枚、巨人＝ドルガン立ち絵の上半身） */
+  "gares":    { cx: 0.445, len: 305, eye: 0.205, ar: 0.765, f: 1.05 },
   "lizette":  { cx: 0.405, len: 360, eye: 0.275, ar: 0.725 },
   "dietrich": { cx: 0.415, len: 315, eye: 0.174, ar: 0.817, f: 1.05 },
   "giant":    { cx: 0.480, len: 330, eye: 0.200, ar: 0.910, f: 1.10 }
