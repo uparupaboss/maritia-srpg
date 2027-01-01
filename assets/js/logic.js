@@ -26,6 +26,7 @@ function resetCampaign(noPrologue) {
     spBonus: ALLY_ROSTER.map(function () { return 0; })
   };
   debugTainted = false;   /* 新規キャンペーンはデバッグ変更を引き継がない */
+  bgmClearResultHold();
   cancelMarch(); legitPulsePending = 0;
   battleNode = null; battleConcluded = false;
   levelUpQueue = []; levelUpCurrent = null;
@@ -359,6 +360,7 @@ function loadGame() {
   if (!data) { se("error"); return false; }
   campaign = normalizeCampaign(data.campaign, data.v);
   debugTainted = false;   /* セーブ内容に戻ったので書込停止を解除 */
+  bgmClearResultHold();
   cancelMarch(); legitPulsePending = 0;
   campaign.deployed = deployedIndices();
   seenGuides = data.seenGuides || {};
@@ -603,6 +605,7 @@ function startBattle(nodeId, force) {
   document.getElementById("helpOverlay").hidden = false;
   openSortieTalk(node);
   enemyTurnActive = false;
+  bgmClearResultHold();
   bgmSetScene(node.id === 7 ? "boss" : "field");
   say(node.name + "攻略戦：北の" + BASES[enemyHomeId].name + "を制圧せよ。");
   syncUI(); draw();
@@ -659,8 +662,9 @@ function fillBriefing() {
     "<details class='briefStory'><summary>出撃前の会話を読む</summary>" + storyHTML(node.story) + "</details>";
   document.getElementById("startBtn").textContent = battleStarted ? "閉じる" : "開始";
 }
+/* 戻り値は戦後表示の有無（結果BGMをいつ区切るかの判定用。ui.js） */
 function concludeBattle() {
-  if (!over || battleConcluded || !battleNode) return;
+  if (!over || battleConcluded || !battleNode) return null;
   battleConcluded = true;
   var node = battleNode, win = over.win;
   /* 損耗・物資・予備兵を持ち帰る */
@@ -791,6 +795,13 @@ function concludeBattle() {
   } else {
     afterMarch();
   }
+  return {
+    recruitedNow: recruitedNow,
+    guidePending: !!(wonNode &&
+      ((wonNode.id === 3 && !seenGuides.route) ||
+       (wonNode.id === 7 && !seenGuides.clear))),
+    campaignOver: !!campaign.over
+  };
 }
 
 function retreatBattle() {
@@ -798,8 +809,8 @@ function retreatBattle() {
   over = { win:false, reason:"retreat", text:"マリティア軍は撤退しました。", retreat:true };
   sel = null; reach = null; intentEnemy = null;
   say("撤退…損耗を持ち帰って戦略マップへ戻る。", true);
+  bgmStartResult(false, false);   /* 敗北曲を結果画面の間保持 */
   showBattleResult();   /* 撤退は紋章なし・RETREATリボン（ui.js） */
-  bgmSetScene("defeat");
   syncUI(); draw();
 }
 
@@ -866,13 +877,23 @@ function gainExp(u, amount) {
     (1 + 0.25 * unitSkill(u, "exp") + (unitFx(u).expPct || 0))); // 経験値アップ＋クラス
   u.exp += amount;
   var levelSounded = false;
+  /* 戦後の勝利経験値は勝利BGM（同じ曲のループ）に吸収し、
+     ジングルを重ねない。章クリアの ending 中も同様。
+     BGMオフ時は従来どおりSEで知らせる。吸収した分は
+     sounded=false のまま queue し、編成へ抜けて結果BGMが
+     終わった後に表示される場合は ui.js 側で鳴らし直す */
+  var absorbLevelJingle = bgmOn &&
+    (bgmResultHoldActive() ||
+     !!(over && over.win && battleNode && battleNode.id === 7));
   while (u.lv < LV_MAX && u.exp >= expNeed(u.lv)) {
     u.exp -= expNeed(u.lv);
     u.lv++;
     u.max += LV_STEP;                  /* 指揮能力↑: 扱える兵数上限が増える */
     u.r = radiusForUnit(u.lv, u.skills) + (unitFx(u).r || 0); /* 少しだけ大きくなる（密集陣形で抑制可） */
     addEffect(u.x, u.y - u.r - 16, "Lv" + u.lv + "！", "#ffe066", true);
-    if (!levelSounded) { bgmJingleOrSe("levelUp"); levelSounded = true; }
+    if (!levelSounded && !absorbLevelJingle) {
+      bgmJingleOrSe("levelUp"); levelSounded = true;
+    }
     if (!u.team) {
       levelUpLog.push(unitTitle(u) + " Lv" + u.lv);
       /* rosterLvを先に同期してから大きなウインドウで知らせる */
@@ -1330,7 +1351,9 @@ function checkEnd() {
     over = { win: true, reason: "enemySupply", text: "エストリアの物資が尽き、エストリア軍は撤退しました。" };
   if (over) {
     enemyTurnActive = false;
-    bgmSetScene(over.win ? "ending" : "defeat");
+    /* 戦闘曲を下げて勝利／敗北曲へ。章クリア戦だけ ending 維持 */
+    bgmStartResult(over.win,
+      !!(over.win && battleNode && battleNode.id === 7));
     sel = null; reach = null; intentEnemy = null;
     say((over.win ? "勝利！" : "敗北…") + over.text, true);
     showBattleResult();   /* 額縁・チップ・3段階演出（着地音含む。ui.js） */

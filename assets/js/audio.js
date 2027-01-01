@@ -273,12 +273,16 @@ function pickSeName(u) {
    音量 = baseVol × masterVol(0.7) × duckFactor × fade。
    曲目: 新曲「March Upon the Iron Gate」のカット6種
    （title 0-16秒／strategy 16-48秒／boss 48-80秒／enemy
-   80-112秒はMP3ループ、defeat 112-128秒／ending 144-178
+   80-112秒／defeat 112-128秒はMP3ループ、ending 144-178
    秒はMP3単発）、前作「Beyond the Sacred Gate」のカット
    （field 16-48秒はMP3ループ）、新曲「Banners
    at the Gate」のカット3種（recruitジングル 0-8秒／
    levelUpジングル 8-16秒はMP3単発、prep 16-48秒は
-   MP3ループ。いずれも末尾1秒フェード済み）。
+   MP3ループ。いずれも末尾1秒フェード済み）。戦闘勝利時は
+   levelUpジングルと同じ8-16秒カットを victory として
+   ループ再生し、結果画面〜戦後表示の間鳴らし続けて、
+   ボタン操作の区切りで戦略／編成曲へ順次フェードする
+   （下の結果BGM保持。章クリアの ending は上書きしない）。
    MP3はbaseVol 0.5で従来の0.35相当（実測ラウドネスが
    旧曲とほぼ同水準）。titleはイントロで約4.5LU静かな
    ため0.65に持ち上げ、Bannersのジングルは平均音量の差
@@ -325,7 +329,10 @@ var BGM = (function () {
   var override = null;     /* デバッグ固定（曲名 or "none"） */
   var unlocked = false;    /* 初回タップ解禁済みか */
   var suspended = false;   /* 画面離脱で止めているか */
-  var currentEnded = false; /* 単発曲（ending/defeat）再生終了 */
+  var currentEnded = false; /* 単発曲（ending）再生終了 */
+  var pendingName = null;  /* 順次フェードで開始待ちの曲 */
+  var pendingTimer = null;
+  var transitionGen = 0;   /* 古い開始待ちを無効化する世代 */
 
   function desired() {
     return override ? (override === "none" ? null : override) : scene;
@@ -419,11 +426,12 @@ var BGM = (function () {
       if (el !== currentEl) { el.pause(); el.currentTime = 0; }
     });
   }
-  /* 曲を頭から再生し、他の曲はすべてフェードアウトして止める */
-  function playTrack(name, crossfadeMs) {
-    var next = tracks[name];
-    if (!next) return;
-    var prev = currentEl;
+  function cancelPending() {
+    transitionGen++;
+    if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+    pendingName = null;
+  }
+  function startTrack(next, name, inMs) {
     currentName = name;
     currentEl = next;
     currentEnded = false;
@@ -431,14 +439,43 @@ var BGM = (function () {
     applyVol(next);
     try { next.currentTime = 0; } catch (e) { /* 読込前でも再生で頭から */ }
     tryPlay(next);
-    fade(next, 1, crossfadeMs);
+    fade(next, 1, inMs);
+  }
+  /* 曲を頭から再生し、他の曲はすべてフェードアウトして止める。
+     opts が数値なら従来の同時クロスフェード。{outMs, delayMs, inMs}
+     なら前の曲を下げてから次の曲を上げる順次フェード（結果BGMの
+     区切り用）。開始待ちの間に別の切替・停止・オフが来たら、
+     世代カウンタで古い開始を捨てて二重再生を防ぐ。 */
+  function playTrack(name, opts) {
+    var next = tracks[name];
+    if (!next) return;
+    var o = typeof opts === "number" ?
+      { outMs: opts, inMs: opts, delayMs: 0 } : (opts || {});
+    var outMs = o.outMs == null ? 600 : o.outMs;
+    var inMs = o.inMs == null ? 600 : o.inMs;
+    var delayMs = o.delayMs || 0;
+    cancelPending();
+    var gen = transitionGen;
+    var prev = currentEl;
     Object.keys(tracks).forEach(function (k) {
       var el = tracks[k];
-      if (el !== next && !el.paused) fadeOutEl(el, crossfadeMs);
+      if (el !== next && !el.paused) fadeOutEl(el, outMs);
     });
     if (prev && prev !== next && prev.paused) { prev._fade = 0; applyVol(prev); }
+    if (delayMs > 0 && prev && prev !== next && !prev.paused) {
+      pendingName = name;
+      pendingTimer = setTimeout(function () {
+        if (gen !== transitionGen) return;
+        pendingTimer = null;
+        pendingName = null;
+        startTrack(next, name, inMs);
+      }, delayMs);
+    } else {
+      startTrack(next, name, inMs);
+    }
   }
   function stopCurrent(fadeMs) {
+    cancelPending();
     if (!currentEl) return;
     var prev = currentEl;
     currentName = null;
@@ -451,11 +488,14 @@ var BGM = (function () {
   /* 場面（またはデバッグ固定）に再生状態を合わせる。
      同じ曲は鳴らし直さない（単発曲の終了後も場面が同じ間は無音）。
      force時は同じ曲でも頭から再生する（デバッグ単体再生・再開用）。 */
-  function sync(force) {
+  function sync(force, transOpts) {
     if (!unlocked || !enabled || suspended) return;
     var name = desired();
     if (!name) { stopCurrent(600); return; }
-    if (currentName === name && currentEl && !force) {
+    /* 順次フェードの開始待ち中は、同じ場面の再同期で上書きしない
+       （「編成へ」の後に openFormation が同期しても区切りを保つ） */
+    if (pendingName === name && !force) return;
+    if (currentName === name && currentEl && !pendingName && !force) {
       if (!currentEnded && currentEl.paused) {
         currentEl._fade = 1;
         applyVol(currentEl);
@@ -463,9 +503,13 @@ var BGM = (function () {
       }
       return;
     }
-    playTrack(name, 600);
+    playTrack(name, transOpts || 600);
   }
   function pauseAll() {
+    cancelPending();
+    clearTimeout(duckTimer);
+    if (duckRaf) { cancelAnimationFrame(duckRaf); duckRaf = null; }
+    duckFactor = 1.0;
     Object.keys(tracks).forEach(function (k) {
       var el = tracks[k];
       if (el._fadeRaf) { cancelAnimationFrame(el._fadeRaf); el._fadeRaf = null; }
@@ -474,12 +518,14 @@ var BGM = (function () {
       applyVol(el);
     });
     Object.keys(jingles).forEach(function (k) { jingles[k].pause(); });
+    refreshAllVolumes();
   }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
-      if (currentEl && !currentEl.paused) {
+      if (pendingName || (currentEl && !currentEl.paused)) {
         suspended = true;
-        currentEl.pause();
+        cancelPending();   /* 裏で次の曲が始まらないように */
+        if (currentEl) currentEl.pause();
       }
       Object.keys(jingles).forEach(function (k) { jingles[k].pause(); });
     } else if (suspended) {
@@ -488,9 +534,10 @@ var BGM = (function () {
     }
   });
   window.addEventListener("pagehide", function () {
-    if (currentEl && !currentEl.paused) {
+    if (pendingName || (currentEl && !currentEl.paused)) {
       suspended = true;
-      currentEl.pause();
+      cancelPending();
+      if (currentEl) currentEl.pause();
     }
   });
   return {
@@ -517,8 +564,20 @@ var BGM = (function () {
       scene = name;
       override = null;
       if (!enabled || !unlocked || suspended) return;
+      if (pendingName === name) return;
       if (currentName === name && currentEl && !currentEnded) return;
       playTrack(name, crossfadeMs == null ? 600 : crossfadeMs);
+    },
+    /* ジングルを止めてダッキングを戻す（結果BGMの開始・区切りで
+       前のジングルが重ならないように）。鳴っていなければ何もしない */
+    stopJingle: function (name) {
+      var el = jingles[name];
+      if (!el || el.paused) return false;
+      el.pause();
+      try { el.currentTime = 0; } catch (e) { /* 読込前はそのまま */ }
+      clearTimeout(duckTimer);
+      animateDuck(1.0, 350);
+      return true;
     },
     jingle: function (name, opts) {
       opts = opts || {};
@@ -559,7 +618,7 @@ var BGM = (function () {
         unlocked = true;   /* 切替操作そのものがユーザー操作 */
         suspended = false;
         if (desired() && desired() === currentName && currentEl &&
-            !currentEnded) {
+            !pendingName && !currentEnded) {
           currentEl._fade = 1;
           applyVol(currentEl);
           tryPlay(currentEl);
@@ -573,12 +632,13 @@ var BGM = (function () {
       if (enabled && !suspended) sync(false);
     },
     /* ゲーム側の配線（場面追随・デバッグ固定） */
-    setScene: function (name) {
+    setScene: function (name, transOpts) {
       /* null は無音場面（プロローグの裏切りシーンでBGMを抜く）。
-         デバッグ固定（override）中はそちらが優先され止まらない */
+         デバッグ固定（override）中はそちらが優先され止まらない。
+         transOpts は順次フェード指定（結果BGMの開始・区切り） */
       if (name !== null && !tracks[name]) return;
       scene = name;
-      sync(false);
+      sync(false, transOpts);
     },
     playOverride: function (name) {
       override = name;
@@ -595,8 +655,11 @@ var BGM = (function () {
     desired: desired,
     override: function () { return override; },
     current: function () {
-      return currentEnded ? null : currentName;
+      return currentEnded && !pendingName ? null :
+        (pendingName || currentName);
     },
+    pending: function () { return pendingName; },
+    playing: function () { return currentEnded ? null : currentName; },
     state: function () {
       if (!currentEl) return "none";
       return currentEl.paused ? "paused" : "running";
@@ -606,7 +669,8 @@ var BGM = (function () {
 /* 曲の登録。title/strategy/enemy/boss/ending/defeatは新曲
    「March Upon the Iron Gate」のカット（assets/bgm/*.mp3、
    baseVol 0.5＝×masterVol 0.7で従来の0.35相当。titleは
-   イントロが静かな分0.65）、ending/defeatは単発。
+   イントロが静かな分0.65）、endingは単発、defeatは結果
+   画面の間鳴らし続けるためループ。
    fieldは前作「Beyond the Sacred Gate」16-48秒のカット
    （従来どおり0.5）。
    prepと加入・レベルアップの
@@ -614,7 +678,9 @@ var BGM = (function () {
    （prep 16-48秒ループ＝他場面と同等0.5、recruit 0-8秒
    0.55／levelUp 8-16秒 0.65で平均音量を均す。ジングルは
    8秒あるためダッキング保持は7.6秒＝末尾フェードに
-   合わせて戻し始め、約8秒でBGMが復帰する）。 */
+   合わせて戻し始め、約8秒でBGMが復帰する）。victoryは
+   levelUpジングルと同じファイルをループ用に別登録する
+   （音量もジングルと同じ0.65）。 */
 BGM.load("title", "assets/bgm/title.mp3", 0.65, { preload: "auto" });
 BGM.load("strategy", "assets/bgm/strategy.mp3", 0.5);
 BGM.load("prep", "assets/bgm/prep.mp3", 0.5);
@@ -622,18 +688,62 @@ BGM.load("field", "assets/bgm/field.mp3", 0.5);
 BGM.load("enemy", "assets/bgm/enemy.mp3", 0.5);
 BGM.load("boss", "assets/bgm/boss.mp3", 0.5);
 BGM.load("ending", "assets/bgm/ending.mp3", 0.5, { loop: false });
-BGM.load("defeat", "assets/bgm/defeat.mp3", 0.5, { loop: false });
+BGM.load("defeat", "assets/bgm/defeat.mp3", 0.5);
+BGM.load("victory", "assets/bgm/jingle_levelup.mp3", 0.65,
+  { preload: "auto" });
 BGM.loadJingle("recruit", "assets/bgm/jingle_recruit.mp3", 0.55,
   { duckRatio: 0.25, holdMs: 7600 });
 BGM.loadJingle("levelUp", "assets/bgm/jingle_levelup.mp3", 0.65,
   { duckRatio: 0.25, holdMs: 7600 });
-function bgmSetScene(name) { BGM.setScene(name); }
+function bgmSetScene(name, transOpts) { BGM.setScene(name, transOpts); }
+/* ---------- 結果BGMの保持と区切り ----------
+   勝敗が決まった瞬間に戦闘BGMを約0.5秒で下げ、勝利は
+   レベルアップ曲（victoryループ）、敗北・撤退は defeat
+   ループを結果画面〜戦後の行軍・加入・レベルアップ表示の
+   間鳴らし続ける。保持中は場面判定が結果曲を返すので、
+   戦略画面へ戻っても戦略曲へ勝手に切り替わらない。
+   区切りはボタン操作（「次へ」「編成へ」、戦後表示を閉じる
+   タップ）で bgmReleaseResult を呼び、結果曲を約1秒下げて
+   から戦略／編成曲を上げて合計約1.5秒でつなぐ。
+   章クリア戦（エストリア城）の勝利だけは ending 単発を
+   現状どおり鳴らし、保持しない（勝利BGMで上書きしない）。 */
+var resultBgmKind = null;   /* "victory" | "defeat" */
+var resultBgmHold = false;
+function bgmStartResult(win, chapterWin) {
+  BGM.stopJingle("levelUp");   /* 決着直前のジングルと重ねない */
+  BGM.stopJingle("recruit");
+  if (chapterWin) {
+    resultBgmKind = null;
+    resultBgmHold = false;
+    bgmSetScene("ending", { outMs: 500, delayMs: 300, inMs: 700 });
+    return;
+  }
+  resultBgmKind = win ? "victory" : "defeat";
+  resultBgmHold = true;
+  bgmSetScene(resultBgmKind, { outMs: 500, delayMs: 300, inMs: 700 });
+}
+function bgmReleaseResult(target) {
+  if (!resultBgmHold) return false;
+  resultBgmHold = false;
+  resultBgmKind = null;
+  BGM.stopJingle("recruit");   /* 区切りではジングルも畳む */
+  BGM.stopJingle("levelUp");
+  bgmSetScene(target || "strategy",
+    { outMs: 1000, delayMs: 650, inMs: 850 });
+  return true;
+}
+function bgmClearResultHold() {
+  resultBgmHold = false;
+  resultBgmKind = null;
+}
+function bgmResultHoldActive() { return resultBgmHold; }
 /* 現在の画面状態から場面を決める（あらすじ閉じ・デバッグ解除等の復帰用） */
 function bgmSceneForState() {
   var title = document.getElementById("titleOverlay");
   if ((title && !title.hidden) ||
       (typeof prologueActive !== "undefined" && prologueActive))
     return "title";
+  if (resultBgmHold && resultBgmKind) return resultBgmKind;
   if (!document.getElementById("formationOverlay").hidden ||
       !document.getElementById("skillOverlay").hidden ||
       !document.getElementById("classOverlay").hidden)
@@ -641,7 +751,10 @@ function bgmSceneForState() {
   if (campaign && campaign.over)
     return campaign.over.win ? "ending" : "defeat";
   if (screenMode === "tactical") {
-    if (over) return over.win ? "ending" : "defeat";
+    if (over)
+      return over.win ?
+        (battleNode && battleNode.id === 7 ? "ending" : "victory") :
+        "defeat";
     if (enemyTurnActive && !(battleNode && battleNode.id === 7))
       return "enemy";
     return battleNode && battleNode.id === 7 ? "boss" : "field";

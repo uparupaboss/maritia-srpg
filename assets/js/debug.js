@@ -38,6 +38,7 @@ function debugHideOverlays() {
   clearLevelUpTimers(); levelUpQueue = []; levelUpCurrent = null;
   cutinQueue = []; dismissCutin();
   cancelMarch();
+  bgmClearResultHold();
   bgmSyncScene();
 }
 function debugSyncAll() {
@@ -63,6 +64,10 @@ function debugRefresh(full) {
       "　制圧" + ownedCount + "/" + NODES.length +
       "　選択：" + NODES[campaign.selected].name;
   }
+  head += "<br>BGM: " + (BGM.playing() || "none") +
+    (BGM.pending() ? " → " + BGM.pending() + "（フェード中）" : "") +
+    " / scene " + (BGM.scene() || "none") +
+    (resultBgmHold ? "（結果保持）" : "") + (bgmOn ? "" : "（オフ）");
   st.innerHTML = head + (debugMsg ? "<br><b>" + debugMsg + "</b>" : "");
   document.getElementById("debugSaveState").textContent =
     debugSaveBlocked() ? "セーブ書込停止中" : "";
@@ -563,8 +568,8 @@ function debugAction(act, btn) {
     toggleDebugPanel(false);
     debugHideOverlays();
     var fxWin = btn.getAttribute("data-win") === "1";
+    bgmStartResult(fxWin, false);   /* 勝利／敗北曲の保持も実戦と同じ */
     showDebugResult(fxWin);   /* 額縁・チップ・3段階演出の見本（ui.js） */
-    bgmSetScene(fxWin ? "ending" : "defeat");
     return;
   }
   if (act === "fx-toast") {

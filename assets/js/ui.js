@@ -50,6 +50,7 @@ function hideGuide() {
     return;
   }
   tryShowLevelUp();
+  maybeReleaseResultBgm();   /* 戦後案内を閉じたタップが区切り */
 }
 /* レベルアップ演出: 暗転＋大きな顔グラ＋金の輪。上がった能力だけを
    1行ずつ音に合わせて出す。ボタンは置かず、演出中のタップで全表示、
@@ -167,7 +168,15 @@ function tryShowLevelUp() {
   clearLevelUpTimers();
   levelUpRevealed = 0;
   updateLevelUpHint();
-  if (!cur.sounded) bgmJingleOrSe("levelUp");
+  /* 結果BGM保持中・章クリアending中は勝利BGMに吸収して重ねない。
+     編成へ抜けて保持が終わった後の表示ではここで鳴らし直す
+     （同じ戦後の分は1回だけ。残りの queue も鳴らした扱いにする） */
+  if (!cur.sounded && !(bgmOn &&
+      (bgmResultHoldActive() || (campaign && campaign.over)))) {
+    bgmJingleOrSe("levelUp");
+    cur.sounded = true;
+    levelUpQueue.forEach(function (q) { q.sounded = true; });
+  }
   if (coinReduceMotion || window.__FAST) {
     revealLevelUp(true);
   } else {
@@ -186,6 +195,7 @@ function closeLevelUp() {
   levelUpCurrent = null;
   document.getElementById("levelUpOverlay").hidden = true;
   tryShowLevelUp();   /* 次の仲間がいれば続けて表示、いなければ閉じたまま */
+  maybeReleaseResultBgm();   /* 最後の表示を閉じたタップが区切り */
 }
 document.getElementById("levelUpOverlay").addEventListener("pointerdown", function (ev) {
   if (!isTapAdvanceEvent(ev) || !levelUpCurrent) return;
@@ -290,8 +300,15 @@ document.getElementById("recruitOverlay").addEventListener("pointerdown", functi
 function closeRecruit(goFormation) {
   finishRecruitType();
   document.getElementById("recruitOverlay").hidden = true;
-  if (goFormation) openFormation();   /* 編成側で select が鳴る */
-  else { se("cancel"); tryShowLevelUp(); }
+  if (goFormation) {
+    /* 編成へ抜けるボタンが区切り（加入ジングルも畳んで編成曲へ） */
+    bgmReleaseResult("prep");
+    openFormation();   /* 編成側で select が鳴る */
+  } else {
+    se("cancel");
+    tryShowLevelUp();
+    maybeReleaseResultBgm();
+  }
 }
 document.getElementById("recruitFormationBtn").addEventListener("click", function () {
   closeRecruit(true);
@@ -999,6 +1016,9 @@ function finishMarch() {
   document.body.classList.remove("marching");
   if (screenMode === "strategy") drawStrategy();
   if (done) done();
+  /* 行軍の後に戦後表示が出なければ、ここで結果BGMを区切る
+     （出た場合はその表示を閉じるタップまで保持） */
+  maybeReleaseResultBgm();
 }
 function cancelMarch() {
   if (!marchState) return;
@@ -1284,6 +1304,45 @@ function showDebugResult(win) {
   document.getElementById("endFormationBtn").hidden = false;
   document.getElementById("retryBtn").textContent = "次へ";
   presentResultOverlay(ov, win ? "victory" : "defeatEnd", win);
+}
+/* 結果BGMの区切り判定。保持中は戦略画面へ戻っても戦略曲へ
+   切り替わらず、戦後の行軍・案内・加入・レベルアップ表示の
+   間も勝利／敗北曲が鳴り続ける。区切りはボタン操作だけ:
+   「編成へ」は即・編成曲へ、「次へ」は戦後表示が無ければ即・
+   戦略曲へ、あれば最後の表示を閉じるタップで戦略曲へ。
+   章終了（campaign.over）では ending／defeat をそのまま続ける */
+function resultPostPending(info) {
+  return !!(levelUpCurrent || levelUpQueue.length ||
+    (info && (info.recruitedNow || info.guidePending)) ||
+    pendingGuides.length ||
+    !document.getElementById("recruitOverlay").hidden ||
+    !document.getElementById("guideBar").hidden);
+}
+function settleResultBgm(target, info) {
+  if (!bgmResultHoldActive()) { bgmSyncScene(); return; }
+  if (campaign && campaign.over) {
+    bgmClearResultHold();
+    bgmSyncScene();   /* ending／defeat を切らさず続ける */
+    return;
+  }
+  if (target === "prep") { bgmReleaseResult("prep"); return; }
+  if (resultPostPending(info)) { bgmSyncScene(); return; }
+  bgmReleaseResult("strategy");
+}
+function maybeReleaseResultBgm() {
+  if (!bgmResultHoldActive()) return;
+  if (campaign && campaign.over) {
+    bgmClearResultHold();
+    bgmSyncScene();
+    return;
+  }
+  if (screenMode !== "strategy" || marchState) return;
+  if (resultPostPending(null)) return;
+  if (!document.getElementById("endOverlay").hidden ||
+      !document.getElementById("campaignEnd").hidden) return;
+  bgmReleaseResult(
+    document.getElementById("formationOverlay").hidden ?
+      "strategy" : "prep");
 }
 
 /* 2度押し確認の共通ヘルパー（撤退・ロード・振り直し・リセット・クラス変更）。
@@ -2371,15 +2430,17 @@ document.getElementById("endBtn").addEventListener("click", function () {
 document.getElementById("retryBtn").addEventListener("click", function () {
   se("confirm");
   document.getElementById("endOverlay").hidden = true;
-  concludeBattle();
-  bgmSyncScene();
+  var info = concludeBattle();
+  /* 戦後表示が無ければこのボタンが区切り。あれば表示の間保持 */
+  settleResultBgm("strategy", info);
 });
 /* 編成へ: 結果を確定（報酬・LEGITIMACY・行軍）してから編成を開く。
-   章が終わっている場合は章終了画面を優先する */
+   章が終わっている場合は章終了画面を優先する。
+   結果BGMはこのボタンで区切って編成曲へ順次フェードする */
 document.getElementById("endFormationBtn").addEventListener("click", function () {
   document.getElementById("endOverlay").hidden = true;
-  concludeBattle();
-  bgmSyncScene();
+  var info = concludeBattle();
+  settleResultBgm("prep", info);
   if (!campaign.over) openFormation();
 });
 document.getElementById("retreatBtn").addEventListener("click", function () {
