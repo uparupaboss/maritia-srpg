@@ -413,7 +413,7 @@ var STORY_PAGES = [
     { who:"アレン", expr:"serious", text:"「ここで立ち止まれば、全滅する。まずは包囲を突破する」" },
     { who:"リーナ", text:"「では、どこへ向かえば？」" },
     { who:"アレン", expr:"serious", text:"「北東のエストリア城だ。この裏切りの理由を、直接確かめる」" },
-    { who:"セオ", expr:"shock", text:"「城へ向かうのですね……」" },
+    { who:"セオ", expr:"serious", text:"「城へ向かうのですね……」" },
     { who:"アレン", expr:"serious", text:"「ああ。まだ同盟を信じたい。だが、今は生きてここを抜けることが先決だ」" },
     { who:"アレン", expr:"serious", text:"「全軍、進め！　我らの退路を切り開く！」" }
   ]},
