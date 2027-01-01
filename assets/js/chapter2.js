@@ -103,11 +103,14 @@ function ch2Goal(name) { return [name, "castle", 1, 135, 8, 120, 72]; }
 /* ---------- 第二章ノード（全10戦場＋出発地） ----------
    ルート: ①→②か③→⑤→⑨→⑩が最短5戦。西回り②④⑦・東回り③⑥⑧は6戦。
    戦略ターン8以内。寄り道は全部回れない。 */
+/* mx/my は横長マップ絵（1179x664）内の相対位置%。右（エストリア国境）
+   から左（王城）へ進む。x/y は旧縦型配置の名残で描画には使わない。
+   labelSide は名前プレートを地形の目印と重ねないための上下指定 */
 var NODES_CH2_DEF = [
-  { id:0, name:"エストリア城", icon:"城", iconIdx:0, x:195, y:585, template:null,
+  { id:0, name:"エストリア城", icon:"城", iconIdx:0, x:195, y:585, mx:90, my:30, labelSide:"below", template:null,
     incomeFood:30, incomeMen:12,
     trait:"第一章の終着点。エストリア王妃リゼットの証言で、援軍要請が偽物だったと分かった。フェルラーン討伐軍がマリティアへ迫る中、王都への帰還が始まる。" },
-  { id:1, name:"国境の戦場", icon:"砦", iconIdx:3, x:195, y:500, template:"ch2_1",
+  { id:1, name:"国境の戦場", icon:"砦", iconIdx:3, x:195, y:500, mx:80, my:18.5, labelSide:"above", template:"ch2_1",
     chapter:2, tier:3, deployMax:5, winType:"evacuate",
     enemyFood:280, enemyMen:70, rewardFood:60, rewardMen:50, par:7,
     incomeFood:18, incomeMen:10, objName:"フェルラーン前哨",
@@ -128,7 +131,7 @@ var NODES_CH2_DEF = [
           "バルド「狭い方は1隊、広い方は2隊で塞げるな。壁を作るのは俺たちの役目だ」<br>" +
           "リーナ@serious「敵の騎馬が右から回り込んできます。防衛隊の通り道を残してください」<br>" +
           "アレン@serious「全滅させる必要はない。足止めして、味方を生かして帰す。それが今日の戦いだ」" },
-  { id:2, name:"大河の渡し", icon:"橋", iconIdx:2, x:95, y:405, template:"ch2_2",
+  { id:2, name:"大河の渡し", icon:"橋", iconIdx:2, x:95, y:405, mx:57.5, my:37.5, labelSide:"below", template:"ch2_2",
     chapter:2, tier:3, deployMax:5, winType:"capture",
     enemyFood:300, enemyMen:80, rewardFood:90, rewardMen:40, par:8,
     incomeFood:18, incomeMen:8, objName:"北の砦",
@@ -149,7 +152,7 @@ var NODES_CH2_DEF = [
           "アレン「舟は1ターンに1隊だけだ。橋で敵を引きつけ、舟で裏へ回す」<br>" +
           "バルド@smile「南岸の弓櫓も使えるぜ。乗れば誰でも弓が撃てる」<br>" +
           "アレン@serious「砦を落とせば川を越えられる。行くぞ」" },
-  { id:3, name:"双子の峠", icon:"塔", iconIdx:4, x:295, y:405, template:"ch2_3",
+  { id:3, name:"双子の峠", icon:"塔", iconIdx:4, x:295, y:405, mx:55, my:26, labelSide:"above", template:"ch2_3",
     chapter:2, tier:3, deployMax:5, winType:"capture", detour:false,
     enemyFood:290, enemyMen:80, rewardFood:70, rewardMen:60, par:8,
     incomeFood:15, incomeMen:9, objName:"峠の関",
@@ -169,7 +172,7 @@ var NODES_CH2_DEF = [
           "アレン「片方を塞いで敵を張り付け、残りでもう片方を抜く」<br>" +
           "リーナ「中央の弓櫓から援護します。塞いだ側には敵の交代部隊が来ますよ」<br>" +
           "アレン@serious「兵数を削られすぎるな。関を落として先へ急ぐ」" },
-  { id:4, name:"港町ルミナ", icon:"街", iconIdx:2, x:60, y:300, template:"ch2_4",
+  { id:4, name:"港町ルミナ", icon:"街", iconIdx:2, x:60, y:300, mx:63, my:63, labelSide:"below", template:"ch2_4",
     chapter:2, tier:3, deployMax:5, winType:"evacuate", detour:true,
     recruit:"gares", recruitLv:6,
     enemyFood:300, enemyMen:80, rewardFood:80, rewardMen:40, par:7,
@@ -195,7 +198,7 @@ var NODES_CH2_DEF = [
           "バルド@shock「おい、あれを見ろ。巨人だ！　それと戦ってる大槌の男がいる」<br>" +
           "ガレス@serious「巨人は俺が引き受ける。あんたらは民を逃がしてくれ」<br>" +
           "アレン@serious「助かる。巨人対巨人、任せたぞ」" },
-  { id:5, name:"黄金の穀倉", icon:"街", iconIdx:6, x:195, y:300, template:"ch2_5",
+  { id:5, name:"黄金の穀倉", icon:"街", iconIdx:6, x:195, y:300, mx:47, my:42, labelSide:"below", template:"ch2_5",
     chapter:2, tier:3, deployMax:5, winType:"capture",
     enemyFood:310, enemyMen:90, rewardFood:100, rewardMen:40, par:8,
     incomeFood:30, incomeMen:8, objName:"穀倉の館",
@@ -216,7 +219,7 @@ var NODES_CH2_DEF = [
           "リーナ「私の火矢で着火できます。燃えた畑は道を塞ぎます」<br>" +
           "アレン「敵にも火矢兵がいる。狙いは1ターン前に分かるはずだ」<br>" +
           "アレン@serious「いつ、どの道を焼くか。残った畑は物資になる。よく選べ」" },
-  { id:6, name:"霧の古戦場", icon:"砦", iconIdx:3, x:330, y:300, template:"ch2_6",
+  { id:6, name:"霧の古戦場", icon:"砦", iconIdx:3, x:330, y:300, mx:35, my:16, labelSide:"above", template:"ch2_6",
     chapter:2, tier:3, deployMax:5, winType:"capture", detour:true,
     enemyFood:290, enemyMen:80, rewardFood:70, rewardMen:50, par:9,
     incomeFood:14, incomeMen:8, objName:"古い砦",
@@ -236,7 +239,7 @@ var NODES_CH2_DEF = [
           "アレン「中央に篝火がある。あれを取れば周りが見えるはずだ」<br>" +
           "バルド「固まって進むか、誰か1隊を先に出すかだな」<br>" +
           "アレン@serious「古戦場の装備も眠っていると聞く。慎重に進め」" },
-  { id:7, name:"潮騒の干潟", icon:"沼", iconIdx:7, x:85, y:190, template:"ch2_7",
+  { id:7, name:"潮騒の干潟", icon:"沼", iconIdx:7, x:85, y:190, mx:47, my:78, labelSide:"below", template:"ch2_7",
     chapter:2, tier:3, deployMax:5, winType:"capture", detour:true,
     enemyFood:300, enemyMen:80, rewardFood:80, rewardMen:40, par:9,
     incomeFood:16, incomeMen:8, objName:"灯台",
@@ -256,7 +259,7 @@ var NODES_CH2_DEF = [
           "アレン「橋はいつでも渡れる。干潟は近道だが、満ちれば塞がれる」<br>" +
           "バルド@smile「敵を中州に取り残せれば、いい足止めになるぜ」<br>" +
           "アレン@serious「灯台を取れば海軍と連絡がつく。潮を読んで進め」" },
-  { id:8, name:"水門の谷", icon:"塔", iconIdx:4, x:305, y:190, template:"ch2_8",
+  { id:8, name:"水門の谷", icon:"塔", iconIdx:4, x:305, y:190, mx:22, my:33, labelSide:"above", template:"ch2_8",
     chapter:2, tier:3, deployMax:5, winType:"capture", detour:true,
     enemyFood:300, enemyMen:90, rewardFood:80, rewardMen:50, par:9,
     incomeFood:16, incomeMen:9, objName:"水門",
@@ -277,7 +280,7 @@ var NODES_CH2_DEF = [
           "アレン「レバーは南岸にある。開くのは次のターンから効く」<br>" +
           "リーナ「敵を水路に引き込んでから開けば、大打撃を与えられます」<br>" +
           "アレン@serious「味方を巻き込むなよ。水門を制圧して工兵を味方につける」" },
-  { id:9, name:"王都の大橋", icon:"橋", iconIdx:2, x:195, y:135, template:"ch2_9",
+  { id:9, name:"王都の大橋", icon:"橋", iconIdx:2, x:195, y:135, mx:36, my:72, labelSide:"above", template:"ch2_9",
     chapter:2, tier:3, deployMax:5, winType:"reach", boss:true,
     enemyFood:330, enemyMen:110, rewardFood:60, rewardMen:40, par:9,
     incomeFood:20, incomeMen:10, objName:"王都の門",
@@ -299,7 +302,7 @@ var NODES_CH2_DEF = [
           "ディートリヒ@serious「来たか、アレン。橋は通さぬ。だが……その目、嘘を言ってはおらぬな」<br>" +
           "リーナ「左岸の弓櫓から援護できます。増援が来る前に押し上げましょう」<br>" +
           "アレン@serious「前衛を交代しながら進め。王都はもう目の前だ」" },
-  { id:10, name:"王城前", icon:"城", iconIdx:0, x:195, y:48, template:"ch2_10",
+  { id:10, name:"王城前", icon:"城", iconIdx:0, x:195, y:48, mx:25, my:72, labelSide:"below", template:"ch2_10",
     chapter:2, tier:3, deployMax:5, winType:"reach", final:true, boss:true,
     enemyFood:340, enemyMen:120, rewardFood:0, rewardMen:0, par:9,
     incomeFood:24, incomeMen:12, objName:"城門",

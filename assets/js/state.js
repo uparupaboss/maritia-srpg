@@ -1220,6 +1220,9 @@ function applyOrientationLayout() {
 }
 function layout() {
   applyOrientationLayout();
+  /* 第二章マップ用レイアウトは戦略画面の間だけ効かせる */
+  document.body.classList.toggle("ch2-map",
+    !!(campaign && campaign.chapter === 2 && screenMode === "strategy"));
   var wrap = document.getElementById("wrap");
   var st1 = document.getElementById("stage"), st2 = document.getElementById("stratStage");
   /* 表示中ステージの実寸だけを使う（推定値で大きくするとキャンバスが
@@ -1234,7 +1237,10 @@ function layout() {
      YS/SY換算で追随するので、絵とノード・タップ判定はずれない） */
   H = Math.round(clampNum(stageH / (stageW / W), 260, 760));
   VH = H; YS = H / DESIGN_H; GH = Math.ceil(H / S);
-  SH = Math.round(clampNum(stageH / (stageW / SW), 260, 780));
+  /* 第二章の横長マップは、横画面でステージが低くても絵が縦に
+     引き伸ばされないよう下限を下げる（第一章は従来どおり260） */
+  SH = Math.round(clampNum(stageH / (stageW / SW),
+    campaign && campaign.chapter === 2 ? 150 : 260, 780));
   SY = SH / 640;
   fitCanvas(document.getElementById("cv"), W, H, stageW, stageH);
   fitCanvas(document.getElementById("stratCv"), SW, SH, stageW, stageH);

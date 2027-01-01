@@ -621,6 +621,9 @@ function helpCats() {
      "<li>街道は速く、森・浅瀬は遅い。森・街・城に乗ると防御が上がる。</li></ul>"],
     ["chapter2", "第二章", "第二章「王都への道」の仕掛け",
      "<ul>" +
+     "<li><b>戦略マップ：</b>右の国境から左の王城へ進む。縦画面は拡大表示で、" +
+       "ドラッグで地図を横移動できる（横画面は全体表示）。" +
+       "王都の大橋が開く頃、夕闇が迫る。</li>" +
      "<li><b>部隊分割：</b>出撃は5隊。追跡隊（セオ＋2人）は第二章で出撃できないが、" +
        "勝利経験値の半分が入る。</li>" +
      "<li><b>友軍の退避：</b>緑リングの友軍は自軍フェイズ終了後に退避先へ進む。" +
@@ -2800,16 +2803,21 @@ document.getElementById("campaignRetryBtn").addEventListener("click", function (
   }
   resetCampaign();
 });
-document.getElementById("stratCv").addEventListener("pointerdown", function (ev) {
-  if (campaign.over || marchState) return;
-  var r = this.getBoundingClientRect();
+/* 戦略マップのタップ選択。第二章の拡大表示ではドラッグで地図を
+   横移動でき、動かさなかったタップだけがノード選択になる。
+   タップ判定は実寸で約44px以上を確保し、最も近いノードを選ぶ */
+var stratPan = null;
+function stratSelectAt(cvEl, ev) {
+  var r = cvEl.getBoundingClientRect();
   var px = (ev.clientX - r.left) * SW / r.width;
   var py = (ev.clientY - r.top) * SH / r.height;
+  var U = isCh2Map() ? ch2MapRect().u : 1;
+  var thresh = Math.max(42 * U, 44 / (r.width / SW));
   var best = null, bd = 1e9;
   NODES.forEach(function (n) {
     var np = nodeXY(n);
     var d = Math.hypot(np.x - px, np.y - py);
-    if (d < 42 && d < bd) { bd = d; best = n; }
+    if (d < thresh && d < bd) { bd = d; best = n; }
   });
   if (best) {
     campaign.selected = best.id;
@@ -2817,6 +2825,38 @@ document.getElementById("stratCv").addEventListener("pointerdown", function (ev)
     se("select");
     updateStrategyUI(); drawStrategy();
   }
+}
+document.getElementById("stratCv").addEventListener("pointerdown", function (ev) {
+  if (campaign.over || marchState) return;
+  if (!isCh2Map() || ch2MapRect().fit) { stratSelectAt(this, ev); return; }
+  stratPan = { id: ev.pointerId, x: ev.clientX, y: ev.clientY,
+               cx: ch2View.cx, moved: false };
+  if (this.setPointerCapture) {
+    try { this.setPointerCapture(ev.pointerId); } catch (e) {}
+  }
+});
+document.getElementById("stratCv").addEventListener("pointermove", function (ev) {
+  if (!stratPan || ev.pointerId !== stratPan.id) return;
+  var dx = ev.clientX - stratPan.x, dy = ev.clientY - stratPan.y;
+  if (!stratPan.moved && Math.hypot(dx, dy) < 9) return;
+  stratPan.moved = true;
+  var r = this.getBoundingClientRect();
+  var rect = ch2MapRect();
+  ch2View.cx = Math.max(0, Math.min(1,
+    stratPan.cx - dx * SW / r.width / rect.w));
+  drawStrategy();
+});
+function stratPanEnd(ev) {
+  if (!stratPan || ev.pointerId !== stratPan.id) return;
+  var wasDrag = stratPan.moved;
+  stratPan = null;
+  if (campaign.over || marchState) return;
+  if (wasDrag) { positionNodeInfo(); return; }
+  stratSelectAt(this, ev);
+}
+document.getElementById("stratCv").addEventListener("pointerup", stratPanEnd);
+document.getElementById("stratCv").addEventListener("pointercancel", function (ev) {
+  if (stratPan && ev.pointerId === stratPan.id) stratPan = null;
 });
 document.getElementById("startBtn").addEventListener("click", function () {
   SE.unlock();   /* iOS対策: 開始ボタンで音を解禁 */

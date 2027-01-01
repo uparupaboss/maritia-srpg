@@ -11,6 +11,10 @@ function showStrategy() {
   bgmSyncScene();
   document.getElementById("tacticalScreen").hidden = true;
   document.getElementById("strategyScreen").hidden = false;
+  /* 第二章だけ横長マップ用のレイアウト（横画面で中央列を広げる） */
+  document.body.classList.toggle("ch2-map",
+    !!(campaign && campaign.chapter === 2));
+  if (campaign && campaign.chapter === 2) ch2CenterOnFrontier();
   layout();
   updateStrategyUI();
   drawStrategy();
@@ -44,36 +48,44 @@ function positionNodeInfo() {
   var ox = cr.left - sr.left, oy = cr.top - sr.top;
   var sx = cr.width / SW, sy = cr.height / SH;
   var ctx = cv.getContext("2d");
-  ctx.font = "bold 14px sans-serif";
+  var U = isCh2Map() ? ch2MapRect().u : 1;
+  ctx.font = "bold " + Math.max(10, 14 * U) + "px sans-serif";
   var obs = [];
   NODES.forEach(function (node) {
-    var p = nodeXY(node), r = node.final ? 34 : 27;
-    var m = node.final ? 11 : 7; /* 輪・バッジ・星形飾り縁の分 */
+    var p = nodeXY(node), r = (node.final ? 34 : 27) * U;
+    if (p.x < -r || p.x > SW + r || p.y < -r || p.y > SH + r) return;
+    var m = (node.final ? 11 : 7) * U; /* 輪・バッジ・星形飾り縁の分 */
+    var wgt = campaign.selected === node.id ||
+      campaign.current === node.id || canAttack(node) ? 2 : 1;
     obs.push({ x: ox + (p.x - r - m) * sx, y: oy + (p.y - r - m) * sy,
-               w: (r * 2 + m * 2 + 6) * sx, h: (r * 2 + m * 2) * sy,
-               weight: campaign.selected === node.id ? 2 : 1 });
-    var tw = ctx.measureText(node.name).width + 22;
+               w: (r * 2 + m * 2 + 6 * U) * sx, h: (r * 2 + m * 2) * sy,
+               weight: wgt });
+    var plateH = Math.max(19, 26 * U);
+    var tw = ctx.measureText(node.name).width + 22 * U;
     var lx = Math.max(4, Math.min(SW - tw - 4, p.x - tw / 2));
-    var ly = p.y + r + 6;
-    if (ly + 26 > SH - 2) ly = p.y - r - 32;
-    obs.push({ x: ox + lx * sx, y: oy + ly * sy, w: tw * sx, h: 26 * sy,
+    var ly = isCh2Map() && node.labelSide === "above" ?
+      p.y - r - 6 * U - plateH : p.y + r + 6 * U;
+    if (ly + plateH > SH - 2) ly = p.y - r - 6 * U - plateH;
+    if (ly < 2) ly = p.y + r + 6 * U;
+    obs.push({ x: ox + lx * sx, y: oy + ly * sy, w: tw * sx, h: plateH * sy,
                weight: 1 });
   });
   /* フラッグ（現在地の自軍・エストリア城の敵）も覆わない。
      矩形は drawStrategy の stratFlag と同じ配置（竿は左縁、付け根は
      中心+6、高さは現在地60／城68）から求める */
   function flagObs(p, r) {
-    var fh = r > 30 ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H;
+    if (p.x < -60 || p.x > SW + 60) return;
+    var fh = (r > 30 * U ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H) * U;
     var fw = fh * 500 / 466;
-    obs.push({ x: ox + (p.x - r - 3 - fw * 0.03) * sx,
-               y: oy + (p.y + 6 - fh) * sy,
+    obs.push({ x: ox + (p.x - r - 3 * U - fw * 0.03) * sx,
+               y: oy + (p.y + 6 * U - fh) * sy,
                w: fw * sx, h: fh * sy, weight: 1 });
   }
   var fin = finalNode();
   flagObs(nodeXY(NODES[campaign.current]),
-          NODES[campaign.current].final ? 34 : 27);
+          (NODES[campaign.current].final ? 34 : 27) * U);
   if (fin && !campaign.owned[fin.id] && campaign.current !== fin.id)
-    flagObs(nodeXY(fin), 34);
+    flagObs(nodeXY(fin), 34 * U);
   var maxX = Math.max(6, stageW - w - 6), maxY = Math.max(6, stageH - h - 6);
   var bestX = 6, bestY = 6, bestScore = Infinity;
   function tryPos(x, y) {
@@ -266,7 +278,107 @@ function updateStrategyUI() {
 }
 /* 戦略マップ自前描画（第一章・縦画面390x640設計、全8ノードが1画面）
    ノード直径54px（エストリア城60px）、名前14pxのプレート付き */
-function nodeXY(node) { return { x: node.x, y: node.y * SY }; }
+function nodeXY(node) {
+  if (campaign && campaign.chapter === 2 && node.mx != null) {
+    var rect = ch2MapRect();
+    return { x: rect.x + node.mx / 100 * rect.w,
+             y: rect.y + node.my / 100 * rect.h };
+  }
+  return { x: node.x, y: node.y * SY };
+}
+/* ---------- 第二章 横長マップ（昼→夕焼け） ----------
+   絵は1179x664、右（エストリア国境）から左（王城）へ進む。
+   縦画面は2倍に拡大して現在地〜前線を中心に表示し、ドラッグで
+   横移動できる。横画面（ステージが横長、またはPC横画面）は
+   全体が収まる大きさで表示する。ノード・旗・プレートの大きさは
+   地図の表示幅に比例させる（U=1が縦画面拡大時）。
+   前半は昼の絵、⑨王都の大橋が解放された時点（最終局面）から
+   夕焼けの絵へ切り替える。寄り道で遅れた場合も、戦略ターンが
+   残り2ターン（7/8）になったら夕闇が迫る。 */
+var CH2_MAP_ASPECT = 1179 / 664;
+var ch2View = { cx: 0.82, cy: 0.5 };   /* 表示中心（絵の相対位置） */
+var ch2Phase = null;                   /* "day" / "dusk"（表示中の絵） */
+var ch2BlendStart = 0;                 /* 昼→夕焼けクロスフェード開始時刻 */
+function isCh2Map() { return !!(campaign && campaign.chapter === 2); }
+function ch2DuskActive() {
+  if (!isCh2Map() || !NODES_CH2) return false;
+  return canAttack(NODES_CH2[9]) || !!campaign.owned[9] ||
+    !!campaign.owned[10] || campaign.turn >= 7;
+}
+function ch2MapRect() {
+  var stage = document.getElementById("stratStage");
+  var stageAspect = stage && stage.clientHeight ?
+    stage.clientWidth / stage.clientHeight : SW / SH;
+  var fitWhole = landscapeMode || stageAspect >= 1.12;
+  var w;
+  if (fitWhole) {
+    w = Math.min(SW, SH * CH2_MAP_ASPECT);
+  } else {
+    /* 縦画面: 画面幅の2倍に拡大。ステージが低ければ高さに合わせる */
+    w = Math.min(SW * 2, Math.max(SW, SH * CH2_MAP_ASPECT));
+  }
+  var h = w / CH2_MAP_ASPECT;
+  var fit = w <= SW + 1;
+  var cx = fit ? 0.5 :
+    Math.max(SW / 2 / w, Math.min(1 - SW / 2 / w, ch2View.cx));
+  var x = fit ? (SW - w) / 2 : SW / 2 - cx * w;
+  var y = (SH - h) / 2;
+  return { x: x, y: y, w: w, h: h, u: w / (SW * 2), fit: fit, cx: cx };
+}
+/* 現在地と進軍できる前線が入る位置へ表示中心を寄せる */
+function ch2CenterOnFrontier() {
+  if (!isCh2Map()) return;
+  var pts = [NODES[campaign.current]];
+  NODES.forEach(function (n) { if (canAttack(n)) pts.push(n); });
+  if (pts.length === 1 && NODES[campaign.selected])
+    pts.push(NODES[campaign.selected]);
+  var sx = 0;
+  pts.forEach(function (n) { sx += n.mx; });
+  ch2View.cx = sx / pts.length / 100;
+}
+var stratBgCh2Day = new Image(), stratBgCh2DayReady = false;
+var stratBgCh2Dusk = new Image(), stratBgCh2DuskReady = false;
+function onCh2BgLoad() {
+  if (campaign && screenMode === "strategy" && isCh2Map()) drawStrategy();
+}
+stratBgCh2Day.onload = function () { stratBgCh2DayReady = true; onCh2BgLoad(); };
+stratBgCh2Dusk.onload = function () { stratBgCh2DuskReady = true; onCh2BgLoad(); };
+stratBgCh2Day.src = "assets/strategy-ch2-day.webp";
+stratBgCh2Dusk.src = "assets/strategy-ch2-dusk.webp";
+/* 昼→夕焼けの切替演出: 暗転＋一言＋クロスフェード。
+   初回表示（ロード直後・第二章開始直後）は演出なしで絵だけ合わせる */
+function ch2SyncPhase() {
+  if (!isCh2Map()) { ch2Phase = null; return 0; }
+  var want = ch2DuskActive() ? "dusk" : "day";
+  if (ch2Phase === null) { ch2Phase = want; return want === "dusk" ? 1 : 0; }
+  if (want === "dusk" && ch2Phase === "day") {
+    ch2Phase = "dusk";
+    ch2BlendStart = performance.now();
+    var el = document.getElementById("duskFade");
+    if (el) {
+      el.querySelector("span").textContent =
+        canAttack(NODES_CH2[9]) || campaign.owned[9] ?
+          "夕闇が迫る。王都は近い" : "残りわずか。夕闇が迫る";
+      el.hidden = false;
+      el.classList.remove("play");
+      void el.offsetWidth;
+      el.classList.add("play");
+      setTimeout(function () { el.hidden = true; el.classList.remove("play"); },
+                 coinReduceMotion ? 900 : 2400);
+    }
+    if (typeof se === "function") se("warn");
+  } else if (want === "day") {
+    ch2Phase = "day"; ch2BlendStart = 0;
+  }
+  if (ch2Phase !== "dusk") return 0;
+  if (!ch2BlendStart || coinReduceMotion || window.__FAST) return 1;
+  var p = (performance.now() - ch2BlendStart) / 1600;
+  if (p >= 1) { ch2BlendStart = 0; return 1; }
+  requestAnimationFrame(function () {
+    if (screenMode === "strategy" && isCh2Map()) drawStrategy();
+  });
+  return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+}
 /* 戦略マップ背景（第一章エストリア領内。780x1280を圧縮したWebP）。
    設計390x640へ引き伸ばして描くので、画面高が変わっても絵の地点と
    ノード座標（設計座標）の対応がずれない。 */
@@ -417,68 +529,65 @@ function drawStrategy() {
   c.setTransform(2, 0, 0, 2, 0, 0);
   function Y(y) { return y * SY; }
   /* 背景画像（読み込み前・失敗時は地色のみで道とノードは描く）。
-     第二章はマリティア領内を自前描画（西の海・大河・峠の山並み） */
-  if (campaign && campaign.chapter === 2) {
-    var g2 = c.createLinearGradient(0, 0, 0, SH);
-    g2.addColorStop(0, "#8fae66"); g2.addColorStop(0.55, "#6d8f52");
-    g2.addColorStop(1, "#4f703e");
-    c.fillStyle = g2; c.fillRect(0, 0, SW, SH);
-    /* 西の海と港 */
-    var sea = c.createLinearGradient(0, 0, 110, 0);
-    sea.addColorStop(0, "#2e6f9e"); sea.addColorStop(1, "rgba(46,111,158,0)");
-    c.fillStyle = sea;
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(86, 0);
-    c.quadraticCurveTo(40, SH * 0.35, 66, SH * 0.55);
-    c.quadraticCurveTo(30, SH * 0.8, 0, SH);
-    c.closePath(); c.fill();
-    c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 2;
-    for (var wi = 0; wi < 7; wi++) {
-      c.beginPath();
-      c.arc(18 + (wi % 3) * 16, SH * (0.12 + wi * 0.12), 9, 0.2, 2.4);
-      c.stroke();
+     第二章は横長マップ絵。縦画面は拡大表示で上下に余白が出るため、
+     同じ絵を暗くぼかした下地（cover）を敷いて地図を額装する */
+  var ch2 = isCh2Map();
+  var mapRect = ch2 ? ch2MapRect() : null;
+  var U = ch2 ? mapRect.u : 1;   /* ノード等の大きさの倍率 */
+  if (ch2) {
+    var duskP = ch2SyncPhase();
+    var hint = document.getElementById("mapPanHint");
+    if (hint) hint.hidden = mapRect.fit;
+    var dayImg = stratBgCh2DayReady ? stratBgCh2Day : null;
+    var duskImg = stratBgCh2DuskReady ? stratBgCh2Dusk : null;
+    var baseImg = duskP >= 1 ? (duskImg || dayImg) : (dayImg || duskImg);
+    /* 下地: 暗い紺のグラデーション＋絵のcoverを薄く */
+    var bgG = c.createLinearGradient(0, 0, 0, SH);
+    if (duskP > 0.5) { bgG.addColorStop(0, "#241426"); bgG.addColorStop(1, "#120e1e"); }
+    else { bgG.addColorStop(0, "#10233c"); bgG.addColorStop(1, "#081426"); }
+    c.fillStyle = bgG; c.fillRect(0, 0, SW, SH);
+    if (baseImg) {
+      var coverW = Math.max(SW, SH * CH2_MAP_ASPECT);
+      var coverH = coverW / CH2_MAP_ASPECT;
+      c.save();
+      c.globalAlpha = 0.32;
+      c.drawImage(baseImg, (SW - coverW) / 2, (SH - coverH) / 2, coverW, coverH);
+      c.restore();
+      c.fillStyle = "rgba(6,10,20,0.45)"; c.fillRect(0, 0, SW, SH);
     }
-    /* 大河（西へ流れる） */
-    c.strokeStyle = "rgba(70,140,190,0.85)"; c.lineWidth = 15;
-    c.lineCap = "round";
-    c.beginPath(); c.moveTo(SW, Y(300));
-    c.quadraticCurveTo(SW * 0.62, Y(340), SW * 0.4, Y(300));
-    c.quadraticCurveTo(SW * 0.2, Y(265), 30, Y(320)); c.stroke();
-    c.strokeStyle = "rgba(190,225,250,0.7)"; c.lineWidth = 4;
-    c.beginPath(); c.moveTo(SW, Y(296));
-    c.quadraticCurveTo(SW * 0.62, Y(336), SW * 0.4, Y(296));
-    c.quadraticCurveTo(SW * 0.2, Y(261), 30, Y(316)); c.stroke();
-    /* 東の山並み */
-    c.fillStyle = "rgba(96,110,92,0.9)";
-    [[300,150],[345,190],[315,250],[360,300],[330,370]].forEach(
-      function (m) {
-        var my = Y(m[1]);
-        c.beginPath(); c.moveTo(m[0] - 42, my + 26);
-        c.lineTo(m[0], my - 34); c.lineTo(m[0] + 42, my + 26);
-        c.closePath(); c.fill();
-        c.fillStyle = "rgba(240,246,250,0.9)";
-        c.beginPath(); c.moveTo(m[0] - 11, my - 16);
-        c.lineTo(m[0], my - 34); c.lineTo(m[0] + 11, my - 16);
-        c.lineTo(m[0] + 4, my - 11); c.lineTo(m[0], my - 16);
-        c.lineTo(m[0] - 5, my - 10); c.closePath(); c.fill();
-        c.fillStyle = "rgba(96,110,92,0.9)";
-      });
-    /* 黄金の穀倉の麦畑 */
-    c.fillStyle = "rgba(222,184,92,0.55)";
-    [[150,300],[205,285],[180,330],[120,335]].forEach(function (f) {
-      c.save(); c.translate(f[0], Y(f[1])); c.rotate(-0.12);
-      c.fillRect(-34, -16, 68, 32); c.restore();
-    });
-    /* 森の点描 */
-    c.fillStyle = "rgba(46,84,44,0.75)";
-    for (var ti = 0; ti < 60; ti++) {
-      var tx = 60 + ((ti * 53) % 300), ty = Y(60 + ((ti * 97) % 520));
-      c.beginPath(); c.arc(tx, ty, 5 + (ti % 3) * 2, 0, 7); c.fill();
+    /* 地図本体（昼→夕焼けクロスフェード）＋金縁の額 */
+    c.save();
+    c.shadowColor = "rgba(0,0,0,0.65)"; c.shadowBlur = 18; c.shadowOffsetY = 6;
+    c.fillStyle = "#1c2c1e";
+    c.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    c.restore();
+    if (dayImg && duskP < 1)
+      c.drawImage(dayImg, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    if (duskImg && duskP > 0) {
+      c.save(); c.globalAlpha = duskP;
+      c.drawImage(duskImg, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+      c.restore();
     }
-    var vg2 = c.createLinearGradient(0, 0, 0, SH);
-    vg2.addColorStop(0, "rgba(10,16,24,0.16)");
+    if (!dayImg && !duskImg) {
+      var g2 = c.createLinearGradient(0, mapRect.y, 0, mapRect.y + mapRect.h);
+      g2.addColorStop(0, "#8fae66"); g2.addColorStop(1, "#4f703e");
+      c.fillStyle = g2;
+      c.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    }
+    /* 絵の明暗に負けない薄い暗幕（夕焼け時は少し強く鬼気迫る） */
+    c.fillStyle = duskP > 0.5 ? "rgba(24,8,16,0.20)" : "rgba(18,24,16,0.10)";
+    c.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    var vg2 = c.createLinearGradient(0, mapRect.y, 0, mapRect.y + mapRect.h);
+    vg2.addColorStop(0, "rgba(10,16,24,0.18)");
     vg2.addColorStop(0.2, "rgba(10,16,24,0)");
+    vg2.addColorStop(0.85, "rgba(10,16,24,0)");
     vg2.addColorStop(1, "rgba(10,16,24,0.20)");
-    c.fillStyle = vg2; c.fillRect(0, 0, SW, SH);
+    c.fillStyle = vg2;
+    c.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    c.lineWidth = 2.4; c.strokeStyle = "rgba(217,180,95,0.9)";
+    c.strokeRect(mapRect.x + 1, mapRect.y + 1, mapRect.w - 2, mapRect.h - 2);
+    c.lineWidth = 1; c.strokeStyle = "rgba(20,16,8,0.7)";
+    c.strokeRect(mapRect.x + 4, mapRect.y + 4, mapRect.w - 8, mapRect.h - 8);
   } else if (stratBgReady) {
     c.drawImage(stratBg, 0, 0, SW, SH);
     /* 絵の明暗に負けないよう全体に薄い暗幕＋上下の締め */
@@ -517,17 +626,17 @@ function drawStrategy() {
     var frontier = canAttack(NODES[e[0]]) || canAttack(NODES[e[1]]);
     var bothOwned = campaign.owned[e[0]] && campaign.owned[e[1]];
     c.save();
-    c.shadowColor = "rgba(255,180,60,0.75)"; c.shadowBlur = frontier ? 12 : 8;
-    c.strokeStyle = "rgba(58,38,8,0.65)"; c.lineWidth = 8.5;
+    c.shadowColor = "rgba(255,180,60,0.75)"; c.shadowBlur = (frontier ? 12 : 8) * U;
+    c.strokeStyle = "rgba(58,38,8,0.65)"; c.lineWidth = 8.5 * U;
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     c.strokeStyle = frontier ? "rgba(255,176,66,0.95)" :
       bothOwned ? "rgba(232,200,119,0.95)" : "rgba(216,178,96,0.82)";
-    c.lineWidth = frontier ? 5 : 4.2;
+    c.lineWidth = (frontier ? 5 : 4.2) * U;
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     c.restore();
     /* 点線の芯（丸ドット） */
     c.strokeStyle = frontier ? "#fff6da" : "rgba(255,243,207,0.92)";
-    c.lineWidth = 3.1; c.setLineDash([0.1, 12.5]);
+    c.lineWidth = 3.1 * U; c.setLineDash([0.1, 12.5 * U]);
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     c.setLineDash([]);
   });
@@ -546,7 +655,7 @@ function drawStrategy() {
       c.fillStyle = cut;
       c.beginPath(); c.moveTo(0, -1); c.lineTo(6.5, 13); c.lineTo(-6.5, 13);
       c.closePath(); c.fill();
-      c.strokeStyle = "#f6ead0"; c.lineWidth = 2.2;
+      c.strokeStyle = "#f6ead0"; c.lineWidth = 2.2 * U;
       c.beginPath(); c.moveTo(0, -13); c.lineTo(0, -20); c.stroke();
       c.fillStyle = "#f6ead0";
       c.beginPath(); c.moveTo(0, -20); c.lineTo(9, -17); c.lineTo(0, -14);
@@ -646,23 +755,23 @@ function drawStrategy() {
     var atk = canAttack(node);
     var isCur = campaign.current === node.id;
     var p = nodeXY(node);
-    var r = node.final ? 34 : 27;   /* ノード直径54px以上（城は大きく） */
+    var r = (node.final ? 34 : 27) * U;   /* ノード直径54px以上（城は大きく。第二章は地図幅に比例） */
     /* 最終目標の城: 星形の飾り縁 */
     if (node.final) {
       c.save();
-      c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 10; c.shadowOffsetY = 3;
+      c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 10 * U; c.shadowOffsetY = 3 * U;
       c.beginPath();
       for (var i = 0; i < 16; i++) {
         var ang = -Math.PI / 2 + i * Math.PI / 8;
-        var rr = i % 2 === 0 ? r + 9 : r + 2.5;
+        var rr = i % 2 === 0 ? r + 9 * U : r + 2.5 * U;
         var px = p.x + Math.cos(ang) * rr, py = p.y + Math.sin(ang) * rr;
         if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
       }
       c.closePath();
       c.fillStyle = owned ? "#1a56a8" : "#8e2a1e"; c.fill();
       c.restore();
-      c.lineWidth = 2.2;
-      c.strokeStyle = goldGrad(p.x - r - 9, p.y - r - 9, p.x + r + 9, p.y + r + 9);
+      c.lineWidth = 2.2 * U;
+      c.strokeStyle = goldGrad(p.x - r - 9 * U, p.y - r - 9 * U, p.x + r + 9 * U, p.y + r + 9 * U);
       c.stroke();
     }
     /* メダル本体。画像アイコン使用時は円形切り抜き画像を貼り、
@@ -681,45 +790,45 @@ function drawStrategy() {
       c.shadowColor = isCur ? "rgba(255,205,80,0.95)" :
         atk ? "rgba(255,130,40,0.85)" :
         owned ? "rgba(70,150,255,0.65)" : "rgba(0,0,0,0.6)";
-      c.shadowBlur = isCur ? 20 : atk ? 15 : 9; c.shadowOffsetY = 3;
+      c.shadowBlur = (isCur ? 20 : atk ? 15 : 9) * U; c.shadowOffsetY = 3 * U;
       c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
       c.fillStyle = "#0e2138"; c.fill();
       c.restore();
       c.drawImage(nodeIcons, (idx % 3) * 192, Math.floor(idx / 3) * 192,
                   192, 192, p.x - r, p.y - r, r * 2, r * 2);
-      c.beginPath(); c.arc(p.x, p.y, r - 1.6, 0, 7);
-      c.lineWidth = owned || atk ? 4 : 2.8;
+      c.beginPath(); c.arc(p.x, p.y, r - 1.6 * U, 0, 7);
+      c.lineWidth = (owned || atk ? 4 : 2.8) * U;
       c.strokeStyle = owned ? "#4da3ff" : atk ? "#ff7a2e" :
         goldGrad(p.x - r, p.y - r, p.x + r, p.y + r);
       c.stroke();
-      goldHighlight(p.x, p.y, r - 1.6);
+      goldHighlight(p.x, p.y, r - 1.6 * U);
     } else {
       c.save();
       c.shadowColor = isCur ? "rgba(255,205,80,0.95)" :
         atk ? "rgba(255,130,40,0.8)" : "rgba(0,0,0,0.6)";
-      c.shadowBlur = isCur ? 20 : atk ? 14 : 9; c.shadowOffsetY = 3;
+      c.shadowBlur = (isCur ? 20 : atk ? 14 : 9) * U; c.shadowOffsetY = 3 * U;
       var grd2 = c.createRadialGradient(p.x - r * 0.35, p.y - r * 0.45, r * 0.2,
                                         p.x, p.y, r * 1.15);
       grd2.addColorStop(0, top); grd2.addColorStop(1, bot);
       c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
       c.fillStyle = grd2; c.fill();
       c.restore();
-      c.lineWidth = 3.2;
+      c.lineWidth = 3.2 * U;
       c.strokeStyle = goldGrad(p.x - r, p.y - r, p.x + r, p.y + r); c.stroke();
-      goldHighlight(p.x, p.y, r - 0.8);
-      c.beginPath(); c.arc(p.x, p.y, r - 3.4, 0, 7);
-      c.lineWidth = 1.1; c.strokeStyle = "rgba(255,243,207,0.65)"; c.stroke();
+      goldHighlight(p.x, p.y, r - 0.8 * U);
+      c.beginPath(); c.arc(p.x, p.y, r - 3.4 * U, 0, 7);
+      c.lineWidth = 1.1 * U; c.strokeStyle = "rgba(255,243,207,0.65)"; c.stroke();
       drawIcon(node, p.x, p.y, r, bot);
     }
     if (isCur) { /* 現在地: 金色に光るリング */
-      c.beginPath(); c.arc(p.x, p.y, r + 4.5, 0, 7);
-      c.lineWidth = 3.4;
+      c.beginPath(); c.arc(p.x, p.y, r + 4.5 * U, 0, 7);
+      c.lineWidth = 3.4 * U;
       c.strokeStyle = goldGrad(p.x - r, p.y - r, p.x + r, p.y + r); c.stroke();
-      goldHighlight(p.x, p.y, r + 4.5);
+      goldHighlight(p.x, p.y, r + 4.5 * U);
     }
     if (campaign.selected === node.id && !isCur) {
-      c.beginPath(); c.arc(p.x, p.y, r + 5.5, 0, 7);
-      c.lineWidth = 3; c.strokeStyle = "#fff3cf"; c.stroke();
+      c.beginPath(); c.arc(p.x, p.y, r + 5.5 * U, 0, 7);
+      c.lineWidth = 3 * U; c.strokeStyle = "#fff3cf"; c.stroke();
     }
     /* 所有マーク（アイコン版22px）: 翻る旗が立つ現在地とエストリア城
        以外の、所有が分かっているノードの左下の縁に小さく重ねる。
@@ -732,14 +841,14 @@ function drawStrategy() {
       var oImg = owned ? (flagIconAllyReady ? flagIconAlly : null) :
                          (flagIconEnemyReady ? flagIconEnemy : null);
       if (oImg) {
-        var os = 22, ox = p.x - r * 0.72, oy = p.y + r * 0.72;
+        var os = 22 * U, ox = p.x - r * 0.72, oy = p.y + r * 0.72;
         c.save();
         c.shadowColor = "rgba(0,0,0,0.6)";
-        c.shadowBlur = 4; c.shadowOffsetY = 2;
+        c.shadowBlur = 4 * U; c.shadowOffsetY = 2 * U;
         c.drawImage(oImg, ox - os / 2, oy - os / 2, os, os);
         c.restore();
         c.beginPath(); c.arc(ox, oy, os / 2 - 0.5, 0, 7);
-        c.lineWidth = 1; c.strokeStyle = "rgba(20,16,8,0.55)"; c.stroke();
+        c.lineWidth = Math.max(0.6, U); c.strokeStyle = "rgba(20,16,8,0.55)"; c.stroke();
       }
     }
   });
@@ -751,75 +860,116 @@ function drawStrategy() {
      布の右端は画面端から30px以上離れ、窮屈にならない。
      バッジと名前プレートはこの後に描くので、旗布に覆われない。 */
   function stratFlag(team, p, r) {
-    var fh = r > 30 ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H;
-    drawFlagImage(c, team, p.x - r - 3, p.y + 6, fh,
+    var fh = (r > 30 * U ? STRAT_FLAG_H_CASTLE : STRAT_FLAG_H) * U;
+    drawFlagImage(c, team, p.x - r - 3 * U, p.y + 6 * U, fh,
                   { glow: true, ground: true });
   }
   var finNode = finalNode();
   var castleP = nodeXY(finNode);
   if (USE_FLAG_IMAGES && (flagEnemyReady || flagFerlaraReady) &&
       !campaign.owned[finNode.id] && campaign.current !== finNode.id)
-    stratFlag(1, castleP, 34);
+    stratFlag(1, castleP, 34 * U);
   var curNode = NODES[campaign.current];
   var cur = nodeXY(curNode);
   if (USE_FLAG_IMAGES && flagAllyReady && !marchState) {
-    stratFlag(0, cur, curNode.final ? 34 : 27);
+    stratFlag(0, cur, (curNode.final ? 34 : 27) * U);
   } else if (!marchState) {
     /* 従来表示: 自前描画の小旗（竿は画像版と同じく左縁に立てる） */
-    var curR = curNode.final ? 34 : 27;
-    var poleX = cur.x - curR - 3;
-    c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(poleX, cur.y + 6); c.lineTo(poleX, cur.y - curR - 22);
+    var curR = (curNode.final ? 34 : 27) * U;
+    var poleX = cur.x - curR - 3 * U;
+    c.strokeStyle = "#2a1f10"; c.lineWidth = 3 * U;
+    c.beginPath(); c.moveTo(poleX, cur.y + 6 * U);
+    c.lineTo(poleX, cur.y - curR - 22 * U);
     c.stroke();
-    var flagGrd = c.createLinearGradient(poleX, 0, poleX + 27, 0);
+    var flagGrd = c.createLinearGradient(poleX, 0, poleX + 27 * U, 0);
     flagGrd.addColorStop(0, "#2f7fe0"); flagGrd.addColorStop(1, "#1a56a8");
     c.fillStyle = flagGrd;
-    c.beginPath(); c.moveTo(poleX, cur.y - curR - 22);
-    c.lineTo(poleX + 27, cur.y - curR - 15);
-    c.lineTo(poleX, cur.y - curR - 8); c.closePath(); c.fill();
-    c.lineWidth = 1.2;
-    c.strokeStyle = goldGrad(poleX, cur.y - curR - 22, poleX + 27, cur.y - curR - 8);
+    c.beginPath(); c.moveTo(poleX, cur.y - curR - 22 * U);
+    c.lineTo(poleX + 27 * U, cur.y - curR - 15 * U);
+    c.lineTo(poleX, cur.y - curR - 8 * U); c.closePath(); c.fill();
+    c.lineWidth = 1.2 * U;
+    c.strokeStyle = goldGrad(poleX, cur.y - curR - 22 * U,
+                             poleX + 27 * U, cur.y - curR - 8 * U);
     c.stroke();
   }
-  /* バッジと名前プレートは旗より手前に描く（UI層が絵に覆われない） */
+  /* バッジと名前プレートは旗より手前に描く（UI層が絵に覆われない）。
+     第二章で画面外のノードはプレートを端に寄せず描かない。
+     全体表示で小さいときは、現在地・選択中・前線・最終目標だけに
+     名前を出し、地形の目印を隠さない（他はタップで名前が出る） */
   NODES.forEach(function (node) {
     var owned = !!campaign.owned[node.id];
     var atk = canAttack(node);
     var p = nodeXY(node);
-    var r = node.final ? 34 : 27;
+    var r = (node.final ? 34 : 27) * U;
+    /* 中心が画面外のノードはバッジ・プレートを端に寄せず描かない */
+    if (p.x < 2 || p.x > SW - 2 || p.y < -r - 4 || p.y > SH + r + 4)
+      return;
     var unknown = !owned && !atk && !intelKnown(node);
     /* バッジ: 攻／斥候中／情報あり。未偵察の「？」はメダル自体が示す
        （画像なし・エストリア城のみ「？」バッジ） */
     var bx = p.x + r * 0.8, by = p.y - r * 0.8;
     if (atk) {
-      badge(bx, by, 12, "#c63a1e", "攻", 14);
+      badge(bx, by, 12 * U, "#c63a1e", "攻", 14 * U);
     } else if (unknown) {
       var left = campaign.scouts[node.id];
-      if (left != null) badge(bx, by, 13, "#3a5fa8", "斥" + left, 11);
+      if (left != null) badge(bx, by, 13 * U, "#3a5fa8", "斥" + left, 11 * U);
       else if (!(USE_NODE_ICON_IMAGES && nodeIconsReady) || node.final)
-        badge(bx, by, 11.5, "#12263f", "？", 14);
+        badge(bx, by, 11.5 * U, "#12263f", "？", 14 * U);
     } else if (!owned && campaign.intel[node.id]) {
-      badge(bx, by, 11.5, "#1e6a5e", "情", 13);
+      badge(bx, by, 11.5 * U, "#1e6a5e", "情", 13 * U);
     }
-    /* 名前プレート: 濃紺の丸みプレート＋金縁、白文字 */
-    c.font = "bold 14px sans-serif";
-    var tw = c.measureText(node.name).width + 22;
+    var showLabel = !ch2 || U >= 0.72 || atk || node.final ||
+      campaign.current === node.id || campaign.selected === node.id;
+    if (!showLabel) return;
+    /* 名前プレート: 濃紺の丸みプレート＋金縁、白文字。
+       第二章は labelSide（上下）で地形の目印を避ける */
+    var fontPx = Math.max(10, 14 * U);
+    c.font = "bold " + fontPx + "px sans-serif";
+    var plateH = Math.max(19, 26 * U);
+    var tw = c.measureText(node.name).width + 22 * U;
     var lx = Math.max(4, Math.min(SW - tw - 4, p.x - tw / 2));
-    var ly = p.y + r + 6;
-    if (ly + 26 > SH - 2) ly = p.y - r - 32;
+    var ly;
+    if (ch2 && node.labelSide === "above") ly = p.y - r - 6 * U - plateH;
+    else ly = p.y + r + 6 * U;
+    if (ly + plateH > SH - 2) ly = p.y - r - 6 * U - plateH;
+    if (ly < 2) ly = p.y + r + 6 * U;
     c.save();
-    c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = 7; c.shadowOffsetY = 2;
+    c.shadowColor = "rgba(0,0,0,0.6)";
+    c.shadowBlur = 7 * U; c.shadowOffsetY = 2 * U;
     c.fillStyle = "rgba(10,26,46,0.95)";
-    c.beginPath(); c.roundRect(lx, ly, tw, 26, 13); c.fill();
+    c.beginPath(); c.roundRect(lx, ly, tw, plateH, plateH / 2); c.fill();
     c.restore();
-    c.lineWidth = 1.9; c.strokeStyle = goldGrad(lx, ly, lx + tw, ly + 26);
+    c.lineWidth = 1.9 * U;
+    c.strokeStyle = goldGrad(lx, ly, lx + tw, ly + plateH);
     c.stroke();
     /* プレート上辺の細いハイライト */
-    c.beginPath(); c.roundRect(lx + 1.4, ly + 1.4, tw - 2.8, 23.2, 11.6);
-    c.lineWidth = 0.8; c.strokeStyle = "rgba(255,246,210,0.30)"; c.stroke();
+    c.beginPath();
+    c.roundRect(lx + 1.4 * U, ly + 1.4 * U, tw - 2.8 * U, plateH - 2.8 * U,
+                plateH / 2 - 1.4 * U);
+    c.lineWidth = 0.8 * U; c.strokeStyle = "rgba(255,246,210,0.30)"; c.stroke();
     c.fillStyle = "#ffffff";
-    c.fillText(node.name, lx + tw / 2, ly + 13.5);
+    c.fillText(node.name, lx + tw / 2, ly + plateH / 2 + 0.5);
   });
+  /* 画面外の前線への案内矢印（第二章・拡大表示時） */
+  if (ch2 && !mapRect.fit) {
+    NODES.forEach(function (node) {
+      if (!canAttack(node)) return;
+      var p = nodeXY(node);
+      if (p.x >= 0 && p.x <= SW) return;
+      var dir = p.x < 0 ? -1 : 1;
+      var ax = dir < 0 ? 20 : SW - 20;
+      var ay = Math.max(36, Math.min(SH - 36, p.y));
+      c.save();
+      c.shadowColor = "rgba(255,150,50,0.9)"; c.shadowBlur = 12;
+      c.fillStyle = "#c63a1e";
+      c.beginPath(); c.arc(ax, ay, 17, 0, 7); c.fill();
+      c.restore();
+      c.lineWidth = 2; c.strokeStyle = goldGrad(ax - 17, ay - 17, ax + 17, ay + 17);
+      c.beginPath(); c.arc(ax, ay, 17, 0, 7); c.stroke();
+      c.fillStyle = "#fff6da"; c.font = "bold 15px sans-serif";
+      c.fillText(dir < 0 ? "◀攻" : "攻▶", ax, ay + 1);
+    });
+  }
   /* 行軍線: 金色の線が伸び、旗が先端と一緒に移動する */
   if (marchState) {
     var mf = nodeXY(NODES[marchState.fromId]);
@@ -830,42 +980,44 @@ function drawStrategy() {
     /* 到着先の脈動リング */
     c.save();
     c.globalAlpha = 0.35 + 0.65 * mp;
-    c.beginPath(); c.arc(mt.x, mt.y, 36 + 5 * Math.sin(mp * Math.PI * 3), 0, 7);
-    c.lineWidth = 3.4; c.strokeStyle = "#ffd166";
-    c.shadowColor = "rgba(255,190,70,0.9)"; c.shadowBlur = 14;
+    c.beginPath(); c.arc(mt.x, mt.y, (36 + 5 * Math.sin(mp * Math.PI * 3)) * U, 0, 7);
+    c.lineWidth = 3.4 * U; c.strokeStyle = "#ffd166";
+    c.shadowColor = "rgba(255,190,70,0.9)"; c.shadowBlur = 14 * U;
     c.stroke();
     c.restore();
     /* 線本体: 暗い下地＋金の芯＋白い点線 */
     c.save();
     c.lineCap = "round";
-    c.shadowColor = "rgba(255,180,60,0.95)"; c.shadowBlur = 16;
-    c.strokeStyle = "rgba(58,38,8,0.8)"; c.lineWidth = 10;
+    c.shadowColor = "rgba(255,180,60,0.95)"; c.shadowBlur = 16 * U;
+    c.strokeStyle = "rgba(58,38,8,0.8)"; c.lineWidth = 10 * U;
     c.beginPath(); c.moveTo(mf.x, mf.y); c.lineTo(mx, my); c.stroke();
-    c.strokeStyle = "#f5b93c"; c.lineWidth = 5.6;
+    c.strokeStyle = "#f5b93c"; c.lineWidth = 5.6 * U;
     c.beginPath(); c.moveTo(mf.x, mf.y); c.lineTo(mx, my); c.stroke();
     c.shadowBlur = 0;
-    c.strokeStyle = "#fff6da"; c.lineWidth = 2.6;
-    c.setLineDash([0.1, 11]);
+    c.strokeStyle = "#fff6da"; c.lineWidth = 2.6 * U;
+    c.setLineDash([0.1, 11 * U]);
     c.beginPath(); c.moveTo(mf.x, mf.y); c.lineTo(mx, my); c.stroke();
     c.setLineDash([]);
     c.restore();
     /* 移動する自軍旗（現在地と同じ大きさ・竿位置で滑らかにつながる。
        接地影がルート線の上を一緒に移動し、行軍の実在感を出す） */
     if (USE_FLAG_IMAGES && flagAllyReady) {
-      drawFlagImage(c, 0, mx - 30, my + 6, STRAT_FLAG_H,
+      drawFlagImage(c, 0, mx - 30 * U, my + 6 * U, STRAT_FLAG_H * U,
                     { glow: true, ground: true });
     } else {
-      c.strokeStyle = "#2a1f10"; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(mx - 28, my + 6); c.lineTo(mx - 28, my - 40); c.stroke();
+      c.strokeStyle = "#2a1f10"; c.lineWidth = 3 * U;
+      c.beginPath(); c.moveTo(mx - 28 * U, my + 6 * U);
+      c.lineTo(mx - 28 * U, my - 40 * U); c.stroke();
       c.fillStyle = "#2f7fe0";
-      c.beginPath(); c.moveTo(mx - 28, my - 40); c.lineTo(mx - 1, my - 33);
-      c.lineTo(mx - 28, my - 26); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(mx - 28 * U, my - 40 * U);
+      c.lineTo(mx - 1 * U, my - 33 * U);
+      c.lineTo(mx - 28 * U, my - 26 * U); c.closePath(); c.fill();
     }
     /* 先端の光点 */
     c.save();
-    c.beginPath(); c.arc(mx, my, 5, 0, 7);
+    c.beginPath(); c.arc(mx, my, 5 * U, 0, 7);
     c.fillStyle = "#fff3cf";
-    c.shadowColor = "rgba(255,210,100,1)"; c.shadowBlur = 16;
+    c.shadowColor = "rgba(255,210,100,1)"; c.shadowBlur = 16 * U;
     c.fill();
     c.restore();
   }
