@@ -609,56 +609,54 @@ function startBattle(nodeId, force) {
   return true;
 }
 
+/* 作戦画面（出撃前ブリーフィング）: 見出し・地形の一行・勝利条件・敗北条件が主役。
+   操作の覚え書きはチップス（guide）とヘルプに任せ、ここには出さない。
+   勝敗条件の文言は戦闘中の勝敗判定（checkEnd）と食い違わせないこと。 */
 function fillBriefing() {
   var node = battleNode;
   var c = computeSupply(0), tl = turnsLeft(0);
-  var learnItems = (node.learn || []).slice();
-  if (nodeHasRecruit(node))
-    learnItems.push("思わぬ仲間と出会えることも？");
-  var learn = learnItems.map(function (t) { return "<li>" + t + "</li>"; }).join("");
   var battleHp = battleDeployed.reduce(function (a, i) {
     return a + campaign.rosterHp[i]; }, 0);
   var battleHpMax = battleDeployed.reduce(function (a, i) {
     return a + rosterMax(i); }, 0);
   document.getElementById("briefingContent").innerHTML =
-    "<h1>第一章　" + node.name + "攻略戦（" + node.route + "）</h1>" +
-    "<p><b>地形・条件：</b>" + node.trait + "</p>" +
-    "<h2>この戦いで覚えること</h2><ul>" + learn + "</ul>" +
-    "<details class='briefStory'><summary>出撃前の会話を読む</summary>" + storyHTML(node.story) + "</details>" +
-    "<h2>勝敗条件</h2><ul>" +
-    "<li><b>勝利：</b>北の<b>" + BASES[enemyHomeId].name + "</b>を制圧／敵全滅／敵の物資切れ</li>" +
-    "<li><b>敗北：</b>南の<b>" + BASES[allyHomeId].name + "</b>陥落／マリティア軍全滅／物資切れ（撤退も可）</li>" +
-    "<li>敵 " + node.enemyCount + "隊／敵物資 " + node.enemyFood + "・予備 " + node.enemyMen +
-    (node.tier >= 3 ? "。敵はスキル持ち（情報欄の「技:」で確認）" :
-     node.tier === 2 ? "。敵の一部はスキル持ち（情報欄の「技:」で確認）" : "") + "</li>" +
+    "<h1>第一章　" + node.name + "攻略戦</h1>" +
+    "<p class='briefTerrain'>" + node.trait + "</p>" +
+    "<div class='briefCond win'><h2>勝利条件</h2>" +
+    "<p>北の<b>" + BASES[enemyHomeId].name + "</b>を制圧／敵全滅／敵の物資切れ</p></div>" +
+    "<div class='briefCond lose'><h2>敗北条件</h2>" +
+    "<p>南の<b>" + BASES[allyHomeId].name + "</b>陥落／マリティア軍全滅／物資切れ（撤退も可）</p></div>" +
+    "<ul class='briefInfo'>" +
+    "<li><b>敵</b> " + node.enemyCount + "隊・物資 " + node.enemyFood + "・予備 " + node.enemyMen +
+    (node.tier >= 3 ? "（敵はスキル持ち）" :
+     node.tier === 2 ? "（敵の一部はスキル持ち）" : "") + "</li>" +
     (node.rewardFood || node.rewardMen ?
-      "<li><b>制圧報酬：</b>物資+" + node.rewardFood + "・予備+" + node.rewardMen +
+      "<li><b>制圧報酬</b> 物資+" + node.rewardFood + "・予備+" + node.rewardMen +
       "、出撃部隊の兵力40%回復</li>" : "") +
-    "</ul><h2>持ち込み・物資</h2><ul>" +
-    "<li>物資 " + broughtFood + "（上限" + (node.capFood || 340) + "）・予備 " + broughtMen +
-    "（上限" + (node.capMen || 150) + "）・出撃兵力 " + battleHp + "/" +
-    battleHpMax + "（" + battleDeployed.length + "/" + deployMaxFor(node) +
-    "隊・このステージの最大出撃" + deployMaxFor(node) + "隊）</li>" +
-    "<li>収支 " + (c.net >= 0 ? "+" : "") + c.net + "/ターン" +
+    "<li><b>持ち込み</b> 物資 " + broughtFood + "（上限" + (node.capFood || 340) +
+    "）・予備 " + broughtMen + "（上限" + (node.capMen || 150) + "）・出撃兵力 " +
+    battleHp + "/" + battleHpMax + "（" + battleDeployed.length + "/" +
+    deployMaxFor(node) + "隊）</li>" +
+    "<li><b>物資収支</b> " + (c.net >= 0 ? "+" : "") + c.net + "/ターン" +
     (tl === Infinity ? "（減りません）" : "（約" + tl + "ターン分）") +
-    "。拠点制圧で収入が増えます。</li>" +
-    "<li>LEGITIMACY " + campaign.legitimacy + "/100。" +
-    "制圧勝利：+3／全滅勝利：-3（目安内制圧：+4）。最短制圧の目安 " +
-    (node.par || "-") + "ターン以内。</li>" +
+    "。拠点制圧で収入が増えます</li>" +
+    "<li><b>LEGITIMACY</b> " + campaign.legitimacy + "/100。" +
+    "制圧勝利+3（" + (node.par || "-") + "ターン以内の制圧でさらに+4）／全滅勝利-3</li>" +
+    (nodeHasRecruit(node) ? "<li>思わぬ仲間と出会えることも？</li>" : "") +
     (totalSpRemaining() > 0 ?
-      "<li>SP残り合計 " + totalSpRemaining() + "（戦闘後の編成でスキル習得）</li>" : "") +
-    "<li>出撃：" + battleDeployed.map(function (i) {
+      "<li><b>SP残り</b> 合計 " + totalSpRemaining() + "（戦闘後の編成でスキル習得）</li>" : "") +
+    "<li><b>出撃</b> " + battleDeployed.map(function (i) {
         return ALLY_ROSTER[i].name + ALLY_ROSTER[i].kind + "Lv" + campaign.rosterLv[i] +
           "・兵" + campaign.rosterHp[i];
       }).join("／") + "</li>" +
     (availableRosterCount() > battleDeployed.length ?
-      "<li>待機：" + availableRosterIndices().map(function (i) {
+      "<li><b>待機</b> " + availableRosterIndices().map(function (i) {
         var r = ALLY_ROSTER[i];
         return battleDeployed.indexOf(i) < 0 ?
           r.name + r.kind + "Lv" + campaign.rosterLv[i] : null;
       }).filter(Boolean).join("／") + "</li>" : "") +
-    "</ul><p>操作・相性・物資・スキル・LEGITIMACYなどの詳しい説明は、" +
-    "下の「ヘルプ」に集約しています。</p>";
+    "</ul>" +
+    "<details class='briefStory'><summary>出撃前の会話を読む</summary>" + storyHTML(node.story) + "</details>";
   document.getElementById("startBtn").textContent = battleStarted ? "閉じる" : "開始";
 }
 function concludeBattle() {

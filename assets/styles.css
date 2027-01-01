@@ -4115,6 +4115,24 @@ header {
 }
 .briefStory{margin:10px 0}
 .briefStory summary{cursor:pointer;font-weight:800;color:#eccd7e;padding:8px 0}
+/* 作戦画面: 見出し・地形・勝敗条件は明朝体、実用情報は小さめのゴシック */
+#briefingContent h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  letter-spacing:.04em}
+.briefTerrain{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:16.5px;line-height:1.7;color:#e8dcbc;margin:2px 0 4px}
+.briefCond{margin-top:14px;padding-top:10px;border-top:1px solid rgba(201,164,74,.45)}
+.briefCond h2{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:17px;letter-spacing:.18em;margin:0 0 2px}
+.briefCond h2::before{content:"◆";font-size:.62em;margin-right:.7em;vertical-align:.18em}
+.briefCond.win h2{color:#eccd7e}
+.briefCond.lose h2{color:#ff9a7a}
+.briefCond p{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:17.5px;line-height:1.65;margin:0}
+.briefCond b{color:#ffe9a8}
+.briefInfo{margin:16px 0 2px;padding:10px 0 0;border-top:1px solid rgba(201,164,74,.45);
+  list-style:none;font-size:14.5px;line-height:1.55;color:#d8cdaa}
+.briefInfo li{margin:4px 0}
+.briefInfo b{color:#f4ecd8}
 @media (orientation:portrait){
   #tacticalScreen header .row{gap:4px}
   #tacticalScreen header .iconbtn{min-width:36px;padding:3px 6px;font-size:12px;flex:none}
