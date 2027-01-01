@@ -803,15 +803,25 @@ function gimPlayerTurnStart() {
         "引いて干潟が現れる") + "。", true);
   }
 }
-/* 友軍NPCの退避移動（自軍フェイズ終了後・敵フェイズ前） */
+/* 友軍NPCの退避移動（自軍フェイズ終了後・敵フェイズ前）。
+   退避先は隊ごとに横へ振り分ける。全隊が退避地点の中央を目指すと、
+   国境の戦場では西の防衛隊まで広路へ寄って互いの到達地点を塞ぎ合い、
+   横移動ばかりで南へ進めず岩帯の北で落とされてしまう。西の隊は
+   狭路、残りは広路を通るよう、西から順に退避地点の西寄り・中央・
+   東寄りを目指させる（細路1隊・広路2隊）。
+   到達地点の空き判定も、同じく逃げる友軍同士は半径の和まで空けなくて
+   よい（完全な重なりだけ避ける）。味方・敵との間隔は従来どおり。 */
 function gimMoveNpcs() {
   if (!gim || !gim.evacNeed) return Promise.resolve();
   var list = units.filter(function (u) { return u.npc; });
+  var byX = list.slice().sort(function (a, b) { return a.x - b.x; });
   var chain = Promise.resolve();
   list.forEach(function (u) {
     chain = chain.then(function () {
       if (over || units.indexOf(u) < 0) return;
-      var goal = { x:gim.goalRect[0] + gim.goalRect[2] / 2,
+      var lane = byX.indexOf(u);
+      var goal = { x:gim.goalRect[0] +
+                     gim.goalRect[2] * (lane + 0.5) / Math.max(1, byX.length),
                    y:(gim.goalRect[1] + gim.goalRect[3] / 2) * YS };
       var to = distFieldTo([cellOf(goal.x, goal.y)]);
       var can = field([cellOf(u.x, u.y)], u.mv, u, true);
@@ -819,8 +829,11 @@ function gimMoveNpcs() {
       for (var k = 0; k < GW * GH; k++) {
         if (can[k] > u.mv) continue;
         var p = cellPos(k);
-        if (!freeSpot(p, u) && !gimRectContains(gim.goalRect, p.x, p.y))
-          continue;
+        if (!gimRectContains(gim.goalRect, p.x, p.y) &&
+            !units.every(function (o) {
+              return o === u || o.hp <= 0 ||
+                dist(p, o) >= (o.npc ? 34 : o.r + u.r + 4);
+            })) continue;
         if (to[k] < bs) { bs = to[k]; best = k; }
       }
       return animateMove(u, cellPos(best), true).then(function () {
