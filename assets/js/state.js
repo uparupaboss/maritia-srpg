@@ -1454,7 +1454,7 @@ function bustForName(name, expr) {
    styles.css の --tk-side で行う */
 var BUST_FRAME = {
   "allen":  { cx: 0.480, len: 250, eye: 0.177, ar: 0.795 },
-  "baldo":  { cx: 0.484, len: 225, eye: 0.136, ar: 1.084 },
+  "baldo":  { cx: 0.458, len: 290, eye: 0.150, ar: 1.091 },
   "reena":  { cx: 0.425, len: 300, eye: 0.273, ar: 0.728 },
   "lugna":  { cx: 0.455, len: 220, eye: 0.145, ar: 1.023 },
   "theo":   { cx: 0.510, len: 290, eye: 0.286, ar: 0.774 },
