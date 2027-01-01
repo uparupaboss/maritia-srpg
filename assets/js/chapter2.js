@@ -103,13 +103,16 @@ function ch2Goal(name) { return [name, "castle", 1, 135, 8, 120, 72]; }
 /* ---------- 第二章ノード（全10戦場＋出発地） ----------
    ルート: ①→②か③→⑤→⑨→⑩が最短5戦。西回り②④⑦・東回り③⑥⑧は6戦。
    戦略ターン8以内。寄り道は全部回れない。 */
-/* mx/my は横長マップ絵（1179x664）内の相対位置%。右（エストリア国境）
-   から左（王城）へ進む。x/y は旧縦型配置の名残で描画には使わない。
-   labelSide は名前プレートを地形の目印と重ねないための上下指定 */
+/* mx/my は横長マップ絵（1179x664）内の相対位置%。右（国境）から
+   左（王城）へ進む。x/y は旧縦型配置の名残で描画には使わない。
+   labelSide は名前プレートを地形の目印と重ねないための上下指定。
+   出発地はエストリア城ではなく、①国境の戦場（右上の城塞）の東、
+   国境付近の野営地。②大河の渡しは右側の城壁港町（港街ヴァレ）の
+   すぐ近く、大河の橋渡しに重ねる */
 var NODES_CH2_DEF = [
-  { id:0, name:"エストリア城", icon:"城", iconIdx:0, x:195, y:585, mx:90, my:30, labelSide:"below", template:null,
+  { id:0, name:"国境付近の野営地", icon:"野営地", iconIdx:1, x:195, y:585, mx:93, my:15, labelSide:"below", template:null,
     incomeFood:30, incomeMen:12,
-    trait:"第一章の終着点。エストリア王妃リゼットの証言で、援軍要請が偽物だったと分かった。フェルラーン討伐軍がマリティアへ迫る中、王都への帰還が始まる。" },
+    trait:"エストリアを離れ、国境付近に張った野営地。王妃リゼットの証言で援軍要請が偽物だったと分かった。フェルラーン討伐軍がマリティアへ迫る中、王都への帰還が始まる。" },
   { id:1, name:"国境の戦場", icon:"砦", iconIdx:3, x:195, y:500, mx:80, my:18.5, labelSide:"above", template:"ch2_1",
     chapter:2, tier:3, deployMax:5, winType:"evacuate",
     enemyFood:280, enemyMen:70, rewardFood:60, rewardMen:50, par:7,
@@ -131,7 +134,7 @@ var NODES_CH2_DEF = [
           "バルド「狭い方は1隊、広い方は2隊で塞げるな。壁を作るのは俺たちの役目だ」<br>" +
           "リーナ@serious「敵の騎馬が右から回り込んできます。防衛隊の通り道を残してください」<br>" +
           "アレン@serious「全滅させる必要はない。足止めして、味方を生かして帰す。それが今日の戦いだ」" },
-  { id:2, name:"大河の渡し", icon:"橋", iconIdx:2, x:95, y:405, mx:57.5, my:37.5, labelSide:"below", template:"ch2_2",
+  { id:2, name:"大河の渡し", icon:"橋", iconIdx:2, x:95, y:405, mx:84, my:48, labelSide:"below", template:"ch2_2",
     chapter:2, tier:3, deployMax:5, winType:"capture",
     enemyFood:300, enemyMen:80, rewardFood:90, rewardMen:40, par:8,
     incomeFood:18, incomeMen:8, objName:"北の砦",
@@ -140,7 +143,7 @@ var NODES_CH2_DEF = [
     loseText:"南の<b>マリティア軍本陣</b>陥落／マリティア軍全滅／物資切れ（撤退も可）",
     guide:["渡し舟と弓櫓",
       "舟着き場に部隊を置いて「舟で渡る」と、1ターンに1隊だけ対岸へ運べます。\n紫の弓櫓に乗った部隊は、兵種を問わず射程175で射撃できます。"],
-    trait:"橋2本と渡し舟。橋で足止めし、舟で1隊を裏の砦へ送るか、正面を押し切るか。",
+    trait:"港街ヴァレのすぐ近く、大河の橋渡し。橋2本と渡し舟。橋で足止めし、舟で1隊を裏の砦へ送るか、正面を押し切るか。",
     bases:[CH2_HOME, ["南岸の集落","town",0,0,508,112,82],
            ["北岸の集落","town",1,278,110,112,82], ch2Goal("北の砦")],
     allySlots:[[65,600],[130,630],[195,590],[260,630],[320,600]],
