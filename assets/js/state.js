@@ -1516,6 +1516,31 @@ function faceImgHTML(key, name, cls) {
   return "<img src='assets/faces/" + key + ".webp' alt='" + name + "'" +
     (cls ? " class='" + cls + "'" : "") + ">";
 }
+/* ユニット円形画像（2027-01-02承認: シルエット下絵方式で揃えた
+   パーティ9人のバスト絵、512×512、青リング焼き込み、円外透過）。
+   位置・大きさは承認済みなので、表示側で切り抜き・寄せ直しをしない。
+   使うのは味方ユニットの顔面（render.js）と編成の顔ストリップ・
+   カード（ui.js）だけ。会話・スキル等の顔グラは従来の assets/faces/。
+   ガレス・クラヴィスは円形画像がないので従来表示。
+   ガスト加入前（敵）は青リングが合わないので従来の赤リング表示。 */
+var UNIT_CIRCLE_KEYS = { "allen":true, "baldo":true, "reena":true,
+  "lugna":true, "theo":true, "borg":true, "noa":true, "kai":true,
+  "gusto":true };
+function unitCircleSrc(key) {
+  return UNIT_CIRCLE_KEYS[key] ? "assets/faces/unit/" + key + ".webp" : null;
+}
+var unitCircleImgs = {};
+function unitCircleImg(key) {
+  if (!UNIT_CIRCLE_KEYS[key]) return null;
+  if (!unitCircleImgs[key]) {
+    var im = new Image();
+    im.onload = function () { if (screenMode === "tactical") draw(); };
+    im.src = unitCircleSrc(key);
+    unitCircleImgs[key] = im;
+  }
+  return unitCircleImgs[key];
+}
+Object.keys(UNIT_CIRCLE_KEYS).forEach(function (k) { unitCircleImg(k); });
 /* 全身立ち絵。顔キー × クラスIDで引く。
    "base" は通常時（クラスチェンジ前・マゼンタ背景から切り抜いた透過WebP）で、
    会話シーン（talk.js）で使う。クラスIDの分はクラスチェンジ後の姿

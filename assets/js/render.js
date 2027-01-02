@@ -1586,9 +1586,29 @@ function draw() {
     var goldGrd = g.createLinearGradient(u.x - u.r, u.y - u.r, u.x + u.r, u.y + u.r);
     goldGrd.addColorStop(0, "#fff3c0"); goldGrd.addColorStop(0.5, "#eccd7e");
     goldGrd.addColorStop(1, "#96702c");
+    /* コインの裏表を先に決める。味方パーティ9人の顔面は青リング
+       焼き込みのユニット円形画像をそのまま出すので、その面では
+       ゲーム側の金の縁・陣営リングを描かない（二重リング防止）。
+       クラスアイコン面・敵・ガレス・クラヴィスは従来どおり */
+    var coinTarget = updateCoin(u, now);
+    if (u.coinAngle !== coinTarget) coinAnimating = true;
+    var fKey = faceKeyForUnit(u), fImg = fKey ? faceImg(fKey) : null;
+    var hasFace = !!(fImg && fImg.complete && fImg.naturalWidth > 0);
+    var ucImg = (!u.team && fKey) ? unitCircleImg(fKey) : null;
+    var hasUnitCircle = !!(ucImg && ucImg.complete && ucImg.naturalWidth > 0);
+    var cImg = u.reinf ? null : classIconImg(u.kind, u.team);
+    var hasClassIcon = !!(cImg && cImg.complete && cImg.naturalWidth > 0);
+    var faceSide = Math.cos(u.coinAngle) < 0;
+    var coinImg = faceSide ?
+        (hasUnitCircle ? ucImg : hasFace ? fImg : (hasClassIcon ? cImg : null))
+      : (hasClassIcon ? cImg :
+          hasUnitCircle ? ucImg : (hasFace ? fImg : null));
+    var isCircleCoin = hasUnitCircle && coinImg === ucImg;
     /* 金の縁と陣営リングは輪として描き、裏返し中は内側が透ける */
-    g.beginPath(); g.arc(u.x, u.y, u.r - 0.8, 0, 7);
-    g.lineWidth = 1.6; g.strokeStyle = goldGrd; g.stroke();
+    if (!isCircleCoin) {
+      g.beginPath(); g.arc(u.x, u.y, u.r - 0.8, 0, 7);
+      g.lineWidth = 1.6; g.strokeStyle = goldGrd; g.stroke();
+    }
     var ringGrd = g.createLinearGradient(u.x, u.y - u.r, u.x, u.y + u.r);
     if (u.npc) {
       ringGrd.addColorStop(0, "#7be495"); ringGrd.addColorStop(0.55, "#2fae5c");
@@ -1600,26 +1620,22 @@ function draw() {
       ringGrd.addColorStop(0, "#6db3ff"); ringGrd.addColorStop(0.55, "#2f7fe0");
       ringGrd.addColorStop(1, "#1a56a8");
     }
-    g.beginPath(); g.arc(u.x, u.y, faceR + ringW / 2, 0, 7);
-    g.lineWidth = ringW + 0.5; g.strokeStyle = ringGrd; g.stroke();
-    /* コインの裏表（円の中に切り抜き。未読込・増援は漢字表示へ落とす）。
+    if (!isCircleCoin) {
+      g.beginPath(); g.arc(u.x, u.y, faceR + ringW / 2, 0, 7);
+      g.lineWidth = ringW + 0.5; g.strokeStyle = ringGrd; g.stroke();
+    }
+    /* コインの裏表（円の中に切り抜き。未読込・増援は漢字表示へ落とす。
+       円形画像は切り抜かず承認済みの絵をそのまま出す）。
        角度0＝クラスアイコン面、π＝顔グラ面。横方向だけ |cos| で潰し、
        真横（π/2）を過ぎたら反対面に切り替える */
-    var coinTarget = updateCoin(u, now);
-    if (u.coinAngle !== coinTarget) coinAnimating = true;
-    var fKey = faceKeyForUnit(u), fImg = fKey ? faceImg(fKey) : null;
-    var hasFace = !!(fImg && fImg.complete && fImg.naturalWidth > 0);
-    var cImg = u.reinf ? null : classIconImg(u.kind, u.team);
-    var hasClassIcon = !!(cImg && cImg.complete && cImg.naturalWidth > 0);
-    var faceSide = Math.cos(u.coinAngle) < 0;
-    var coinImg = faceSide ? (hasFace ? fImg : (hasClassIcon ? cImg : null))
-                           : (hasClassIcon ? cImg : (hasFace ? fImg : null));
     var hasCoin = !!coinImg;
     var coinScale = hasCoin ?
       Math.max(0.05, Math.abs(Math.cos(u.coinAngle))) : 1;
-    /* 内側の円もコインと一緒に潰れる（陣営リング・HP弧・兵力帯は残す） */
+    /* 内側の円もコインと一緒に潰れる（陣営リング・HP弧・兵力帯は残す）。
+       円形画像は外径が部隊半径いっぱい（リング外径は絵の98.4%） */
+    var coinR = isCircleCoin ? u.r * 0.984 : faceR;
     g.beginPath();
-    g.ellipse(u.x, u.y, faceR * coinScale, faceR, 0, 0, 7);
+    g.ellipse(u.x, u.y, coinR * coinScale, coinR, 0, 0, 7);
     g.fillStyle = flashing ? "#ffffff" :
       u.reinf ? (u.team ? "#d98a7a" : "#7aa8d9") :
       u.team ? "#b6404c" : (u.done ? "#4a657d" : "#2861a8");
@@ -1628,15 +1644,20 @@ function draw() {
       g.save();
       g.translate(u.x, u.y);
       g.scale(coinScale, 1);
-      g.beginPath(); g.arc(0, 0, faceR, 0, 7); g.clip();
-      /* クラスアイコンは絵柄を少し大きく・上寄せにして兵力帯でも判別しやすく */
-      var fd = faceR * 2 * (coinImg === cImg ? 1.14 : 1);
+      if (!isCircleCoin) { g.beginPath(); g.arc(0, 0, faceR, 0, 7); g.clip(); }
+      /* クラスアイコンは絵柄を少し大きく・上寄せにして兵力帯でも判別しやすく。
+         円形画像は部隊の直径いっぱいに、切り抜き・寄せ直しなしで出す */
+      var fd = isCircleCoin ? u.r * 2 :
+        faceR * 2 * (coinImg === cImg ? 1.14 : 1);
       var fy = coinImg === cImg ? -fd / 2 - faceR * 0.05 : -fd / 2;
+      if (isCircleCoin && flashing) g.filter = "brightness(1.7)";
+      else if (isCircleCoin && !u.team && u.done) g.filter = "brightness(0.6)";
       g.drawImage(coinImg, -fd / 2, fy, fd, fd);
-      if (flashing) {
+      g.filter = "none";
+      if (!isCircleCoin && flashing) {
         g.fillStyle = "rgba(255,255,255,0.75)";
         g.fillRect(-u.r, -u.r, u.r * 2, u.r * 2);
-      } else if (!u.team && u.done) {
+      } else if (!isCircleCoin && !u.team && u.done) {
         g.fillStyle = "rgba(20,32,48,0.45)";    /* 行動済みはアイコンを暗く */
         g.fillRect(-u.r, -u.r, u.r * 2, u.r * 2);
       }

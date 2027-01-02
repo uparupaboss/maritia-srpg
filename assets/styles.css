@@ -4583,3 +4583,36 @@ header {
   gap: 3px; padding: 13px 16px; text-align: left; min-height: 56px; }
 .ch3ChoiceBtn b { font-size: 16px; }
 .ch3ChoiceBtn span { font-size: 13px; opacity: 0.82; }
+
+/* ユニット円形画像（青リング焼き込み・円外透過）。
+   編成の顔ストリップとカードでは、CSS側のリング（border）を付けない
+   （二重リング防止）。出撃／待機は焼き込みリングと暗転で、選択中は
+   金の光で、クラスチェンジ可能は既存のきらめきで示す。
+   絵そのものは切り抜かず、承認済みの位置・大きさのまま出す */
+#formationFaces .facePick img.faceImg.unitCircle {
+  border:none; background:none; border-radius:0;
+  box-shadow:none; object-fit:contain;
+}
+#formationFaces .facePick.deployed img.faceImg.unitCircle {
+  border:none; box-shadow:none;
+}
+#formationFaces .facePick.bench img.faceImg.unitCircle {
+  border:none; filter:grayscale(.8) brightness(.55);
+}
+#formationFaces .facePick.selected img.faceImg.unitCircle {
+  border:none; box-shadow:none;
+  filter:drop-shadow(0 0 5px rgba(242,201,76,.95));
+}
+#formationFaces .facePick.bench.selected img.faceImg.unitCircle {
+  border:none;
+  filter:grayscale(.3) brightness(.85)
+    drop-shadow(0 0 5px rgba(242,201,76,.95));
+}
+#formationFaces button.facePick.ccReady img.faceImg.unitCircle {
+  border:none; box-shadow:none;
+}
+.formationCard .heroFace.unitCircle {
+  border:none; background:none; border-radius:0;
+  box-shadow:none; object-fit:contain;
+}
+.formationCard.bench .heroFace.unitCircle { border:none; }

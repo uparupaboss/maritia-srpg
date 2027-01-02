@@ -1827,7 +1827,9 @@ function formationCardHTML(i, dep) {
         "<div class='heroCoin'>") +
         (on ? "<img class='heroDeployFlag' src='assets/flag-icon-ally.webp' alt='出撃中'>" : "") +
         "<div class='heroCoinInner'>" +
-          "<img class='heroFace' src='assets/faces/" + faceKey + ".webp' alt='" + r.name + "'>" +
+          "<img class='heroFace" + (unitCircleSrc(faceKey) ? " unitCircle" : "") +
+            "' src='" + (unitCircleSrc(faceKey) ||
+              "assets/faces/" + faceKey + ".webp") + "' alt='" + r.name + "'>" +
           "<img class='heroCoinBack' src='assets/class-icons/" + classKey +
             "-ally.webp' alt='' aria-hidden='true'>" +
         "</div>" +
@@ -2001,7 +2003,10 @@ function renderFormation() {
       (ccReady ? "（クラスチェンジ可能）" : "") +
       (sel ? "。もう一度タップで" + (on ? "待機" : "出撃") + "に切り替え" :
              "。タップで選択") + "'>" +
-      "<img class='faceImg' src='assets/faces/" + faceKeyForRoster(r) + ".webp' alt=''>" +
+      "<img class='faceImg" +
+        (unitCircleSrc(faceKeyForRoster(r)) ? " unitCircle" : "") +
+        "' src='" + (unitCircleSrc(faceKeyForRoster(r)) ||
+          "assets/faces/" + faceKeyForRoster(r) + ".webp") + "' alt=''>" +
       (pursuit ? "<span class='pursuitBadge'>追跡隊</span>" : "") +
       (ccReady ? "<span class='faceShine' aria-hidden='true'></span>" +
         "<span class='faceSpark' aria-hidden='true'></span>" : "") +
