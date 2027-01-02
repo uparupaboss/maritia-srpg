@@ -1469,13 +1469,15 @@ var FACE_BY_NAME = {
   "巨人":"estria-giant", "防衛隊":"mob-soldier", "防衛隊長":"mob-soldier",
   "避難民":"mob-soldier", "船乗り":"mob-soldier", "水守り":"mob-soldier",
   "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier",
-  /* 第三章の新規人物は立ち絵・バスト未用意のため、既存の顔グラフィック
-     カードで代用する（画像不足は報告に明記。専用絵が用意できたら差し替え） */
-  "セプラス":"mob-mage", "セレーネ":"mob-soldier", "ティアミラ":"mob-soldier",
-  "レオンハルト":"mob-soldier", "里長":"mob-soldier", "里の女":"mob-soldier",
+  /* 第三章の新規人物（2027-01-02専用絵を作成: セプラス／セレーネ／
+     ティアミラ／レオンハルト／ザハル／里長／敗残兵隊長。
+     他のモブは既存の顔グラフィックカードで代用） */
+  "セプラス":"ceplus", "セレーネ":"selene", "ティアミラ":"tiamira",
+  "レオンハルト":"leonhart", "ザハル":"zahar", "ザハル・メル・ナジャ":"zahar",
+  "里長":"satocho", "里の女":"mob-soldier",
   "里の若者":"mob-soldier", "里の世話役":"mob-soldier", "住民":"mob-soldier",
   "住民代表":"mob-soldier", "若い猟師":"mob-archer", "渡し守の娘":"mob-soldier",
-  "敗残兵隊長":"mob-soldier", "近衛兵":"mob-soldier",
+  "敗残兵隊長":"haizan", "近衛兵":"mob-soldier",
   "フェルラーン兵":"mob-soldier", "負傷したフェルラーン兵":"mob-soldier",
   "帝国先遣隊兵":"mob-soldier", "敵兵":"mob-soldier",
   "エストリア伝令":"mob-soldier",
@@ -1487,7 +1489,7 @@ var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armo
 /* ブリーフィング会話の話者の陣営（顔リング・名前色用）。載っていない話者は自軍 */
 var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true,
   "クラヴィス":true, "クラヴィス将軍":true, "巨人":true, "アルシオン魔道士":true, "帝国魔道士":true,
-  "帝国先遣隊兵":true, "敵兵":true, "敗残兵隊長":true };
+  "帝国先遣隊兵":true, "敵兵":true, "敗残兵隊長":true, "ザハル":true, "ザハル・メル・ナジャ":true };
 var faceImgs = {};
 function faceImg(key) {
   if (!key) return null;
@@ -1604,7 +1606,13 @@ var BUST_BY_NAME = {
   "ヴォルネイ":"volney", "ジャルク":"jark",
   "ガレス":"gares", "リゼット":"lizette", "王妃リゼット":"lizette",
   "クラヴィス":"clavis", "クラヴィス将軍":"clavis",
-  "巨人":"giant"
+  "巨人":"giant",
+  /* 第三章追加分。驚き枠: セレーネ=静かに悲しむ、レオンハルト=苦痛、
+     ザハル／敗残兵隊長=呆れ・苛立ち、里長=心配。笑顔枠: ザハルは
+     歯を見せず口角のみ */
+  "セプラス":"ceplus", "セレーネ":"selene", "ティアミラ":"tiamira",
+  "レオンハルト":"leonhart", "ザハル":"zahar", "ザハル・メル・ナジャ":"zahar",
+  "里長":"satocho", "敗残兵隊長":"haizan"
 };
 var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
 function bustForName(name, expr) {
@@ -1675,7 +1683,15 @@ var BUST_FRAME = {
   "gares":    { cx: 0.483, len: 341, eye: 0.202, ar: 0.800, f: 1.05 },
   "lizette":  { cx: 0.444, len: 347, eye: 0.268, ar: 0.800 },
   "clavis":   { cx: 0.406, len: 320, eye: 0.188, ar: 0.795, f: 1.05 },
-  "giant":    { cx: 0.462, len: 278, eye: 0.185, ar: 0.800, f: 1.10 }
+  "giant":    { cx: 0.462, len: 278, eye: 0.185, ar: 0.800, f: 1.10 },
+  /* 第三章追加分（2027-01-02実測） */
+  "selene":   { cx: 0.420, len: 350, eye: 0.273, ar: 0.800 },
+  "ceplus":   { cx: 0.398, len: 300, eye: 0.168, ar: 0.800 },
+  "tiamira":  { cx: 0.420, len: 380, eye: 0.314, ar: 0.800 },
+  "leonhart": { cx: 0.341, len: 350, eye: 0.214, ar: 0.800 },
+  "zahar":    { cx: 0.420, len: 350, eye: 0.223, ar: 0.800 },
+  "satocho":  { cx: 0.398, len: 375, eye: 0.223, ar: 0.800 },
+  "haizan":   { cx: 0.466, len: 345, eye: 0.236, ar: 0.800 }
 };
 function bustFrameStyle(name) {
   var f = BUST_FRAME[BUST_BY_NAME[name]];
