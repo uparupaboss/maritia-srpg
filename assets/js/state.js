@@ -1471,12 +1471,13 @@ var FACE_BY_NAME = {
   "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier",
   /* 第三章の新規人物（2027-01-02専用絵を作成: セプラス／セレーネ／
      ティアミラ／レオンハルト／ザハル／里長／敗残兵隊長。
-     他のモブは既存の顔グラフィックカードで代用） */
+     里人モブは汎用4種（里の女／世話役／若い猟師／住民代表）を作成し、
+     兜の兵士顔での代用をやめた。他の兵士モブは既存の顔グラで代用） */
   "セプラス":"ceplus", "セレーネ":"selene", "ティアミラ":"tiamira",
   "レオンハルト":"leonhart", "ザハル":"zahar", "ザハル・メル・ナジャ":"zahar",
-  "里長":"satocho", "里の女":"mob-soldier",
-  "里の若者":"mob-soldier", "里の世話役":"mob-soldier", "住民":"mob-soldier",
-  "住民代表":"mob-soldier", "若い猟師":"mob-archer", "渡し守の娘":"mob-soldier",
+  "里長":"satocho", "里の女":"mob-woman",
+  "里の若者":"mob-hunter", "里の世話役":"mob-matron", "住民":"mob-farmer",
+  "住民代表":"mob-farmer", "若い猟師":"mob-hunter", "渡し守の娘":"mob-woman",
   "敗残兵隊長":"haizan", "近衛兵":"mob-soldier",
   "フェルラーン兵":"mob-soldier", "負傷したフェルラーン兵":"mob-soldier",
   "帝国先遣隊兵":"mob-soldier", "敵兵":"mob-soldier",
@@ -1612,7 +1613,12 @@ var BUST_BY_NAME = {
      歯を見せず口角のみ */
   "セプラス":"ceplus", "セレーネ":"selene", "ティアミラ":"tiamira",
   "レオンハルト":"leonhart", "ザハル":"zahar", "ザハル・メル・ナジャ":"zahar",
-  "里長":"satocho", "敗残兵隊長":"haizan"
+  "里長":"satocho", "敗残兵隊長":"haizan",
+  /* 第三章の里人モブ汎用4種（表情差分つき） */
+  "里の女":"mob-woman", "渡し守の娘":"mob-woman",
+  "里の世話役":"mob-matron",
+  "若い猟師":"mob-hunter", "里の若者":"mob-hunter",
+  "住民代表":"mob-farmer", "住民":"mob-farmer"
 };
 var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
 function bustForName(name, expr) {
@@ -1691,7 +1697,13 @@ var BUST_FRAME = {
   "leonhart": { cx: 0.341, len: 350, eye: 0.214, ar: 0.800 },
   "zahar":    { cx: 0.420, len: 350, eye: 0.223, ar: 0.800 },
   "satocho":  { cx: 0.398, len: 375, eye: 0.223, ar: 0.800 },
-  "haizan":   { cx: 0.466, len: 345, eye: 0.236, ar: 0.800 }
+  "haizan":   { cx: 0.466, len: 345, eye: 0.236, ar: 0.800 },
+  /* 里人モブ汎用4種（2027-01-02実測。寄りの構図のため頭長は
+     大きめで、表示倍率の下限0.75で頭が少し大きく出る） */
+  "mob-woman":  { cx: 0.416, len: 410, eye: 0.240, ar: 0.800 },
+  "mob-matron": { cx: 0.422, len: 360, eye: 0.240, ar: 0.800 },
+  "mob-hunter": { cx: 0.476, len: 420, eye: 0.240, ar: 0.800 },
+  "mob-farmer": { cx: 0.478, len: 470, eye: 0.240, ar: 0.800 }
 };
 function bustFrameStyle(name) {
   var f = BUST_FRAME[BUST_BY_NAME[name]];
