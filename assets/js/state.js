@@ -1691,7 +1691,7 @@ var BUST_FRAME = {
   "clavis":   { cx: 0.406, len: 320, eye: 0.188, ar: 0.795, f: 1.05 },
   "giant":    { cx: 0.462, len: 278, eye: 0.185, ar: 0.800, f: 1.10 },
   /* 第三章追加分（2027-01-02実測） */
-  "selene":   { cx: 0.420, len: 350, eye: 0.273, ar: 0.800 },
+  "selene":   { cx: 0.425, len: 368, eye: 0.251, ar: 0.800 },
   "ceplus":   { cx: 0.398, len: 300, eye: 0.168, ar: 0.800 },
   "tiamira":  { cx: 0.420, len: 380, eye: 0.314, ar: 0.800 },
   "leonhart": { cx: 0.341, len: 350, eye: 0.214, ar: 0.800 },
