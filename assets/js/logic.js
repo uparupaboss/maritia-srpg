@@ -997,7 +997,12 @@ function concludeBattle() {
   postBattlePending = true;
   showStrategy();
   var afterMarch = function () {
-    whenLevelUpsDone(afterLevelUps);
+    /* 第三章の寄り道出現は、行軍の後に道の線を光らせて見せてから
+       レベルアップへ進む（文字通知は出さない） */
+    if (typeof ch3PlayRoadReveal === "function")
+      ch3PlayRoadReveal(function () { whenLevelUpsDone(afterLevelUps); });
+    else
+      whenLevelUpsDone(afterLevelUps);
   };
   var afterLevelUps = function () {
     /* 第三章の戦後会話・寸劇・章末（選択肢を含む） */

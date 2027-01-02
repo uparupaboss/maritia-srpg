@@ -304,6 +304,51 @@ function stratNodeVisible(node) {
   return !(node && node.chapter === 3 && node.detour &&
     typeof ch3DetourVisible === "function" && !ch3DetourVisible(node));
 }
+/* 第三章の寄り道出現演出。文字通知の代わりに、現れる道そのものを
+   光らせて点線を流し、ノードに脈打つ輪を付ける。キー戦場クリア時に
+   ch3BattleReward が予約し、行軍の後・レベルアップの前に再生する。
+   再生開始までは寄り道を隠したままにする（ch3DetourVisible 参照）。 */
+var ch3RoadReveal = null;
+function ch3QueueRoadReveal(ids, edges) {
+  ch3RoadReveal = { ids: ids.slice(), edges: edges.slice(),
+                    start: 0, dur: 0, timer: null, done: null };
+}
+function ch3RoadRevealWaiting(node) {
+  return !!(ch3RoadReveal && !ch3RoadReveal.start && node &&
+    ch3RoadReveal.ids.indexOf(node.id) >= 0);
+}
+function ch3FinishRoadReveal() {
+  if (!ch3RoadReveal) return;
+  var done = ch3RoadReveal.done;
+  if (ch3RoadReveal.timer) clearTimeout(ch3RoadReveal.timer);
+  ch3RoadReveal = null;
+  var ov = document.getElementById("marchOverlay");
+  if (ov) { ov.hidden = true; ov.classList.remove("road-reveal"); }
+  document.body.classList.remove("marching");
+  if (screenMode === "strategy") drawStrategy();
+  if (done) done();
+}
+function ch3PlayRoadReveal(done) {
+  if (!ch3RoadReveal || window.__FAST) {
+    ch3RoadReveal = null;
+    if (done) done();
+    return;
+  }
+  ch3RoadReveal.start = performance.now();
+  ch3RoadReveal.dur = coinReduceMotion ? 900 : 2400;
+  ch3RoadReveal.done = done || null;
+  var ov = document.getElementById("marchOverlay");
+  if (ov) {
+    document.getElementById("marchLabel").textContent = "";
+    ov.hidden = false;
+    ov.classList.add("road-reveal");
+  }
+  document.body.classList.add("marching");
+  if (typeof se === "function") se("roadOpen");
+  drawStrategy();
+  ch3RoadReveal.timer = setTimeout(ch3FinishRoadReveal,
+                                    ch3RoadReveal.dur);
+}
 /* ---------- 第二章 横長マップ（昼→夕焼け） ----------
    絵は1179x664、右（エストリア国境）から左（王城）へ進む。
    縦画面は2倍に拡大して現在地〜前線を中心に表示し、ドラッグで
@@ -332,7 +377,10 @@ function ch2MapRect() {
   var stage = document.getElementById("stratStage");
   var stageAspect = stage && stage.clientHeight ?
     stage.clientWidth / stage.clientHeight : SW / SH;
-  var fitWhole = landscapeMode || stageAspect >= 1.12;
+  /* 寄り道出現演出中は縦画面でも全体表示にし、現れる道を全部見せる */
+  var fitWhole = landscapeMode || stageAspect >= 1.12 ||
+    !!(typeof ch3RoadReveal !== "undefined" && ch3RoadReveal &&
+       ch3RoadReveal.start);
   var w;
   if (fitWhole) {
     w = Math.min(SW, SH * CH2_MAP_ASPECT);
@@ -673,6 +721,62 @@ function drawStrategy() {
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     c.setLineDash([]);
   });
+  /* 寄り道出現: 新しい道の線そのものを太く光らせ、点線と光点を
+     流して目立たせる。数秒で通常表示に戻る（文字通知は出さない） */
+  if (ch3RoadReveal && ch3RoadReveal.start) {
+    var rp = (performance.now() - ch3RoadReveal.start) / ch3RoadReveal.dur;
+    if (rp < 1) {
+      var rNow = performance.now();
+      var rAlpha = Math.max(0, Math.min(1, rp * 5, (1 - rp) * 4));
+      var rPulse = coinReduceMotion ? 0.7 :
+        0.65 + 0.35 * Math.sin(rNow / 140);
+      c.save();
+      c.lineCap = "round";
+      ch3RoadReveal.edges.forEach(function (e, ei) {
+        var a = nodeXY(NODES[e[0]]), b = nodeXY(NODES[e[1]]);
+        c.shadowColor = "rgba(255,190,70," + (0.9 * rAlpha) + ")";
+        c.shadowBlur = 24 * U;
+        c.strokeStyle = "rgba(255,190,70," + (0.5 * rAlpha * rPulse) + ")";
+        c.lineWidth = (13 + 3 * rPulse) * U;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        c.shadowBlur = 12 * U;
+        c.strokeStyle = "rgba(255,246,218," + (0.95 * rAlpha) + ")";
+        c.lineWidth = 5 * U;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        if (!coinReduceMotion) {
+          /* 流れる点線 */
+          c.strokeStyle = "rgba(255,170,40," + (0.95 * rAlpha) + ")";
+          c.lineWidth = 6.5 * U;
+          c.setLineDash([0.1, 17 * U]);
+          c.lineDashOffset = -(rNow / 16) * U;
+          c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+          c.setLineDash([]);
+          c.lineDashOffset = 0;
+          /* 道を進む光点 */
+          var lt = (rNow / 900 + ei * 0.23) % 1;
+          var lx2 = a.x + (b.x - a.x) * lt, ly2 = a.y + (b.y - a.y) * lt;
+          c.beginPath(); c.arc(lx2, ly2, 6 * U, 0, 7);
+          c.fillStyle = "rgba(255,252,235," + rAlpha + ")";
+          c.fill();
+        }
+      });
+      /* 出現したノードの脈打つ輪 */
+      ch3RoadReveal.ids.forEach(function (id) {
+        var p = nodeXY(NODES[id]);
+        var rr = (36 + (coinReduceMotion ? 0 : 5 * Math.sin(rNow / 160))) * U;
+        c.shadowColor = "rgba(255,190,70," + (0.9 * rAlpha) + ")";
+        c.shadowBlur = 16 * U;
+        c.beginPath(); c.arc(p.x, p.y, rr, 0, 7);
+        c.lineWidth = 4 * U;
+        c.strokeStyle = "rgba(255,214,110," + (0.95 * rAlpha) + ")";
+        c.stroke();
+      });
+      c.restore();
+      requestAnimationFrame(function () {
+        if (screenMode === "strategy" && ch3RoadReveal) drawStrategy();
+      });
+    }
+  }
   /* 施設シルエット（濃紺メダルの上に金〜生成り色で描く自前アイコン） */
   function drawIcon(node, cx, cy, r, cut) {
     var s = r / 27;

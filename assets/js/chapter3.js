@@ -410,6 +410,9 @@ function startChapter3(opts) {
 function ch3DetourVisible(node) {
   if (!node || node.chapter !== 3 || !node.detour) return true;
   if (campaign.owned[node.id]) return true;
+  /* 出現演出の再生開始までは隠したまま（行軍中に先に見せない） */
+  if (typeof ch3RoadRevealWaiting === "function" &&
+      ch3RoadRevealWaiting(node)) return false;
   return node.id <= 4 ? !!campaign.owned[2] : !!campaign.owned[5];
 }
 /* 寄り道は最大3か所。本筋を進めたら前の寄り道へは戻れない */
@@ -866,8 +869,11 @@ function ch3BattleReward(node, win, reason) {
     var a = changeLegitimacy(d, "列の護送");
     notes.push("LEGITIMACY " + (a > 0 ? "+" : "") + a);
   }
-  if (node.id === 2)
-    notes.push("寄り道への道が開いた（焼け跡の穀倉／橋下の避難民）");
+  /* 寄り道の出現は文字で知らせず、道の線の発光＋音で見せる
+     （render.js の ch3PlayRoadReveal。行軍の後に再生） */
+  if (node.id === 2 && !campaign.owned[2] &&
+      typeof ch3QueueRoadReveal === "function")
+    ch3QueueRoadReveal([3, 4], [[2, 3], [2, 4], [3, 5], [4, 5]]);
   if (node.id === 4) {
     campaign.men = Math.min(420, campaign.men + 50);
     notes.push("志願兵が加わり予備+50");
@@ -889,7 +895,8 @@ function ch3BattleReward(node, win, reason) {
         campaign.deployed.push(i);
     });
     notes.push("追跡隊が合流。出撃6隊、セオの範囲攻撃解禁");
-    notes.push("寄り道への道が開いた（敗残兵の砦／水守りの祠）");
+    if (!campaign.owned[5] && typeof ch3QueueRoadReveal === "function")
+      ch3QueueRoadReveal([6, 7], [[5, 6], [5, 7], [6, 8], [7, 8]]);
   }
   if (node.id === 6) {
     if (gim.negotiateHow === "capture") {

@@ -1190,6 +1190,8 @@ header .detailRow.open { display:flex; }
   padding:0 12px 14px;
 }
 #marchOverlay[hidden] { display:none; }
+/* 寄り道出現演出中は名札を出さない（道の線と音で見せる）。タップでスキップ */
+#marchOverlay.road-reveal #marchLabel { display:none; }
 #marchLabel {
   pointer-events:none; max-width:100%;
   background:rgba(9,22,40,.92); color:#fff3cf;

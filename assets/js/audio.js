@@ -158,6 +158,12 @@ var SE = (function () {
     supplyLow: function () { arp([220, 220, 220], 0.09, "square", 0.08, 0.16); },
     legitUp: function () { arp([988, 1319], 0.16, "sine", 0.14, 0.08); },
     legitDown: function () { arp([330, 247], 0.18, "sine", 0.16, 0.1); },
+    roadOpen: function () { /* 新しい道が開く: 風の抜け＋短い上昇音。
+                                結果BGMとぶつからない控えめな音量 */
+      noise(0.45, 500, 2400, "bandpass", 0.1, 0, 1.6);
+      arp([523, 659, 784], 0.16, "triangle", 0.13, 0.09);
+      tone(1047, 1047, 0.34, "sine", 0.12, 0.27);
+    },
     type: function () { tone(1200, 1100, 0.018, "square", 0.025); },
     marchDrum: function () {
       [0, 0.18, 0.36, 0.45, 0.54].forEach(function (d) {

@@ -684,7 +684,7 @@ function helpCats() {
      "<ul>" +
      "<li><b>戦略マップ：</b>夕暮れのマリティアを、王城前から東へ逃げ、水守りの里を経てエストリア街道へ。" +
      "縦画面は拡大表示で、ドラッグで地図を横移動できる（横画面は全体表示）。" +
-     "戦略ターン9以内、最短6戦、寄り道は最大3か所。寄り道への道は、" +
+     "戦略ターン9以内、最短6戦、寄り道は最大3か所。寄り道は、" +
      "キー戦場（②下町の避難路／⑤霧の渡し）をクリアすると地図に現れる。" +
      "赤い「追撃」表示が近づくほど" +
      "後半の増援が早い。休養でも追撃は近づく。</li>" +
@@ -1326,6 +1326,12 @@ function playMarch(fromId, toId, label, done, opts) {
 document.getElementById("marchOverlay").addEventListener("pointerdown", function (ev) {
   ev.preventDefault();
   ev.stopPropagation();
+  /* 寄り道出現演出中はタップでスキップ（キャンセル音は鳴らさない） */
+  if (typeof ch3RoadReveal !== "undefined" && ch3RoadReveal &&
+      ch3RoadReveal.start) {
+    ch3FinishRoadReveal();
+    return;
+  }
   se("cancel");
   finishMarch();
 });
