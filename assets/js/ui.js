@@ -691,7 +691,8 @@ function helpCats() {
      "<li><b>出撃：</b>5隊。⑤霧の渡しでセオたち追跡隊と合流した後は6隊。" +
      "第二章終了時の正統性60以上ならクラヴィス将軍が参戦する。</li>" +
      "<li><b>避難列・担架隊：</b>緑リングの列は自軍フェイズ終了後に目標へ進む。" +
-     "敵は列を狙う。担架隊が壊滅すると敗北する戦場がある。</li>" +
+     "敵は列を狙うが、護衛隊が列の近く（半径95以内）にいると列の防御が上がり、" +
+     "敵も護衛隊を優先して狙う。担架隊が壊滅すると敗北する戦場がある。</li>" +
      "<li><b>範囲攻撃：</b>セオ合流後に解禁（クラス能力枠）。地点を指定して詠唱し、" +
      "赤い予告円へ次の自軍フェイズ開始時に着弾。円の大きさは詠唱開始時の兵数で固定。" +
      "中心28・縁14、味方も半減で当たる。詠唱中は移動・通常攻撃不可、封鎖が消え、" +
@@ -1143,6 +1144,7 @@ document.getElementById("helpContent").addEventListener("click", function (ev) {
   } else if (ev.target.id === "guideReplayBtn") {
     document.getElementById("manualOverlay").hidden = true;
     seenGuides = {};
+    talkSeen = {};
     pendingGuides = [];
     showGuide("strategy", "進軍の案内",
       "赤橙の「攻」をタップして「進軍」。\n" +
@@ -3136,9 +3138,14 @@ document.getElementById("startBtn").addEventListener("click", function () {
   se(battleStarted ? "cancel" : "confirm");
   if (!battleStarted) {
     battleStarted = true;
-    if (battleNode && battleNode.guide)
+    if (battleNode && battleNode.guide) {
+      /* guideは[題, 本文]。文字列で書かれた戦場（第三章で発生）でも
+         先頭2文字だけが出ないよう、文字列なら題=戦場名で出す */
+      var gd = battleNode.guide;
       showGuide("node" + (battleNode.chapter || 1) + "-" + battleNode.id,
-        battleNode.guide[0], battleNode.guide[1]);
+        Array.isArray(gd) ? gd[0] : battleNode.name,
+        Array.isArray(gd) ? gd[1] : gd);
+    }
   }
   flushToast();
   tryShowLevelUp();

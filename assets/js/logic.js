@@ -28,6 +28,7 @@ function resetCampaign(noPrologue) {
     spBonus: ALLY_ROSTER.map(function () { return 0; })
   };
   debugTainted = false;   /* 新規キャンペーンはデバッグ変更を引き継がない */
+  talkSeen = {};          /* 新規キャンペーンでは出撃前会話を最初から出す */
   bgmClearResultHold();
   cancelMarch(); legitPulsePending = 0;
   battleNode = null; battleConcluded = false;
@@ -211,7 +212,7 @@ function saveGame() {
   try {
     window.localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 4, savedAt: Date.now(), campaign: campaign,
-      seenGuides: seenGuides, campaignMsg: campaignMsg
+      seenGuides: seenGuides, talkSeen: talkSeen, campaignMsg: campaignMsg
     }));
   } catch (e) { return false; }
   updateSaveUI();
@@ -411,6 +412,8 @@ function loadGame() {
   cancelMarch(); legitPulsePending = 0;
   campaign.deployed = deployedIndices();
   seenGuides = data.seenGuides || {};
+  /* 出撃前会話の既読もセーブに残す（リロード後の再入場で繰り返さない） */
+  talkSeen = data.talkSeen || {};
   campaignMsg = "セーブデータを読み込んだ（戦略ターン" + campaign.turn +
     "／制圧" + Object.keys(campaign.owned).length + "拠点）。";
   lastCampaignMsg = "";
@@ -1103,8 +1106,17 @@ function computeSupply(team) {
     .reduce(function (a, u) {
       return a + 3 * unitSkill(u, "frugal") + (unitFx(u).upkeep || 0);
     }, 0);
+  /* 第三章は拠点が2つしかなく自軍収入は街1つ分（16）だけなのに
+     維持費が72前後あり、持ち込み上限（320〜360）でも約6ターンで
+     物資切れになっていた（par7〜9と矛盾し、護衛戦が物資で詰む）。
+     列と一緒に運ぶ物資で賄う分として、第三章の自軍維持費を35下げる
+     （収支は約-20/ターン。持ち込みが少なくても通常の護衛で
+     par前後まで戦え、長引かせると物資切れになる水準） */
+  var ch3Relief = (team === 0 && battleNode && battleNode.chapter === 3) ?
+    35 : 0;
   var upkeep = Math.max(20, 50 + Math.ceil(s.men / 7) +
-    (team === 0 && battleNode ? (battleNode.pressure || 0) : 0) - frugal);
+    (team === 0 && battleNode ? (battleNode.pressure || 0) : 0) -
+    ch3Relief - frugal);
   return { foodIn: foodIn, menIn: menIn, upkeep: upkeep, net: foodIn - upkeep };
 }
 function applySupply(team) {
@@ -1127,6 +1139,17 @@ function turnsLeft(team) {
    3) 相性倍率（有利時のみ 1.3 + 0.15×相性強化 + fx.match を atk に乗算）
    4) 防御側 def = b.def + 将の指揮効果 + terrainDefFor（地の利込み）+ vsDef、魔導（術）は def を半減
    5) 増援補正（防御側が増援なら atk×1.15）と最低保証 Math.max(6, ...) */
+/* 護衛：守る対象の友軍NPC（避難列など）の近く（半径95以内）に
+   同軍の操作部隊がいると、列の防御+10。敵AIも護衛中の列より
+   護衛隊を優先して狙う（aiPlan）。護衛を付けずに列だけ進めると
+   従来どおり集中攻撃で落ちる */
+var ESCORT_R = 95, ESCORT_DEF = 10;
+function npcEscorted(m) {
+  return !!(m && m.npc && units.some(function (o) {
+    return o !== m && o.team === m.team && !o.npc && !o.reinf &&
+      o.hp > 0 && dist(o, m) <= ESCORT_R;
+  }));
+}
 function damageOf(a, b) {
   var afx = unitFx(a), bfx = unitFx(b);
   var at = terrainAt(a.x, a.y);
@@ -1144,7 +1167,8 @@ function damageOf(a, b) {
     atk *= 1.3 + 0.15 * unitSkill(a, "match") + (afx.match || 0); // 相性有利＋強化
   /* 4) 防御側（地形防御・対兵種防御込み）／魔導半減 */
   var def = b.def + (commandAura(b) ? COMMAND_DEF : 0) +
-    terrainDefFor(b, terrainAt(b.x, b.y)) - (b.chanting ? 4 : 0);
+    terrainDefFor(b, terrainAt(b.x, b.y)) - (b.chanting ? 4 : 0) +
+    (npcEscorted(b) ? ESCORT_DEF : 0);
   if (bfx.vsDef && bfx.vsDef[a.kind]) def += bfx.vsDef[a.kind];
   if (a.kind === "術") def *= 0.5;                    // 魔導は防御を半分無視
   /* 5) 増援補正＋最低保証 */
@@ -1723,7 +1747,11 @@ function homeThreatList(e, foes) {
   if (!home || home.owner !== e.team || !TO_BASE[homeId]) return [];
   var list = [];
   foes.forEach(function (m) {
-    if (m.reinf || m.hp <= 0) return;
+    /* 友軍NPC（避難列など）は拠点を制圧しない。到達目標が敵本拠地と
+       同じ矩形の戦場（第三章②など）で列を「本拠地への脅威」として
+       迎撃担当2隊＋最優先標的にすると、護衛の有無にかかわらず
+       列へ集中攻撃が集まってしまうため脅威から外す */
+    if (m.reinf || m.npc || m.hp <= 0) return;
     var dHome = TO_BASE[homeId][cellOf(m.x, m.y)];
     if (!isFinite(dHome) || dHome > 1e8)
       dHome = Math.hypot(m.x - home.cx, m.y - home.cy);
@@ -1806,9 +1834,14 @@ function aiPlan(e) {
     var inRange = foes.filter(function (m) { return inAttackRangeFrom(e, p, m); });
     inRange.sort(function (a, b) {
       function score(m) {
+        /* 低兵力優先は兵220で頭打ちにする。頭打ちなしだと大兵数の
+           護衛隊（兵600前後）が常に後回しになり、兵80前後の列だけが
+           集中攻撃を受ける。護衛中の列はさらに後回しにして、
+           まず護衛隊と戦わせる（護衛なしの列は従来どおり狙う） */
         var s = (m.reinf ? 4000 : 0) +
           (damageOf(e, m) >= m.hp ? 2400 : 0) +
-          damageOf(e, m) * 6 - m.hp * 10;      // 相性込みダメージ・低兵力
+          damageOf(e, m) * 6 - Math.min(m.hp, 220) * 10;
+        if (m.npc) s += npcEscorted(m) ? -1600 : 900;
         if (threatById[m.id]) s += 5200;        // 本拠地への脅威を最優先
         if (defense && m === defense.threat.unit) s += 4000;
         return s;
@@ -1885,7 +1918,9 @@ function aiPlan(e) {
   }
   function targetScore(m) {
     var s = 850 + dmg[m.id] * 20;               // 攻撃できる位置（相性込み）
-    if (m.npc) s += 900;                        // 退避する友軍を狙う
+    /* 退避する友軍を狙う。ただし護衛隊が付いている列は後回しにし、
+       護衛隊との交戦を優先する（列だけ進めれば従来どおり狙う） */
+    if (m.npc) s += npcEscorted(m) ? -500 : 900;
     if (e.giant && m.name === "ガレス") s += 700;   // 巨人対巨人
     if (m.name === "ガレス" && e.kind === "重") s -= 350;
     if (m.reinf) s += defense ? 250 : 850;      // 増援を狙う

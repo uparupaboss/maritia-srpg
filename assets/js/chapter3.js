@@ -83,7 +83,8 @@ var NODES_CH3_LIST = [
              {turn:3,kind:"騎",x:345,y:60,lv:9,hp:180}] },
     winText:"担架隊を含む3列が南の出口へ到達",
     loseText:"担架隊壊滅／避難列2列壊滅／味方の物資切れ",
-    guide:"列は南へ進む。城壁の狭路（90）は1隊、広路（190）は2隊で封鎖できる。赤い予告円は飛翔船砲撃——次の敵フェイズ開始時に着弾する。中断できないので円から出ること。" },
+    guide:["飛翔船砲撃と列の護送",
+      "列は南へ進む。城壁の狭路（90）は1隊、広路（190）は2隊で封鎖できる。赤い予告円は飛翔船砲撃——次の敵フェイズ開始時に着弾する。中断できないので円から出ること。"] },
   { id:2, name:"下町の避難路", icon:"town", iconIdx:6, x:135, y:383, mx:34.7, my:59.8, labelSide:"above", labelDx:-10, chapter:3,
     tier:3, deployMax:5, winType:"evacuate", enemyCount:5,
     rewardFood:50, rewardMen:25, incomeFood:8, incomeMen:3, par:8,
@@ -94,24 +95,32 @@ var NODES_CH3_LIST = [
       ["house",0,150,95,110],["house",295,150,95,110],
       ["house",0,330,95,110],["house",295,330,95,110],
       ["house",0,510,60,80],["house",330,510,60,80],
-      ["forest",150,330,90,70]
+      /* 森は大通りの真ん中を塞がない大きさに（以前は90×70で両脇が
+         55pxしかなく、列が西の隙間に詰まって止まっていた） */
+      ["forest",160,350,70,50]
     ], [["大通り",195,300],["路地",112,205],["路地",278,205]]),
     bases: ch3Bases("下町の南","街道口",[110,612,170,60],[110,28,170,64]),
     allySlots:[[80,620],[150,640],[240,640],[310,620],[195,560]],
+    /* 敵の弓は列の初手移動先を初ターンから撃てない位置（y215）に置く。
+       以前はy280で、列が1歩進んだだけで射程に入り、護衛が前に出る前に
+       集中射撃で列が落ちていた（2027-01-02実機）。兵数も護衛戦として
+       殲滅必須にならない水準に下げた */
     enemies:[
-      ["歩",60,90,{lv:9,hp:190}],["歩",330,90,{lv:9,hp:190}],
-      ["弓",120,280,{lv:9,hp:150}],["弓",270,280,{lv:9,hp:150}],
-      ["騎",195,120,{lv:10,hp:210}]
+      ["歩",60,90,{lv:9,hp:170}],["歩",330,90,{lv:9,hp:170}],
+      ["弓",120,215,{lv:9,hp:130}],["弓",270,215,{lv:9,hp:130}],
+      ["騎",195,120,{lv:10,hp:190}]
     ],
     gim:{ columns:[
-      {kind:"evac",name:"避難列",x:140,y:600},{kind:"evac",name:"避難列",x:195,y:620},
-      {kind:"evac",name:"避難列",x:250,y:600}],
+      {kind:"evac",name:"避難列",x:140,y:600,hp:110,def:5,mv:78},
+      {kind:"evac",name:"避難列",x:195,y:620,hp:110,def:5,mv:78},
+      {kind:"evac",name:"避難列",x:250,y:600,hp:110,def:5,mv:78}],
       goalRect:[110,28,170,64], proclaimTurn:3,
-      reinf:[{turn:4,kind:"歩",x:60,y:640,lv:9,hp:180},
-             {turn:4,kind:"歩",x:330,y:640,lv:9,hp:180}] },
+      reinf:[{turn:4,kind:"歩",x:60,y:640,lv:9,hp:160},
+             {turn:4,kind:"歩",x:330,y:640,lv:9,hp:160}] },
     winText:"避難列2列が街道口へ到達",
     loseText:"避難列2列壊滅／味方の物資切れ",
-    guide:"列は北の街道口へ。大通りは2隊、路地は1隊で塞げる。増援は南の路地から来る——背後にも目を配ること。" },
+    guide:["避難列の護衛",
+      "列は北の街道口へ進む。護衛隊が列の近く（半径95以内）にいると、列の防御が上がり、敵も護衛隊を優先して狙う。大通りは2隊、路地は1隊で塞げる。増援は南の路地から来る——背後にも目を配ること。"] },
   { id:3, name:"焼け跡の穀倉", icon:"field", iconIdx:6, x:192, y:305, mx:49.2, my:47.7, labelSide:"below", chapter:3,
     tier:3, deployMax:5, winType:"granary", enemyCount:4, detour:true,
     rewardFood:0, rewardMen:0, incomeFood:4, incomeMen:2, par:7,
@@ -139,7 +148,8 @@ var NODES_CH3_LIST = [
       granaryRect:[135,24,120,72] },
     winText:"穀倉制圧＋住民列1列が安全地帯へ",
     loseText:"穀倉炎上／住民列全滅／味方の物資切れ",
-    guide:"東上の麦畑が燃え始め、火は予告の順に隣へ渡る。火矢兵を倒すと延焼が1ターン止まる。穀倉の両隣が燃えると穀倉も燃える。" },
+    guide:["穀倉と延焼",
+      "東上の麦畑が燃え始め、火は予告の順に隣へ渡る。火矢兵を倒すと延焼が1ターン止まる。穀倉の両隣が燃えると穀倉も燃える。"] },
   { id:4, name:"橋下の避難民", icon:"bridge", iconIdx:2, x:241, y:452, mx:61.7, my:70.6, labelSide:"below", chapter:3,
     tier:3, deployMax:5, winType:"evacuate", enemyCount:4, detour:true,
     rewardFood:30, rewardMen:0, incomeFood:4, incomeMen:3, par:7,
@@ -164,7 +174,8 @@ var NODES_CH3_LIST = [
       reinf:[{turn:3,kind:"騎",x:195,y:60,lv:9,hp:190}] },
     winText:"避難民2列が対岸の街道へ到達",
     loseText:"避難民2列壊滅／味方の物資切れ",
-    guide:"橋は1隊で塞げる。浅瀬は遅いが渡れる。弓櫓に乗れば射程175で対岸を撃てる。渡り切った民は志願兵になる。" },
+    guide:["橋と避難民",
+      "橋は1隊で塞げる。浅瀬は遅いが渡れる。弓櫓に乗れば射程175で対岸を撃てる。渡り切った民は志願兵になる。"] },
   { id:5, name:"霧の渡し", icon:"ford", iconIdx:2, x:278, y:322, mx:71.4, my:50.3, labelSide:"below", labelDx:14, chapter:3,
     tier:3, deployMax:5, winType:"rendezvous", enemyCount:4,
     rewardFood:40, rewardMen:25, incomeFood:6, incomeMen:3, par:8,
@@ -192,7 +203,8 @@ var NODES_CH3_LIST = [
       reinf:[{turn:4,kind:"騎",x:350,y:180,lv:9,hp:80}] },
     winText:"セオと追跡隊が南岸の合流地点へ到達",
     loseText:"セオ隊壊滅／追跡隊全滅／味方の物資切れ",
-    guide:"霧で敵は味方の近くしか見えない。敵魔道士の予告円は次の敵フェイズ開始時に着弾する。飛び石は小さい部隊だけが渡れる。セオが南岸へ着けば範囲攻撃が解禁される。" },
+    guide:["霧と範囲攻撃",
+      "霧で敵は味方の近くしか見えない。敵魔道士の予告円は次の敵フェイズ開始時に着弾する。飛び石は小さい部隊だけが渡れる。セオが南岸へ着けば範囲攻撃が解禁される。"] },
   { id:6, name:"敗残兵の砦", icon:"fort", iconIdx:3, x:148, y:128, mx:38.0, my:20.0, labelSide:"above", chapter:3,
     tier:3, deployMax:6, winType:"negotiate", enemyCount:3, detour:true,
     rewardFood:0, rewardMen:0, incomeFood:4, incomeMen:2, par:7,
@@ -214,7 +226,8 @@ var NODES_CH3_LIST = [
     gim:{ negotiateRect:[160,270,70,60], fortRect:[135,24,120,72] },
     winText:"交渉成立／砦制圧",
     loseText:"アレン隊壊滅／味方の物資切れ",
-    guide:"敗残兵は中立で、攻撃するか門の北へ入るまで襲ってこない。交渉地点にアレンかクラヴィスが入って「交渉する」。制圧は物資が増えるが正統性が下がり、情報も得られない。" },
+    guide:["敗残兵との交渉",
+      "敗残兵は中立で、攻撃するか門の北へ入るまで襲ってこない。交渉地点にアレンかクラヴィスが入って「交渉する」。制圧は物資が増えるが正統性が下がり、情報も得られない。"] },
   { id:7, name:"水守りの祠", icon:"shrine", iconIdx:4, x:73, y:181, mx:18.7, my:28.3, labelSide:"above", chapter:3,
     tier:3, deployMax:6, winType:"defend", enemyCount:4, detour:true,
     rewardFood:60, rewardMen:20, incomeFood:4, incomeMen:2, par:7,
@@ -237,7 +250,8 @@ var NODES_CH3_LIST = [
       reinf:[{turn:3,kind:"騎",x:350,y:420,lv:10,hp:190}] },
     winText:"祠を6ターン守り切る／敵全滅",
     loseText:"祠破壊／味方の物資切れ",
-    guide:"敵が祠に隣接すると毎ターン耐久が減る。小橋は1隊で塞げる。範囲攻撃で田畑を焼くと正統性が下がる。" },
+    guide:["祠の防衛",
+      "敵が祠に隣接すると毎ターン耐久が減る。小橋は1隊で塞げる。範囲攻撃で田畑を焼くと正統性が下がる。"] },
   { id:8, name:"峡谷の封鎖線", icon:"pass", iconIdx:3, x:245, y:162, mx:62.7, my:25.3, labelSide:"below", chapter:3,
     tier:3, deployMax:6, winType:"evacuate", enemyCount:4,
     rewardFood:40, rewardMen:25, incomeFood:6, incomeMen:3, par:9,
@@ -263,7 +277,8 @@ var NODES_CH3_LIST = [
       goalRect:[110,28,170,64], pursuitReinf:true },
     winText:"担架隊を含む2列が北の出口へ到達",
     loseText:"担架隊壊滅／避難列2列壊滅／味方の物資切れ",
-    guide:"広路は2隊、脇道は1隊で封鎖。予告円が出たら封鎖を交代する。追撃の増援は南から来る——寄り道が多いほど早い。" },
+    guide:["峡谷の封鎖",
+      "広路は2隊、脇道は1隊で封鎖。予告円が出たら封鎖を交代する。追撃の増援は南から来る——寄り道が多いほど早い。"] },
   { id:9, name:"水守りの里", icon:"village", iconIdx:6, x:276, y:80, mx:70.7, my:12.5, labelSide:"below", labelDx:6, chapter:3,
     tier:3, deployMax:6, winType:"defend", enemyCount:5,
     rewardFood:50, rewardMen:30, incomeFood:6, incomeMen:3, par:9,
@@ -293,7 +308,8 @@ var NODES_CH3_LIST = [
       reinf:[{turn:4,kind:"騎",x:195,y:650,lv:10,hp:200,sluiceStops:true}] },
     winText:"8ターン終了時に里の中心と母娘が無事／敵全滅",
     loseText:"母娘壊滅／家3軒破壊／味方の物資切れ",
-    guide:"敵は家と母娘を狙う。西の水門レバーで南の田畑を沈めると南の増援は止まるが、正統性が下がる。範囲攻撃で田畑を焼いても下がる。" },
+    guide:["里と母娘",
+      "敵は家と母娘を狙う。西の水門レバーで南の田畑を沈めると南の増援は止まるが、正統性が下がる。範囲攻撃で田畑を焼いても下がる。"] },
   { id:10, name:"里の出口", icon:"road", iconIdx:2, x:331, y:78, mx:84.9, my:12.2, labelSide:"below", labelDx:18, chapter:3,
     tier:3, deployMax:6, winType:"bridgeDrop", enemyCount:5, final:true,
     rewardFood:60, rewardMen:30, incomeFood:0, incomeMen:0, par:9,
@@ -321,7 +337,8 @@ var NODES_CH3_LIST = [
       dropRect:[160,310,70,50], pursuitReinf10:true },
     winText:"3列すべて街道へ到達し、橋を落とす",
     loseText:"いずれかの列壊滅／味方の物資切れ",
-    guide:"列は橋を渡って街道へ。橋は1隊で塞げる。全列が渡り切ったら、橋の南の地点で「橋を落とす」。追撃の増援は南から——寄り道が多いほど早い。" }
+    guide:["橋を落とす",
+      "列は橋を渡って街道へ。橋は1隊で塞げる。全列が渡り切ったら、橋の南の地点で「橋を落とす」。追撃の増援は南から——寄り道が多いほど早い。"] }
 ];
 NODES_CH3_LIST.forEach(function (n) {
   if (n.id >= 1) n.story = ch3StoryStr(CH3_TALK["n" + n.id + "_pre"]);
@@ -438,9 +455,14 @@ function ch3PreTalk(node) {
     });
     if (at >= 0) lines.splice.apply(lines, [at + 1, 0].concat(T.n9_shrine));
   }
-  var cl = T["n" + id + "_clavis"], no = T["n" + id + "_noClavis"];
-  if (ch3ClavisIn() && cl) lines = lines.concat(cl);
-  else if (!ch3ClavisIn() && no) lines = lines.concat(no);
+  /* ②のクラヴィス分岐は戦前ではなく3ターン目の布告イベントの
+     続き（台本の「戦中イベント：布告」の分岐差分）。戦前に付けると
+     冒頭と中盤で同じ会話が2回起きるため、②だけ戦前から外す */
+  if (id !== 2) {
+    var cl = T["n" + id + "_clavis"], no = T["n" + id + "_noClavis"];
+    if (ch3ClavisIn() && cl) lines = lines.concat(cl);
+    else if (!ch3ClavisIn() && no) lines = lines.concat(no);
+  }
   return lines;
 }
 function ch3SkitOk(id) {
@@ -642,9 +664,11 @@ function ch3SpawnNpcs(node) {
       name = ALLY_ROSTER[idx].name + "隊";
       c.rosterIdx = idx;
     }
+    /* 列の標準は兵80・防御25・移動70。戦場ごとに hp/def/mv で
+       上書きできる（②は敵5隊の集中に耐えるよう強めに設定） */
     var u = mkUnit(0, "歩", name, c.x, c.y * YS,
-      { lv:1, hpStart:-90, mv:-22, def:2 });
-    u.hp = 80; u.max = Math.max(u.max, 80);
+      { lv:1, hpStart:-90, mv:(c.mv || 70) - 92, def:2 + (c.def || 0) });
+    u.hp = c.hp || 80; u.max = Math.max(u.max, u.hp);
     u.npc = true; u.done = true; u.noExp = true;
     u.columnKind = c.kind;
     units.push(u);
@@ -725,6 +749,25 @@ function ch3MoveNpcs() {
         if (score < bestScore) { bestScore = score; best = pp; }
       }
       var tx = best.x, ty = best.y;
+      /* 到達矩形への最後の一歩は、護衛隊が付いている列だけ敵ZOCを
+         すり抜けて入れる。街道口など到達地点に敵が立っていると、
+         ZOCで矩形の手前で止まり続け、守備隊を全滅させるまで
+         到達できない形になっていた。移動力の範囲で矩形内セルに
+         届く場合だけの例外で、道中の敵の封鎖は従来どおり効く。
+         護衛なしの列は従来どおり手前で止められる */
+      if (cells.length && npcEscorted(u)) {
+        var canFree = field([cellOf(u.x, u.y)], u.mv, u, false);
+        var goalCell = null, goalCost = Infinity;
+        cells.forEach(function (ck) {
+          if (canFree[ck] <= u.mv && canFree[ck] < goalCost) {
+            goalCost = canFree[ck]; goalCell = ck;
+          }
+        });
+        if (goalCell != null) {
+          var gp = cellPos(goalCell);
+          tx = gp.x; ty = gp.y;
+        }
+      }
       var gx0 = g.rect[0], gy0 = g.rect[1] * YS;
       var gx1 = g.rect[0] + g.rect[2], gy1 = (g.rect[1] + g.rect[3]) * YS;
       var arrivedNow = function (x, y) {
@@ -1154,8 +1197,17 @@ function ch3EnemyPhaseStart() {
   }
   checkEnd();
 }
+/* 戦中イベント会話の待ち行列。同じターン開始に複数イベントが
+   重なっても上書きで消えず、順番に再生する */
 function ch3QueueTalk(lines, title) {
-  gim.pendingTalk = { lines:lines, title:title };
+  if (!gim.pendingTalks) gim.pendingTalks = [];
+  gim.pendingTalks.push({ lines:lines, title:title });
+}
+function ch3FlushPendingTalks() {
+  if (!gim.pendingTalks || !gim.pendingTalks.length) return;
+  var pt = gim.pendingTalks.shift();
+  openTalk(pt.lines, battleNode.fieldBg, pt.title,
+    { onClose: ch3FlushPendingTalks });
 }
 function ch3PlayerTurnStart() {
   ch3TickCooldowns(0);
@@ -1214,11 +1266,8 @@ function ch3PlayerTurnStart() {
         T.n9_eventHouseNo, "水守りの里");
     }
   }
-  if (gim.pendingTalk && !window.__FAST) {
-    var pt = gim.pendingTalk;
-    gim.pendingTalk = null;
-    openTalk(pt.lines, battleNode.fieldBg, pt.title);
-  }
+  if (gim.pendingTalks && gim.pendingTalks.length && !window.__FAST)
+    ch3FlushPendingTalks();
   checkEnd();
 }
 function ch3EventGate() {
@@ -1383,11 +1432,29 @@ function ch3DrawMarkers(now) {
     g.roundRect(r[0], r[1] * YS, r[2], r[3] * YS, 10);
     g.fill(); g.stroke();
     g.setLineDash([]);
-    g.fillStyle = "#dfffe6";
-    g.font = "bold 12px sans-serif";
-    g.textAlign = "center";
-    g.fillText("到達地点 " + gim.arrivedCount + "列",
-      r[0] + r[2] / 2, r[1] * YS + 15);
+    /* ラベルは拠点名と到達数を統合したプレート1枚だけを矩形中央に
+       出す（拠点ラベルと汎用「到達目標」は出さない。render.js参照）。
+       低画面高でも矩形からはみ出さないよう上下をクランプする */
+    var goalBase = BASES.filter(function (b) {
+      var bb = baseBBox(b);
+      var ox = Math.min(bb.x + bb.w, r[0] + r[2]) - Math.max(bb.x, r[0]);
+      var oy = Math.min(bb.y + bb.h, (r[1] + r[3]) * YS) -
+        Math.max(bb.y, r[1] * YS);
+      return ox > bb.w * 0.5 && oy > bb.h * 0.5;
+    })[0];
+    var goalLabel = (goalBase ? goalBase.name + "・" : "") +
+      "到達 " + gim.arrivedCount + "列";
+    g.font = "bold 12.5px sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    var gw2 = g.measureText(goalLabel).width + 16, gh2 = 22;
+    var gx2 = Math.max(3, Math.min(W - gw2 - 3, r[0] + r[2] / 2 - gw2 / 2));
+    var gy2 = Math.max(3, Math.min(H - gh2 - 3,
+      (r[1] + r[3] / 2) * YS - gh2 / 2));
+    g.fillStyle = "rgba(14,42,26,0.85)";
+    g.beginPath(); g.roundRect(gx2, gy2, gw2, gh2, 8); g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = "rgba(160,255,190,0.9)"; g.stroke();
+    g.fillStyle = "#eaffef";
+    g.fillText(goalLabel, gx2 + gw2 / 2, gy2 + gh2 / 2 + 1);
     g.restore();
   }
   var warn = function (x, y, r, label) {
@@ -1439,12 +1506,21 @@ function ch3DrawMarkers(now) {
     g.restore();
   }
   if (gim.shrineRect) {
+    /* 拠点ラベル「祠」と重なるため、耐久込みのプレート1枚にする */
     g.save();
+    var shrineLabel = "祠 耐久" + Math.max(0, gim.shrineHp) +
+      "／" + gim.shrineMax;
+    g.font = "bold 12.5px sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    var sw2 = g.measureText(shrineLabel).width + 16, sh2 = 22;
+    var sx2 = Math.max(3, Math.min(W - sw2 - 3, 195 - sw2 / 2));
+    var sy2 = Math.max(3, Math.min(H - sh2 - 3,
+      (gim.shrineRect[1] + gim.shrineRect[3] / 2) * YS - sh2 / 2));
+    g.fillStyle = "rgba(42,32,14,0.85)";
+    g.beginPath(); g.roundRect(sx2, sy2, sw2, sh2, 8); g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = "rgba(255,220,150,0.9)"; g.stroke();
     g.fillStyle = "#fff3d0";
-    g.font = "bold 13px sans-serif";
-    g.textAlign = "center";
-    g.fillText("祠 耐久" + Math.max(0, gim.shrineHp) + "／" + gim.shrineMax,
-      195, gim.shrineRect[1] * YS + 16);
+    g.fillText(shrineLabel, sx2 + sw2 / 2, sy2 + sh2 / 2 + 1);
     g.restore();
   }
   if (gim.houses) {

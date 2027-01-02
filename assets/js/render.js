@@ -1531,6 +1531,19 @@ function drawBases() {
       var poleX = isAllyHome ? cx - 54 : cx - 14;
       drawFlagImage(g, isEnemyHome ? 1 : 0, poleX, bb.y + bb.h - 4, fh);
     }
+    /* 第三章で到達目標／祠の矩形と重なる拠点は、名前をそちらの
+       統合プレート（ch3DrawMarkers）に出すので拠点ラベルは出さない。
+       低画面高では矩形の高さが約35pxしかなく、プレート2枚は入らない */
+    if (typeof gim !== "undefined" && gim && gim.ch3) {
+      var markerRect = gim.goalRect || gim.shrineRect;
+      if (markerRect) {
+        var mx0 = markerRect[0], my0 = markerRect[1] * YS;
+        var mx1 = mx0 + markerRect[2], my1 = my0 + markerRect[3] * YS;
+        var ox = Math.min(bb.x + bb.w, mx1) - Math.max(bb.x, mx0);
+        var oy = Math.min(bb.y + bb.h, my1) - Math.max(bb.y, my0);
+        if (ox > bb.w * 0.5 && oy > bb.h * 0.5) return;
+      }
+    }
     /* 拠点ラベルは名前だけ常時表示。収入（物・予）は拠点選択時と
        情報トグルON時のみ（所有は枠色と旗で分かる） */
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -1977,8 +1990,12 @@ function gimRectDraw(rect, fill, stroke, label) {
 function drawGimMarkers(now) {
   if (typeof gim === "undefined" || !gim) return;
   if (gim.goalRect)
+    /* 第三章は到達数が要るため ch3DrawMarkers が拠点名と統合した
+       プレート1枚で出す。ここで「到達目標」も出すと、拠点名・
+       到達地点と3枚重なって読めなくなる（2027-01-02実機） */
     gimRectDraw(gim.goalRect, "rgba(60,200,110,0.20)",
       "rgba(70,220,130,0.95)",
+      gim.ch3 ? null :
       gim.evacNeed ? "退避先 " + gim.escaped + "/" + gim.evacNeed : "到達目標");
   if (gim.ferry) {
     gimRectDraw(gim.ferry.south, "rgba(80,170,255,0.18)",
