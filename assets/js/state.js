@@ -1621,12 +1621,19 @@ var BUST_BY_NAME = {
   "住民代表":"mob-farmer", "住民":"mob-farmer"
 };
 var BUST_EXPRS = { normal:true, serious:true, shock:true, smile:true };
+/* 通常絵のみ表示するキー。mob／giant は表情差分未作成。
+   selene は 2027-01-02 描き直し版の表情差分（serious／shock／smile）が
+   通常絵と重ねると頭が大きくずれる（頭頂48〜52px上）未修正のため、
+   ユーザー指示で差分へのリンクを外した。通常絵のタッチは承認済みなので
+   通常絵だけ残し、表情指定時は通常絵を表示する。差分画像ファイル自体は
+   assets/bust/selene-{serious,shock,smile}.webp に保持。修正後に
+   この selene を外せば差分表示に戻る */
+var BUST_NORMAL_ONLY = { mob:true, giant:true, selene:true };
 function bustForName(name, expr) {
   var key = BUST_BY_NAME[name];
   if (!key) return null;
   if (!BUST_EXPRS[expr] ||
-      ((key === "mob" || key === "giant") &&
-       expr !== "normal")) expr = "normal";
+      (BUST_NORMAL_ONLY[key] && expr !== "normal")) expr = "normal";
   return "assets/bust/" + key + "-" + expr + ".webp";
 }
 /* 会話シーンの頭合わせ用フレーミング（normal 画像を実測。表情差分は
