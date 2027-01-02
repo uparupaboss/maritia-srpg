@@ -1471,7 +1471,7 @@ var FACE_BY_NAME = {
   "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier",
   /* 第三章の新規人物は立ち絵・バスト未用意のため、既存の顔グラフィック
      カードで代用する（画像不足は報告に明記。専用絵が用意できたら差し替え） */
-  "エリアス":"mob-mage", "セレーネ":"mob-soldier", "ティアミラ":"mob-soldier",
+  "セプラス":"mob-mage", "セレーネ":"mob-soldier", "ティアミラ":"mob-soldier",
   "レオンハルト":"mob-soldier", "里長":"mob-soldier", "里の女":"mob-soldier",
   "里の若者":"mob-soldier", "里の世話役":"mob-soldier", "住民":"mob-soldier",
   "住民代表":"mob-soldier", "若い猟師":"mob-archer", "渡し守の娘":"mob-soldier",
