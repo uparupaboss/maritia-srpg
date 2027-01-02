@@ -50,6 +50,7 @@ function hideGuide() {
     return;
   }
   tryShowLevelUp();
+  maybeOpenFormationAfterPost();
   maybeReleaseResultBgm();   /* 戦後案内を閉じたタップが区切り */
 }
 /* レベルアップ演出: 暗転＋大きな顔グラ＋金の輪。上がった能力だけを
@@ -59,6 +60,25 @@ function hideGuide() {
    溜めて安全な場面で出す。 */
 var levelUpQueue = [], levelUpCurrent = null;
 var levelUpTimers = [], levelUpRevealed = 0;
+/* 戦後イベントはレベルアップを全員出し切ってから始めるための待ち行列。
+   closeLevelUp で最後の1枚が閉じた時にまとめて実行する */
+var levelUpDoneCallbacks = [];
+var formationAfterPost = false;   /* 結果画面で「編成へ」を押した場合の保留 */
+function whenLevelUpsDone(cb) {
+  if (!levelUpCurrent && !levelUpQueue.length) { cb(); return; }
+  levelUpDoneCallbacks.push(cb);
+  tryShowLevelUp();
+}
+function maybeOpenFormationAfterPost() {
+  if (!formationAfterPost) return;
+  if (levelUpCurrent || levelUpQueue.length) return;
+  if (!document.getElementById("talkOverlay").hidden) return;
+  if (!document.getElementById("recruitOverlay").hidden) return;
+  if (!document.getElementById("guideBar").hidden || pendingGuides.length)
+    return;
+  formationAfterPost = false;
+  openFormation();
+}
 function clearLevelUpTimers() {
   levelUpTimers.forEach(function (t) { clearTimeout(t); });
   levelUpTimers = [];
@@ -199,7 +219,15 @@ function closeLevelUp() {
   levelUpCurrent = null;
   document.getElementById("levelUpOverlay").hidden = true;
   tryShowLevelUp();   /* 次の仲間がいれば続けて表示、いなければ閉じたまま */
+  if (!levelUpCurrent && !levelUpQueue.length &&
+      levelUpDoneCallbacks.length) {
+    /* 全員出し切った。保留していた戦後イベントをここから始める */
+    var cbs = levelUpDoneCallbacks;
+    levelUpDoneCallbacks = [];
+    cbs.forEach(function (cb) { cb(); });
+  }
   if (!levelUpCurrent) flushToast();   /* 会話・表示の間に保留された通知 */
+  maybeOpenFormationAfterPost();
   maybeReleaseResultBgm();   /* 最後の表示を閉じたタップが区切り */
 }
 document.getElementById("levelUpOverlay").addEventListener("pointerdown", function (ev) {
@@ -348,7 +376,8 @@ document.getElementById("recruitOverlay").addEventListener("pointerdown", functi
 function closeRecruit(goFormation) {
   finishRecruitType();
   document.getElementById("recruitOverlay").hidden = true;
-  if (goFormation) {
+  if (goFormation || formationAfterPost) {
+    formationAfterPost = false;
     /* 編成へ抜けるボタンが区切り（加入ジングルも畳んで編成曲へ） */
     bgmReleaseResult("prep");
     openFormation();   /* 編成側で select が鳴る */
@@ -653,7 +682,8 @@ function helpCats() {
        "正統性も大きく上がる。</li></ul>"],
     ["chapter3", "第三章", "第三章「追跡隊の帰還」の仕掛け",
      "<ul>" +
-     "<li><b>戦略マップ：</b>王城前から南へ逃げ、水守りの里を経てエストリア街道へ。" +
+     "<li><b>戦略マップ：</b>夕暮れのマリティアを、王城前から東へ逃げ、水守りの里を経てエストリア街道へ。" +
+     "縦画面は拡大表示で、ドラッグで地図を横移動できる（横画面は全体表示）。" +
      "戦略ターン9以内、最短6戦、寄り道は最大3か所。赤い「追撃」表示が近づくほど" +
      "後半の増援が早い。休養でも追撃は近づく。</li>" +
      "<li><b>出撃：</b>5隊。⑤霧の渡しでセオたち追跡隊と合流した後は6隊。" +
@@ -1557,7 +1587,7 @@ function showDebugResult(win) {
    戦略曲へ、あれば最後の表示を閉じるタップで戦略曲へ。
    章終了（campaign.over）では ending／defeat をそのまま続ける */
 function resultPostPending(info) {
-  return !!(levelUpCurrent || levelUpQueue.length ||
+  return !!(postBattlePending || levelUpCurrent || levelUpQueue.length ||
     (info && (info.recruitedNow || info.guidePending)) ||
     pendingGuides.length ||
     !document.getElementById("talkOverlay").hidden ||
@@ -2747,7 +2777,17 @@ document.getElementById("endFormationBtn").addEventListener("click", function ()
   document.getElementById("endOverlay").hidden = true;
   var info = concludeBattle();
   settleResultBgm("prep", info);
-  if (!campaign.over) openFormation();
+  if (campaign.over) return;
+  /* レベルアップ→戦後イベントを出し切ってから編成を開く */
+  if (postBattlePending || levelUpCurrent || levelUpQueue.length ||
+      !document.getElementById("talkOverlay").hidden ||
+      !document.getElementById("recruitOverlay").hidden ||
+      !document.getElementById("guideBar").hidden) {
+    formationAfterPost = true;
+    maybeOpenFormationAfterPost();
+  } else {
+    openFormation();
+  }
 });
 document.getElementById("retreatBtn").addEventListener("click", function () {
   if (deploySwapMode) {
@@ -3025,7 +3065,7 @@ function stratSelectAt(cvEl, ev) {
   var r = cvEl.getBoundingClientRect();
   var px = (ev.clientX - r.left) * SW / r.width;
   var py = (ev.clientY - r.top) * SH / r.height;
-  var U = isCh2Map() ? ch2MapRect().u : 1;
+  var U = isWideMap() ? ch2MapRect().u : 1;
   var thresh = Math.max(42 * U, 44 / (r.width / SW));
   var best = null, bd = 1e9;
   NODES.forEach(function (n) {
@@ -3042,7 +3082,7 @@ function stratSelectAt(cvEl, ev) {
 }
 document.getElementById("stratCv").addEventListener("pointerdown", function (ev) {
   if (campaign.over || marchState) return;
-  if (!isCh2Map() || ch2MapRect().fit) { stratSelectAt(this, ev); return; }
+  if (!isWideMap() || ch2MapRect().fit) { stratSelectAt(this, ev); return; }
   stratPan = { id: ev.pointerId, x: ev.clientX, y: ev.clientY,
                cx: ch2View.cx, moved: false };
   if (this.setPointerCapture) {

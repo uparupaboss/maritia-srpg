@@ -39,6 +39,8 @@ function debugHideOverlays() {
   prologueActive = false;
   currentGuideKey = null; pendingGuides = [];
   clearLevelUpTimers(); levelUpQueue = []; levelUpCurrent = null;
+  levelUpDoneCallbacks = []; formationAfterPost = false;
+  postBattlePending = false;
   cutinQueue = []; dismissCutin();
   cancelMarch();
   bgmClearResultHold();

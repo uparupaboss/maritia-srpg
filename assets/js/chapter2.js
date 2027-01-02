@@ -511,7 +511,7 @@ function startChapter2(opts) {
   document.getElementById("campaignEnd").hidden = true;
   document.getElementById("endOverlay").hidden = true;
   document.getElementById("formationOverlay").hidden = true;
-  bgmClearResultHold();
+  if (o.debug) bgmClearResultHold(); else bgmChapterTransition();
   cancelMarch(); legitPulsePending = 0;
   campaignMsg = "第二章「王都への道」。戦略ターン8以内に王城前へ。" +
     "フェルラーン討伐軍を足止め・突破するほど正統性が上がる。";

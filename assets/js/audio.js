@@ -813,7 +813,26 @@ function bgmSceneForState() {
   }
   return "strategy";
 }
-function bgmSyncScene() { bgmSetScene(bgmSceneForState()); }
+/* 章遷移の場面転換: 前章の曲（ending等）をフェードアウトして
+   無音を挟み、それから次章の場面曲を頭から始める。遷移中の
+   bgmSyncScene（showStrategy等）は無音を保ち、タイマーで再開する。
+   会話をスキップしてもタイマーが曲を始めるので無音のままにならない */
+var chapterTransTimer = null;
+function bgmChapterTransition() {
+  bgmClearResultHold();
+  BGM.stopJingle("levelUp");
+  BGM.stopJingle("recruit");
+  bgmSetScene(null);
+  if (chapterTransTimer) clearTimeout(chapterTransTimer);
+  chapterTransTimer = setTimeout(function () {
+    chapterTransTimer = null;
+    bgmSyncScene();
+  }, window.__FAST ? 60 : 950);
+}
+function bgmSyncScene() {
+  if (chapterTransTimer) return;   /* 場面転換の無音中 */
+  bgmSetScene(bgmSceneForState());
+}
 /* 仲間加入・レベルアップ: BGMオンならジングル優先（SEは止める）、
    BGMオフなら従来のSEで知らせる */
 function bgmJingleOrSe(name) {

@@ -5,16 +5,17 @@
    グローバルを共有する classic script。
    ============================================================ */
 "use strict";
+/* 戦後表示（レベルアップ→イベント）の途中は章終了画面を出さない */
+var postBattlePending = false;
 /* ---------- 戦略マップ表示 ---------- */
 function showStrategy() {
   screenMode = "strategy";
   bgmSyncScene();
   document.getElementById("tacticalScreen").hidden = true;
   document.getElementById("strategyScreen").hidden = false;
-  /* 第二章だけ横長マップ用のレイアウト（横画面で中央列を広げる） */
-  document.body.classList.toggle("ch2-map",
-    !!(campaign && campaign.chapter === 2));
-  if (campaign && campaign.chapter === 2) ch2CenterOnFrontier();
+  /* 第二章・第三章は横長マップ用のレイアウト（横画面で中央列を広げる） */
+  document.body.classList.toggle("ch2-map", isWideMap());
+  if (isWideMap()) ch2CenterOnFrontier();
   layout();
   updateStrategyUI();
   drawStrategy();
@@ -48,7 +49,7 @@ function positionNodeInfo() {
   var ox = cr.left - sr.left, oy = cr.top - sr.top;
   var sx = cr.width / SW, sy = cr.height / SH;
   var ctx = cv.getContext("2d");
-  var U = isCh2Map() ? ch2MapRect().u : 1;
+  var U = isWideMap() ? ch2MapRect().u : 1;
   ctx.font = "bold " + Math.max(10, 14 * U) + "px sans-serif";
   var obs = [];
   NODES.forEach(function (node) {
@@ -63,7 +64,7 @@ function positionNodeInfo() {
     var plateH = Math.max(19, 26 * U);
     var tw = ctx.measureText(node.name).width + 22 * U;
     var lx = Math.max(4, Math.min(SW - tw - 4, p.x - tw / 2));
-    var ly = isCh2Map() && node.labelSide === "above" ?
+    var ly = isWideMap() && node.labelSide === "above" ?
       p.y - r - 6 * U - plateH : p.y + r + 6 * U;
     if (ly + plateH > SH - 2) ly = p.y - r - 6 * U - plateH;
     if (ly < 2) ly = p.y + r + 6 * U;
@@ -213,7 +214,7 @@ function updateStrategyUI() {
   rb.textContent = "補給-4";
   updateSaveUI();
   var end = document.getElementById("campaignEnd");
-  if (campaign.over) {
+  if (campaign.over && !postBattlePending) {
     bgmSetScene(campaign.over.win ? "ending" : "defeat");
     var ending = legitimacyEnding(), st = legitStats();
     /* 勝敗画面と同じ額縁・リボン・チップ構造。内容が変わった時だけ
@@ -284,7 +285,7 @@ function updateStrategyUI() {
 /* 戦略マップ自前描画（第一章・縦画面390x640設計、全8ノードが1画面）
    ノード直径54px（エストリア城60px）、名前14pxのプレート付き */
 function nodeXY(node) {
-  if (campaign && campaign.chapter === 2 && node.mx != null) {
+  if (isWideMap() && node.mx != null) {
     var rect = ch2MapRect();
     return { x: rect.x + node.mx / 100 * rect.w,
              y: rect.y + node.my / 100 * rect.h };
@@ -305,6 +306,11 @@ var ch2View = { cx: 0.82, cy: 0.5 };   /* 表示中心（絵の相対位置） *
 var ch2Phase = null;                   /* "day" / "dusk"（表示中の絵） */
 var ch2BlendStart = 0;                 /* 昼→夕焼けクロスフェード開始時刻 */
 function isCh2Map() { return !!(campaign && campaign.chapter === 2); }
+/* 横長マップ（第二章・第三章共通の絵）。第三章は同じ絵の夕暮れ固定で、
+   王城（左）からエストリア方面（右）へ逆向きに退く */
+function isWideMap() {
+  return !!(campaign && (campaign.chapter === 2 || campaign.chapter === 3));
+}
 function ch2DuskActive() {
   if (!isCh2Map() || !NODES_CH2) return false;
   return canAttack(NODES_CH2[9]) || !!campaign.owned[9] ||
@@ -332,7 +338,7 @@ function ch2MapRect() {
 }
 /* 現在地と進軍できる前線が入る位置へ表示中心を寄せる */
 function ch2CenterOnFrontier() {
-  if (!isCh2Map()) return;
+  if (!isWideMap()) return;
   var pts = [NODES[campaign.current]];
   NODES.forEach(function (n) { if (canAttack(n)) pts.push(n); });
   if (pts.length === 1 && NODES[campaign.selected])
@@ -344,7 +350,7 @@ function ch2CenterOnFrontier() {
 var stratBgCh2Day = new Image(), stratBgCh2DayReady = false;
 var stratBgCh2Dusk = new Image(), stratBgCh2DuskReady = false;
 function onCh2BgLoad() {
-  if (campaign && screenMode === "strategy" && isCh2Map()) drawStrategy();
+  if (campaign && screenMode === "strategy" && isWideMap()) drawStrategy();
 }
 stratBgCh2Day.onload = function () { stratBgCh2DayReady = true; onCh2BgLoad(); };
 stratBgCh2Dusk.onload = function () { stratBgCh2DuskReady = true; onCh2BgLoad(); };
@@ -353,6 +359,7 @@ stratBgCh2Dusk.src = "assets/strategy-ch2-dusk.webp";
 /* 昼→夕焼けの切替演出: 暗転＋一言＋クロスフェード。
    初回表示（ロード直後・第二章開始直後）は演出なしで絵だけ合わせる */
 function ch2SyncPhase() {
+  if (campaign && campaign.chapter === 3) { ch2Phase = "dusk"; return 1; }
   if (!isCh2Map()) { ch2Phase = null; return 0; }
   var want = ch2DuskActive() ? "dusk" : "day";
   if (ch2Phase === null) { ch2Phase = want; return want === "dusk" ? 1 : 0; }
@@ -380,7 +387,7 @@ function ch2SyncPhase() {
   var p = (performance.now() - ch2BlendStart) / 1600;
   if (p >= 1) { ch2BlendStart = 0; return 1; }
   requestAnimationFrame(function () {
-    if (screenMode === "strategy" && isCh2Map()) drawStrategy();
+    if (screenMode === "strategy" && isWideMap()) drawStrategy();
   });
   return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
 }
@@ -536,7 +543,7 @@ function drawStrategy() {
   /* 背景画像（読み込み前・失敗時は地色のみで道とノードは描く）。
      第二章は横長マップ絵。縦画面は拡大表示で上下に余白が出るため、
      同じ絵を暗くぼかした下地（cover）を敷いて地図を額装する */
-  var ch2 = isCh2Map();
+  var ch2 = isWideMap();
   var mapRect = ch2 ? ch2MapRect() : null;
   var U = ch2 ? mapRect.u : 1;   /* ノード等の大きさの倍率 */
   if (ch2) {

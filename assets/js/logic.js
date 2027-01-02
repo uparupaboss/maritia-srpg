@@ -31,7 +31,8 @@ function resetCampaign(noPrologue) {
   bgmClearResultHold();
   cancelMarch(); legitPulsePending = 0;
   battleNode = null; battleConcluded = false;
-  levelUpQueue = []; levelUpCurrent = null;
+  levelUpQueue = []; levelUpCurrent = null; levelUpDoneCallbacks = [];
+  formationAfterPost = false; postBattlePending = false;
   document.getElementById("levelUpOverlay").hidden = true;
   document.getElementById("recruitOverlay").hidden = true;
   campaignMsg = "包囲された遠征軍野営地から進軍開始。戦略ターン" + campaign.limit +
@@ -412,6 +413,9 @@ function loadGame() {
     "／制圧" + Object.keys(campaign.owned).length + "拠点）。";
   lastCampaignMsg = "";
   battleNode = null; battleConcluded = false; battleDeployed = [];
+  levelUpQueue = []; levelUpCurrent = null; levelUpDoneCallbacks = [];
+  formationAfterPost = false; postBattlePending = false;
+  document.getElementById("levelUpOverlay").hidden = true;
   document.getElementById("formationOverlay").hidden = true;
   document.getElementById("recruitOverlay").hidden = true;
   showStrategy();
@@ -986,8 +990,14 @@ function concludeBattle() {
   }
   if (!campaign.over) advanceCampaignTurn();
   battleNode = null; battleDeployed = [];
+  /* 戦後の順番: 結果→行軍→レベルアップ（全員）→戦後会話・寸劇・
+     加入・案内・章終了。途中で章終了画面を割り込ませない */
+  postBattlePending = true;
   showStrategy();
   var afterMarch = function () {
+    whenLevelUpsDone(afterLevelUps);
+  };
+  var afterLevelUps = function () {
     /* 第三章の戦後会話・寸劇・章末（選択肢を含む） */
     if (wonNode && wonNode.chapter === 3 && !window.__FAST &&
         typeof ch3StoryFor === "function") {
@@ -1016,7 +1026,8 @@ function concludeBattle() {
     afterMarchRest();
   };
   var afterMarchRest = function () {
-    if (campaign.over) updateStrategyUI();   /* 章終了画面は行軍の後に余韻で出す */
+    postBattlePending = false;
+    if (campaign.over) updateStrategyUI();   /* 章終了画面はレベルアップと戦後会話の後に余韻で出す */
     if (wonNode && wonNode.id === 3)
       showGuide("route", "ルート選択",
         "重要拠点を制圧すると道を選べるときがあります。\n" +
@@ -1027,7 +1038,7 @@ function concludeBattle() {
         "エストリア城を制圧しました！裏切りの真意はまだ謎のままです。\n" +
         "各ガイドは「ヘルプ」からいつでも見返せます。");
     if (recruitedNow) showRecruit(wonNode.recruit);
-    tryShowLevelUp();
+    maybeOpenFormationAfterPost();
   };
   if (marchFrom != null && marchFrom !== marchTo && !window.__FAST) {
     if (campaign.over)
