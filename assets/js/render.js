@@ -361,6 +361,8 @@ function ch2CenterOnFrontier() {
 }
 var stratBgCh2Day = new Image(), stratBgCh2DayReady = false;
 var stratBgCh2Dusk = new Image(), stratBgCh2DuskReady = false;
+/* 第三章専用: 同じ地理で各地が焼けた版。第二章の絵は変えない */
+var stratBgCh3 = new Image(), stratBgCh3Ready = false;
 function onCh2BgLoad() {
   if (campaign && screenMode === "strategy" && isWideMap()) drawStrategy();
 }
@@ -368,6 +370,8 @@ stratBgCh2Day.onload = function () { stratBgCh2DayReady = true; onCh2BgLoad(); }
 stratBgCh2Dusk.onload = function () { stratBgCh2DuskReady = true; onCh2BgLoad(); };
 stratBgCh2Day.src = "assets/strategy-ch2-day.webp";
 stratBgCh2Dusk.src = "assets/strategy-ch2-dusk.webp";
+stratBgCh3.onload = function () { stratBgCh3Ready = true; onCh2BgLoad(); };
+stratBgCh3.src = "assets/strategy-ch3-burned.webp";
 /* 昼→夕焼けの切替演出: 暗転＋一言＋クロスフェード。
    初回表示（ロード直後・第二章開始直後）は演出なしで絵だけ合わせる */
 function ch2SyncPhase() {
@@ -562,8 +566,10 @@ function drawStrategy() {
     var duskP = ch2SyncPhase();
     var hint = document.getElementById("mapPanHint");
     if (hint) hint.hidden = mapRect.fit;
-    var dayImg = stratBgCh2DayReady ? stratBgCh2Day : null;
-    var duskImg = stratBgCh2DuskReady ? stratBgCh2Dusk : null;
+    var ch3Img = campaign.chapter === 3 && stratBgCh3Ready ?
+      stratBgCh3 : null;
+    var dayImg = ch3Img || (stratBgCh2DayReady ? stratBgCh2Day : null);
+    var duskImg = ch3Img || (stratBgCh2DuskReady ? stratBgCh2Dusk : null);
     var baseImg = duskP >= 1 ? (duskImg || dayImg) : (dayImg || duskImg);
     /* 下地: 暗い紺のグラデーション＋絵のcoverを薄く */
     var bgG = c.createLinearGradient(0, 0, 0, SH);
