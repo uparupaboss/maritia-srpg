@@ -513,6 +513,11 @@ function field(starts, maxCost, unit, useZoc) {
     /* 味方部隊も移動を塞ぐ（中心近くは通れない）。スキル
        「戦列交代」装備中だけ味方を通過できる。敵は常時通過不可
        （ZOC＋下のblockGrid）。増援隊は合流のため塞がず・塞がれない。
+       守る対象の友軍NPC（避難列・担架隊・母娘など）だけは例外で、
+       自軍の移動を塞がない。列が狭路・橋を埋めて護衛隊が前に
+       出られず、守る対象自身が壁になっていたため（2027-01-02実機）。
+       敵側の扱いは従来どおり変えない（NPCにZOCは無く、敵は
+       NPCと重なって止まれず、狙い表示・攻撃対象の優先も従来どおり）。
        半径は半径の平均+10: 前列の間隔96pxなら円の隙間（直径64で32px）を
        通り抜けて傷ついた部隊と入れ替えられるが、狭路90の中央に立つ
        味方は通れない（「戦列交代」の価値は残る）。止まれる場所は
@@ -523,13 +528,14 @@ function field(starts, maxCost, unit, useZoc) {
        完全には離れられない場合も endDrag が最も離れた到達セルへ置く。
        重なっていない通常時は従来どおり味方が移動を塞ぐ。 */
     var overlappedAlly = !!(unit && !unit.reinf && units.some(function (o) {
-      return o !== unit && o.team === unit.team && !o.reinf && o.hp > 0 &&
-        dist(unit, o) < o.r + unit.r;
+      return o !== unit && o.team === unit.team && !o.reinf && !o.npc &&
+        o.hp > 0 && dist(unit, o) < o.r + unit.r;
     }));
     if (unit && !unit.reinf && !unit.npc && !unitSkill(unit, "ghost") && !overlappedAlly) {
       allyBlock = new Uint8Array(GW * GH);
       units.forEach(function (o) {
-        if (o === unit || o.team !== unit.team || o.reinf || o.hp <= 0) return;
+        if (o === unit || o.team !== unit.team || o.reinf || o.npc ||
+            o.hp <= 0) return;
         var r = (o.r + unit.r) / 2 + 10;
         var i0 = Math.max(0, Math.floor((o.x - r) / S)),
             i1 = Math.min(GW - 1, Math.floor((o.x + r) / S));
@@ -597,8 +603,14 @@ function distFieldToPoint(x, y) {
 var TO_BASE = [];
 
 function freeSpot(p, self) {
+  /* 自軍の操作部隊だけ、守る対象の友軍NPCと重なって止まれる。
+     狭路・橋の上で列と同位置に立って封鎖できるようにするため。
+     敵・増援・NPC自身・生成位置の判定は従来どおり重なり不可 */
+  var escort = !!(self && !self.team && !self.npc && !self.reinf);
   return units.every(function (o) {
-    return o === self || o.hp <= 0 || dist(p, o) >= (o.r + (self ? self.r : 20) + 4);
+    return o === self || o.hp <= 0 ||
+      (escort && o.npc && o.team === self.team) ||
+      dist(p, o) >= (o.r + (self ? self.r : 20) + 4);
   });
 }
 
@@ -1903,4 +1915,7 @@ function verifyUnitStats() {
 var campaign = null, battleNode = null, battleConcluded = false, screenMode = "strategy";
 var broughtFood = 0, broughtMen = 0;
 var battleStarted = false;
+/* 初期配置入れ替え（作戦画面→戦場を見ながら2隊タップで枠同士を交換。
+   戦闘開始前だけ。その戦場限りでセーブには残らない） */
+var deploySwapMode = false, deploySwapSel = null;
 var campaignMsg = "", campaignMsgUrgent = false;

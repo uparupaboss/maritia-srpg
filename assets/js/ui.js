@@ -620,7 +620,9 @@ function helpCats() {
        "敵のZOCに入ると移動が止まり、通り抜けられない。橋・峠道の出口に部隊を置くと封鎖線になる。</li>" +
      "<li>狭い橋・峠道（幅90）は1隊、広い橋（幅190）は2隊で塞げる。</li>" +
      "<li>味方部隊も移動を塞ぐ（重なって止まれない。ただし味方と重なった" +
-       "状態から始まった部隊は、外へ抜け出せる）。スキル「戦列交代」" +
+       "状態から始まった部隊は、外へ抜け出せる）。守る対象の友軍" +
+       "（緑リングの避難列・担架隊など）だけは例外で、自軍はすり抜けて" +
+       "重なって止まれる。列を壁にせず、前に出て守れる。スキル「戦列交代」" +
        "（コスト2）装備中は味方を、スキル「突破陣形」（コスト4）装備中は" +
        "敵とその封鎖（ZOC）を通過できる。どちらも重なって止まれない。" +
        "重装のクラス能力「絶対死守」を持つ部隊（ジェネラル／フォートレス。" +
@@ -715,6 +717,10 @@ function helpCats() {
        "（減らす分は下がらない）。部隊の大きさ（規模）は現在の兵数で決まるため、" +
        "絞れば小さく移動しやすく、満員なら大きく封鎖に強い。</li>" +
      "<li>待機部隊は戦闘に出ない。「補給」の15%回復は全部隊、勝利の40%回復は出撃部隊のみ。</li>" +
+     "<li><b>配置入れ替え：</b>戦闘開始前の作戦画面で「配置入れ替え」を押すと、" +
+       "戦場を見ながら出撃部隊を2隊タップして初期配置の枠同士を交換できる。" +
+       "移動距離のある隊を前線へ出せる。列や固定隊は対象外で、開始後はできない。" +
+       "入れ替えはその戦場限り。</li>" +
      "<li><b>セーブ：</b>戦略マップか編成の「セーブ」で1枠に保存（進行・兵力・Lv・経験値・" +
        "スキル・装備・クラス・物資・制圧・斥候・LEGITIMACY）。" +
        "「ロード」は2回押し（4秒以内）で今の進行を上書きして読み込む。</li>" +
@@ -2593,7 +2599,11 @@ function unitInfoRows(u, note) {
 }
 function updateSelInfo() {
   var el = document.getElementById("selInfo");
-  if (sel) {
+  if (deploySwapMode) {
+    el.innerHTML = infoText.indexOf("class='row1'") >= 0 ? infoText :
+      "<div class='row1'>配置入れ替え：入れ替える自軍を2隊タップ</div>" +
+      "<div class='row2'>決めたら「配置決定」</div>";
+  } else if (sel) {
     var fav = units.filter(function (e) { return e.team && !e.reinf && matchOf(sel, e) > 0; }).length;
     var unfav = units.filter(function (e) { return e.team && !e.reinf && matchOf(sel, e) < 0; }).length;
     var info = unitInfoHTML(sel);
@@ -2649,9 +2659,16 @@ function syncUI() {
     rb.disabled = ub.disabled = wb.disabled = true;
   }
   eb.disabled = busy || !!over;
+  eb.textContent = deploySwapMode ? "配置決定" : "終了";
+  if (deploySwapMode) {
+    /* 配置入れ替え中は戦闘操作を止め、下部バーは決定だけにする
+       （既存の下部バー位置なのでドックにも隠れない） */
+    rb.disabled = ub.disabled = wb.disabled = true;
+    eb.disabled = false;
+  }
   /* 第二章ギミックボタン（舟・火矢・水門・橋・海軍砲撃） */
   var gb = document.getElementById("gimBtn");
-  var act = (typeof gimActionFor === "function" && sel) ?
+  var act = (!deploySwapMode && typeof gimActionFor === "function" && sel) ?
     gimActionFor(sel) : null;
   gb.hidden = !act;
   if (act) gb.textContent = act.label;
@@ -2712,6 +2729,7 @@ document.getElementById("gimBtn").addEventListener("click", function () {
   } else { syncUI(); draw(); }
 });
 document.getElementById("endBtn").addEventListener("click", function () {
+  if (deploySwapMode) { se("confirm"); closeDeploySwap(); return; }
   if (!busy && !over) { se("confirm"); endPlayerPhase(); }
   else se("error");
 });
@@ -2732,6 +2750,9 @@ document.getElementById("endFormationBtn").addEventListener("click", function ()
   if (!campaign.over) openFormation();
 });
 document.getElementById("retreatBtn").addEventListener("click", function () {
+  if (deploySwapMode) {
+    se("error"); say("配置を決めてから開始してください。", true); return;
+  }
   if (busy || over) return;
   confirmTwice("retreat", this, "撤退？",
     "もう一度押すと損耗を持ち帰って撤退します。", retreatBattle);
@@ -3051,8 +3072,13 @@ document.getElementById("stratCv").addEventListener("pointerup", stratPanEnd);
 document.getElementById("stratCv").addEventListener("pointercancel", function (ev) {
   if (stratPan && ev.pointerId === stratPan.id) stratPan = null;
 });
+document.getElementById("deploySwapBtn").addEventListener("click", function () {
+  SE.unlock();
+  if (!openDeploySwap()) se("error");
+});
 document.getElementById("startBtn").addEventListener("click", function () {
   SE.unlock();   /* iOS対策: 開始ボタンで音を解禁 */
+  deploySwapMode = false; deploySwapSel = null;
   document.getElementById("helpOverlay").hidden = true;
   se(battleStarted ? "cancel" : "confirm");
   if (!battleStarted) {
@@ -3085,7 +3111,10 @@ function unitAt(p) {
   units.forEach(function (u) {
     if (typeof gimVisible === "function" && !gimVisible(u)) return;
     var d = dist(u, p);
-    if (d < Math.max(u.r + 6, TAP_R) && d < bd) { bd = d; best = u; }
+    /* 護衛隊が列と重なって立てるようになった分、タップは操作部隊を
+       優先する（列の情報は少しずらしてタップすれば出る） */
+    var score = d + (u.npc ? 18 : 0);
+    if (d < Math.max(u.r + 6, TAP_R) && score < bd) { bd = score; best = u; }
   });
   return best;
 }
@@ -3101,6 +3130,7 @@ cv.addEventListener("pointerdown", function (ev) {
   if (busy || over) return;
   ev.preventDefault();
   var p = pointerPos(ev);
+  if (deploySwapMode) { tapDeploySwap(unitAt(p)); return; }
   if (typeof ch3TargetTap === "function" && ch3TargetTap(p)) return;
   var u = unitAt(p);
   /* 攻撃タップを最優先: 選択中の部隊がいて、敵の円の中をタップしたら
@@ -3253,7 +3283,7 @@ function endDrag() {
         function separation(p) {
           var m = 1e9;
           units.forEach(function (o) {
-            if (o === u || o.hp <= 0) return;
+            if (o === u || o.hp <= 0 || o.npc) return;
             m = Math.min(m, dist(p, o) - (o.r + u.r));
           });
           return m;

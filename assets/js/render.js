@@ -1553,7 +1553,11 @@ function draw() {
      反転する短いアニメーションで裏返る。兵力帯・Lv／済バッジ・HP弧・
      相性バッジは裏返しの間もそのまま残す。行動済みはアイコンを暗くする。 */
   var coinAnimating = false;
-  var sorted = units.slice().sort(function (a, b) { return a.y - b.y; });
+  /* 守る対象のNPCは護衛隊と重なれるので、近い位置ではNPCを先に
+     描いて操作部隊が隠れないようにする */
+  var sorted = units.slice().sort(function (a, b) {
+    return (a.y - (a.npc ? 24 : 0)) - (b.y - (b.npc ? 24 : 0));
+  });
   sorted.forEach(function (u) {
     if (typeof gimVisible === "function" && !gimVisible(u)) return;
     var flashing = now - u.flash >= 0 && now - u.flash < 160;

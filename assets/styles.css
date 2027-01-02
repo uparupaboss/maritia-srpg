@@ -4616,3 +4616,6 @@ header {
   box-shadow:none; object-fit:contain;
 }
 .formationCard.bench .heroFace.unitCircle { border:none; }
+
+/* 初期配置入れ替え: 作戦画面のボタンは低画面高でもタップ高さを保つ */
+#deploySwapBtn { min-height:48px; }

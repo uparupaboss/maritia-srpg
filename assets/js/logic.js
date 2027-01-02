@@ -683,6 +683,7 @@ function startBattle(nodeId, force) {
   document.getElementById("endOverlay").hidden = true;
   document.getElementById("retreatBtn").textContent = "撤退";
   battleStarted = false;
+  deploySwapMode = false; deploySwapSel = null;
   fillBriefing();
   document.getElementById("helpOverlay").hidden = false;
   openSortieTalk(node);
@@ -761,6 +762,85 @@ function fillBriefing() {
     "</ul>" +
     "<details class='briefStory'><summary>出撃前の会話を読む</summary>" + storyHTML(node.story) + "</details>";
   document.getElementById("startBtn").textContent = battleStarted ? "閉じる" : "開始";
+  var dsb = document.getElementById("deploySwapBtn");
+  if (dsb) dsb.hidden = battleStarted || deploySwapUnits().length < 2;
+}
+
+/* ---------- 初期配置入れ替え ----------
+   配置枠同士の交換だけ（枠の外への自由配置はしない）。
+   対象は出撃部隊のみ。守る対象のNPC（担架隊・合流前のセオ隊・
+   避難列など）・増援・ゲスト味方（加入前のガレス）は固定で対象外。
+   位置と一緒に枠の役割（objective・本陣守備guardBase）も交換する。
+   その戦場限りで、編成・セーブには影響しない */
+function deploySwapUnits() {
+  return units.filter(function (u) {
+    return !u.team && !u.npc && !u.reinf && !u.guestAlly &&
+      u.rosterIndex != null && u.hp > 0;
+  });
+}
+function deploySwapEligible(u) {
+  return !!u && deploySwapUnits().indexOf(u) >= 0;
+}
+function openDeploySwap() {
+  if (battleStarted || over || busy || deploySwapUnits().length < 2) return false;
+  deploySwapMode = true; deploySwapSel = null;
+  sel = null; reach = null; drag = null; intentEnemy = null;
+  document.getElementById("helpOverlay").hidden = true;
+  infoText = "<div class='row1'>配置入れ替え：入れ替える自軍を2隊タップ</div>" +
+    "<div class='row2'>移動距離のある隊を前線へ。決めたら「配置決定」</div>";
+  se("select");
+  stateVer++; syncUI(); draw();
+  return true;
+}
+function closeDeploySwap() {
+  deploySwapMode = false; deploySwapSel = null;
+  sel = null; reach = null; drag = null;
+  infoText = "";
+  fillBriefing();
+  document.getElementById("helpOverlay").hidden = false;
+  stateVer++; syncUI(); draw();
+}
+function tapDeploySwap(u) {
+  if (!deploySwapMode) return false;
+  if (!deploySwapEligible(u)) {
+    se("error");
+    infoText = "<div class='row1'>配置入れ替え：その隊は入れ替えできない</div>" +
+      "<div class='row2'>出撃部隊を2隊タップ（列・固定隊は対象外）</div>";
+    syncUI(); draw();
+    return true;
+  }
+  if (!deploySwapSel) {
+    deploySwapSel = u; sel = u; reach = null;
+    se("select");
+    infoText = "<div class='row1'>配置入れ替え：" + unitTitle(u) +
+      "（移動" + u.mv + "）を選択中</div>" +
+      "<div class='row2'>入れ替え先の隊をタップ。同じ隊で取消</div>";
+    stateVer++; syncUI(); draw();
+    return true;
+  }
+  if (deploySwapSel === u) {
+    deploySwapSel = null; sel = null;
+    se("cancel");
+    infoText = "<div class='row1'>配置入れ替え：入れ替える自軍を2隊タップ</div>" +
+      "<div class='row2'>移動距離のある隊を前線へ。決めたら「配置決定」</div>";
+    stateVer++; syncUI(); draw();
+    return true;
+  }
+  var a = deploySwapSel, b = u;
+  var ax = a.x, ay = a.y, aObj = a.objective, aGuard = a.guardBase;
+  a.x = b.x; a.y = b.y; a.objective = b.objective; a.guardBase = b.guardBase;
+  b.x = ax; b.y = ay; b.objective = aObj; b.guardBase = aGuard;
+  [a, b].forEach(function (o) {
+    o.turnStart = { x: o.x, y: o.y };
+    o.prevPos = null; o.moved = false; o.done = false;
+  });
+  deploySwapSel = null; sel = null; reach = null;
+  se("confirm");
+  infoText = "<div class='row1'>" + unitTitle(a) + "と" + unitTitle(b) +
+    "の配置を入れ替えた</div>" +
+    "<div class='row2'>続けて入れ替え可。決めたら「配置決定」</div>";
+  stateVer++; syncUI(); draw();
+  return true;
 }
 /* 戻り値は戦後表示の有無（結果BGMをいつ区切るかの判定用。ui.js） */
 function concludeBattle() {
