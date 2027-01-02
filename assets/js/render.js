@@ -304,13 +304,31 @@ function stratNodeVisible(node) {
   return !(node && node.chapter === 3 && node.detour &&
     typeof ch3DetourVisible === "function" && !ch3DetourVisible(node));
 }
-/* 第三章の寄り道出現演出。文字通知の代わりに、現れる道そのものを
-   光らせて点線を流し、ノードに脈打つ輪を付ける。キー戦場クリア時に
-   ch3BattleReward が予約し、行軍の後・レベルアップの前に再生する。
-   再生開始までは寄り道を隠したままにする（ch3DetourVisible 参照）。 */
+/* 新しい道の出現演出（全章共通）。文字通知の代わりに、現れる道
+   そのものを光らせて点線を流し、ノードに脈打つ輪を付ける。
+   第三章の寄り道は ch3BattleReward が、第一章・第二章（と第三章の
+   本筋）は勝利で新たに進めるようになった隣接拠点への道を
+   concludeBattle が予約し、行軍の後・レベルアップの前に再生する。
+   再生開始までは第三章の寄り道を隠したままにする
+   （ch3DetourVisible 参照）。 */
 var ch3RoadReveal = null;
 function ch3QueueRoadReveal(ids, edges) {
-  ch3RoadReveal = { ids: ids.slice(), edges: edges.slice(),
+  if (ch3RoadReveal && !ch3RoadReveal.start) {
+    /* 寄り道出現と本筋の開通が重なったら1回の演出にまとめる */
+    ids.forEach(function (id) {
+      if (ch3RoadReveal.ids.indexOf(id) < 0) ch3RoadReveal.ids.push(id);
+    });
+    edges.forEach(function (e) {
+      var dup = ch3RoadReveal.edges.some(function (o) {
+        return (o[0] === e[0] && o[1] === e[1]) ||
+               (o[0] === e[1] && o[1] === e[0]);
+      });
+      if (!dup) ch3RoadReveal.edges.push(e.slice());
+    });
+    return;
+  }
+  ch3RoadReveal = { ids: ids.slice(),
+                    edges: edges.map(function (e) { return e.slice(); }),
                     start: 0, dur: 0, timer: null, done: null };
 }
 function ch3RoadRevealWaiting(node) {
@@ -377,7 +395,7 @@ function ch2MapRect() {
   var stage = document.getElementById("stratStage");
   var stageAspect = stage && stage.clientHeight ?
     stage.clientWidth / stage.clientHeight : SW / SH;
-  /* 寄り道出現演出中は縦画面でも全体表示にし、現れる道を全部見せる */
+  /* 道の出現演出中は縦画面でも全体表示にし、現れる道を全部見せる */
   var fitWhole = landscapeMode || stageAspect >= 1.12 ||
     !!(typeof ch3RoadReveal !== "undefined" && ch3RoadReveal &&
        ch3RoadReveal.start);
@@ -721,7 +739,7 @@ function drawStrategy() {
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     c.setLineDash([]);
   });
-  /* 寄り道出現: 新しい道の線そのものを太く光らせ、点線と光点を
+  /* 道の出現: 新しい道の線そのものを太く光らせ、点線と光点を
      流して目立たせる。数秒で通常表示に戻る（文字通知は出さない） */
   if (ch3RoadReveal && ch3RoadReveal.start) {
     var rp = (performance.now() - ch3RoadReveal.start) / ch3RoadReveal.dur;

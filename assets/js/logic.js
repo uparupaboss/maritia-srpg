@@ -920,6 +920,12 @@ function concludeBattle() {
   /* 出発地（現在地）は勝利で上書きされる前に控える。沼地のように
      隣接する制圧済み拠点が複数ある場合も、実際に来た道で戻る／進む */
   var departureId = campaign.current;
+  /* 勝利で新たに進めるようになる拠点（道の発光演出用）。
+     制圧済みになる前に控える */
+  var attackableBefore = {};
+  if (win) NODES.forEach(function (n) {
+    if (canAttack(n)) attackableBefore[n.id] = true;
+  });
   if (win) {
     campaign.wins++;
     /* 沼地だけの報酬: 敵隊長が仲間になる（加入済みなら二重加入なし） */
@@ -940,7 +946,21 @@ function concludeBattle() {
       (levelUpLog.length ? "レベルアップ：" + levelUpLog.join("、") + "。" : "") +
       (totalSpRemaining() > 0 ? "SP残り合計 " + totalSpRemaining() +
         "は「編成」のスキルで使えます。" : "") +
-      legitSummary + "次に進める拠点が開いた。";
+      legitSummary;
+    /* 新しく進めるようになった道は文字で知らせず、行軍の後に
+       道の線の発光＋音で見せる（全章共通。第三章の寄り道出現と
+       重なったら render.js 側で1回の演出にまとめる） */
+    if (typeof ch3QueueRoadReveal === "function") {
+      var newRoadIds = [], newRoadEdges = [];
+      nodeAdj(node.id).forEach(function (id) {
+        if (!attackableBefore[id] && canAttack(NODES[id])) {
+          newRoadIds.push(id);
+          newRoadEdges.push([node.id, id]);
+        }
+      });
+      if (newRoadIds.length)
+        ch3QueueRoadReveal(newRoadIds, newRoadEdges);
+    }
     if (node.final && node.chapter === 1) {
       campaign.over = { win:true,
         text:"エストリア城を制圧しました。しかし裏切りの真意はまだ分かりません。第一章完了です。（戦略ターン" +
@@ -997,8 +1017,8 @@ function concludeBattle() {
   postBattlePending = true;
   showStrategy();
   var afterMarch = function () {
-    /* 第三章の寄り道出現は、行軍の後に道の線を光らせて見せてから
-       レベルアップへ進む（文字通知は出さない） */
+    /* 新しい道の出現は、行軍の後に道の線を光らせて見せてから
+       レベルアップへ進む（文字通知は出さない。全章共通） */
     if (typeof ch3PlayRoadReveal === "function")
       ch3PlayRoadReveal(function () { whenLevelUpsDone(afterLevelUps); });
     else
