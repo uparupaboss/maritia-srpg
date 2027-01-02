@@ -53,6 +53,7 @@ function positionNodeInfo() {
   ctx.font = "bold " + Math.max(10, 14 * U) + "px sans-serif";
   var obs = [];
   NODES.forEach(function (node) {
+    if (!stratNodeVisible(node)) return;
     var p = nodeXY(node), r = (node.final ? 34 : 27) * U;
     if (p.x < -r || p.x > SW + r || p.y < -r || p.y > SH + r) return;
     var m = (node.final ? 11 : 7) * U; /* 輪・バッジ・星形飾り縁の分 */
@@ -63,7 +64,8 @@ function positionNodeInfo() {
                weight: wgt });
     var plateH = Math.max(19, 26 * U);
     var tw = ctx.measureText(node.name).width + 22 * U;
-    var lx = Math.max(4, Math.min(SW - tw - 4, p.x - tw / 2));
+    var lx = Math.max(4, Math.min(SW - tw - 4,
+      p.x + (node.labelDx || 0) * U - tw / 2));
     var ly = isWideMap() && node.labelSide === "above" ?
       p.y - r - 6 * U - plateH : p.y + r + 6 * U;
     if (ly + plateH > SH - 2) ly = p.y - r - 6 * U - plateH;
@@ -140,6 +142,9 @@ function updateStrategyUI() {
     say(campaignMsg, campaignMsgUrgent);
     campaignMsgUrgent = false;
   }
+  /* 出現前の寄り道が選択されていたら現在地へ戻す（デバッグ操作時） */
+  if (!stratNodeVisible(NODES[campaign.selected]))
+    campaign.selected = campaign.current;
   var node = NODES[campaign.selected];
   var info = document.getElementById("nodeInfo");
   var known = intelKnown(node);
@@ -291,6 +296,13 @@ function nodeXY(node) {
              y: rect.y + node.my / 100 * rect.h };
   }
   return { x: node.x, y: node.y * SY };
+}
+/* 戦略マップに表示するノードか。第三章の寄り道はキー戦場を
+   クリアするまでノード・道・ラベルとも出さない
+   （判定本体は chapter3.js の ch3DetourVisible） */
+function stratNodeVisible(node) {
+  return !(node && node.chapter === 3 && node.detour &&
+    typeof ch3DetourVisible === "function" && !ch3DetourVisible(node));
 }
 /* ---------- 第二章 横長マップ（昼→夕焼け） ----------
    絵は1179x664、右（エストリア国境）から左（王城）へ進む。
@@ -634,6 +646,9 @@ function drawStrategy() {
   }
   /* 道: 金色に光る点線のルートライン（参考画像） */
   EDGES.forEach(function (e) {
+    /* 寄り道への道はキー戦場クリアで出現する（第三章） */
+    if (!stratNodeVisible(NODES[e[0]]) || !stratNodeVisible(NODES[e[1]]))
+      return;
     var a = nodeXY(NODES[e[0]]), b = nodeXY(NODES[e[1]]);
     var frontier = canAttack(NODES[e[0]]) || canAttack(NODES[e[1]]);
     var bothOwned = campaign.owned[e[0]] && campaign.owned[e[1]];
@@ -763,6 +778,7 @@ function drawStrategy() {
     c.fillText(text, x, y + 1);
   }
   NODES.forEach(function (node) {
+    if (!stratNodeVisible(node)) return;
     var owned = !!campaign.owned[node.id];
     var atk = canAttack(node);
     var isCur = campaign.current === node.id;
@@ -909,6 +925,7 @@ function drawStrategy() {
      全体表示で小さいときは、現在地・選択中・前線・最終目標だけに
      名前を出し、地形の目印を隠さない（他はタップで名前が出る） */
   NODES.forEach(function (node) {
+    if (!stratNodeVisible(node)) return;
     var owned = !!campaign.owned[node.id];
     var atk = canAttack(node);
     var p = nodeXY(node);
@@ -930,8 +947,10 @@ function drawStrategy() {
     } else if (!owned && campaign.intel[node.id]) {
       badge(bx, by, 11.5 * U, "#1e6a5e", "情", 13 * U);
     }
-    var showLabel = !ch2 || U >= 0.72 || atk || node.final ||
-      campaign.current === node.id || campaign.selected === node.id;
+    /* 第三章は寄り道を隠した分、地名ラベルを全体表示でも常時出す */
+    var showLabel = !ch2 || campaign.chapter === 3 || U >= 0.72 || atk ||
+      node.final || campaign.current === node.id ||
+      campaign.selected === node.id;
     if (!showLabel) return;
     /* 名前プレート: 濃紺の丸みプレート＋金縁、白文字。
        第二章は labelSide（上下）で地形の目印を避ける */
@@ -939,7 +958,8 @@ function drawStrategy() {
     c.font = "bold " + fontPx + "px sans-serif";
     var plateH = Math.max(19, 26 * U);
     var tw = c.measureText(node.name).width + 22 * U;
-    var lx = Math.max(4, Math.min(SW - tw - 4, p.x - tw / 2));
+    var lx = Math.max(4, Math.min(SW - tw - 4,
+      p.x + (node.labelDx || 0) * U - tw / 2));
     var ly;
     if (ch2 && node.labelSide === "above") ly = p.y - r - 6 * U - plateH;
     else ly = p.y + r + 6 * U;

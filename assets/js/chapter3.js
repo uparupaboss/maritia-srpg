@@ -42,12 +42,22 @@ function ch3StoryStr(lines) {
   }).join("<br>");
 }
 
+/* 戦略マップ上の位置（mx,my＝夕暮れマップ絵に対する%）は、
+   2027-01-02にユーザーが番号円で指定した配置そのまま
+   （0だけ、円の中心が地図下端でノードが枠に切れるため少し上げた）。
+   本筋は南西の王城前0から北東の里の出口10へ抜け、寄り道
+   ③④は中央〜南東、⑥⑦は北西に離れて置く。labelDxは
+   名前プレートの横ずらし（隣のノードと重ねないため）。
+   寄り道のノード・道・ラベルはキー戦場（③④は②下町の避難路、
+   ⑥⑦は⑤霧の渡し）をクリアするまで表示しない
+   （ch3DetourVisible。表示判定は render.js の stratNodeVisible）。
+   空いた分、本筋の地名ラベルは全体表示でも常時出す。 */
 var NODES_CH3_LIST = [
-  { id:0, name:"王城前・避難列", icon:"castle", iconIdx:0, x:195, y:592, mx:25, my:72, labelSide:"below",
+  { id:0, name:"王城前・避難列", icon:"castle", iconIdx:0, x:71, y:570, mx:18.2, my:89.0, labelSide:"above", labelDx:-30,
     chapter:3, tier:3, enemyCount:0, rewardFood:0, rewardMen:0,
     incomeFood:0, incomeMen:0,
     trait:"焼け落ちた王都。王は担架の上、列は南へ" },
-  { id:1, name:"崩れた城門", icon:"gate", iconIdx:3, x:195, y:516, mx:31, my:61, labelSide:"above", chapter:3,
+  { id:1, name:"崩れた城門", icon:"gate", iconIdx:3, x:102, y:482, mx:26.1, my:75.3, labelSide:"above", labelDx:-18, chapter:3,
     tier:3, deployMax:5, winType:"evacuate", enemyCount:4,
     rewardFood:40, rewardMen:20, incomeFood:6, incomeMen:2, par:7,
     capFood:320, capMen:150, enemyFood:520, enemyMen:90,
@@ -74,7 +84,7 @@ var NODES_CH3_LIST = [
     winText:"担架隊を含む3列が南の出口へ到達",
     loseText:"担架隊壊滅／避難列2列壊滅／味方の物資切れ",
     guide:"列は南へ進む。城壁の狭路（90）は1隊、広路（190）は2隊で封鎖できる。赤い予告円は飛翔船砲撃——次の敵フェイズ開始時に着弾する。中断できないので円から出ること。" },
-  { id:2, name:"下町の避難路", icon:"town", iconIdx:6, x:195, y:446, mx:40, my:50, labelSide:"below", chapter:3,
+  { id:2, name:"下町の避難路", icon:"town", iconIdx:6, x:135, y:383, mx:34.7, my:59.8, labelSide:"above", labelDx:-10, chapter:3,
     tier:3, deployMax:5, winType:"evacuate", enemyCount:5,
     rewardFood:50, rewardMen:25, incomeFood:8, incomeMen:3, par:8,
     capFood:320, capMen:150, enemyFood:560, enemyMen:100,
@@ -102,7 +112,7 @@ var NODES_CH3_LIST = [
     winText:"避難列2列が街道口へ到達",
     loseText:"避難列2列壊滅／味方の物資切れ",
     guide:"列は北の街道口へ。大通りは2隊、路地は1隊で塞げる。増援は南の路地から来る——背後にも目を配ること。" },
-  { id:3, name:"焼け跡の穀倉", icon:"field", iconIdx:6, x:62, y:368, mx:47, my:42, labelSide:"below", chapter:3,
+  { id:3, name:"焼け跡の穀倉", icon:"field", iconIdx:6, x:192, y:305, mx:49.2, my:47.7, labelSide:"below", chapter:3,
     tier:3, deployMax:5, winType:"granary", enemyCount:4, detour:true,
     rewardFood:0, rewardMen:0, incomeFood:4, incomeMen:2, par:7,
     capFood:320, capMen:150, enemyFood:520, enemyMen:90,
@@ -130,7 +140,7 @@ var NODES_CH3_LIST = [
     winText:"穀倉制圧＋住民列1列が安全地帯へ",
     loseText:"穀倉炎上／住民列全滅／味方の物資切れ",
     guide:"東上の麦畑が燃え始め、火は予告の順に隣へ渡る。火矢兵を倒すと延焼が1ターン止まる。穀倉の両隣が燃えると穀倉も燃える。" },
-  { id:4, name:"橋下の避難民", icon:"bridge", iconIdx:2, x:328, y:368, mx:42, my:70, labelSide:"below", chapter:3,
+  { id:4, name:"橋下の避難民", icon:"bridge", iconIdx:2, x:241, y:452, mx:61.7, my:70.6, labelSide:"below", chapter:3,
     tier:3, deployMax:5, winType:"evacuate", enemyCount:4, detour:true,
     rewardFood:30, rewardMen:0, incomeFood:4, incomeMen:3, par:7,
     capFood:320, capMen:150, enemyFood:520, enemyMen:90,
@@ -155,7 +165,7 @@ var NODES_CH3_LIST = [
     winText:"避難民2列が対岸の街道へ到達",
     loseText:"避難民2列壊滅／味方の物資切れ",
     guide:"橋は1隊で塞げる。浅瀬は遅いが渡れる。弓櫓に乗れば射程175で対岸を撃てる。渡り切った民は志願兵になる。" },
-  { id:5, name:"霧の渡し", icon:"ford", iconIdx:2, x:195, y:318, mx:61, my:47, labelSide:"below", chapter:3,
+  { id:5, name:"霧の渡し", icon:"ford", iconIdx:2, x:278, y:322, mx:71.4, my:50.3, labelSide:"below", labelDx:14, chapter:3,
     tier:3, deployMax:5, winType:"rendezvous", enemyCount:4,
     rewardFood:40, rewardMen:25, incomeFood:6, incomeMen:3, par:8,
     capFood:340, capMen:160, enemyFood:560, enemyMen:100,
@@ -183,7 +193,7 @@ var NODES_CH3_LIST = [
     winText:"セオと追跡隊が南岸の合流地点へ到達",
     loseText:"セオ隊壊滅／追跡隊全滅／味方の物資切れ",
     guide:"霧で敵は味方の近くしか見えない。敵魔道士の予告円は次の敵フェイズ開始時に着弾する。飛び石は小さい部隊だけが渡れる。セオが南岸へ着けば範囲攻撃が解禁される。" },
-  { id:6, name:"敗残兵の砦", icon:"fort", iconIdx:3, x:62, y:242, mx:63, my:64, labelSide:"below", chapter:3,
+  { id:6, name:"敗残兵の砦", icon:"fort", iconIdx:3, x:148, y:128, mx:38.0, my:20.0, labelSide:"above", chapter:3,
     tier:3, deployMax:6, winType:"negotiate", enemyCount:3, detour:true,
     rewardFood:0, rewardMen:0, incomeFood:4, incomeMen:2, par:7,
     capFood:340, capMen:160, enemyFood:520, enemyMen:80,
@@ -205,7 +215,7 @@ var NODES_CH3_LIST = [
     winText:"交渉成立／砦制圧",
     loseText:"アレン隊壊滅／味方の物資切れ",
     guide:"敗残兵は中立で、攻撃するか門の北へ入るまで襲ってこない。交渉地点にアレンかクラヴィスが入って「交渉する」。制圧は物資が増えるが正統性が下がり、情報も得られない。" },
-  { id:7, name:"水守りの祠", icon:"shrine", iconIdx:4, x:328, y:242, mx:51, my:31, labelSide:"above", chapter:3,
+  { id:7, name:"水守りの祠", icon:"shrine", iconIdx:4, x:73, y:181, mx:18.7, my:28.3, labelSide:"above", chapter:3,
     tier:3, deployMax:6, winType:"defend", enemyCount:4, detour:true,
     rewardFood:60, rewardMen:20, incomeFood:4, incomeMen:2, par:7,
     capFood:340, capMen:160, enemyFood:540, enemyMen:90,
@@ -228,7 +238,7 @@ var NODES_CH3_LIST = [
     winText:"祠を6ターン守り切る／敵全滅",
     loseText:"祠破壊／味方の物資切れ",
     guide:"敵が祠に隣接すると毎ターン耐久が減る。小橋は1隊で塞げる。範囲攻撃で田畑を焼くと正統性が下がる。" },
-  { id:8, name:"峡谷の封鎖線", icon:"pass", iconIdx:3, x:195, y:192, mx:68, my:30, labelSide:"above", chapter:3,
+  { id:8, name:"峡谷の封鎖線", icon:"pass", iconIdx:3, x:245, y:162, mx:62.7, my:25.3, labelSide:"below", chapter:3,
     tier:3, deployMax:6, winType:"evacuate", enemyCount:4,
     rewardFood:40, rewardMen:25, incomeFood:6, incomeMen:3, par:9,
     capFood:360, capMen:170, enemyFood:600, enemyMen:110,
@@ -254,7 +264,7 @@ var NODES_CH3_LIST = [
     winText:"担架隊を含む2列が北の出口へ到達",
     loseText:"担架隊壊滅／避難列2列壊滅／味方の物資切れ",
     guide:"広路は2隊、脇道は1隊で封鎖。予告円が出たら封鎖を交代する。追撃の増援は南から来る——寄り道が多いほど早い。" },
-  { id:9, name:"水守りの里", icon:"village", iconIdx:6, x:195, y:118, mx:84, my:48, labelSide:"below", chapter:3,
+  { id:9, name:"水守りの里", icon:"village", iconIdx:6, x:276, y:80, mx:70.7, my:12.5, labelSide:"below", labelDx:6, chapter:3,
     tier:3, deployMax:6, winType:"defend", enemyCount:5,
     rewardFood:50, rewardMen:30, incomeFood:6, incomeMen:3, par:9,
     capFood:360, capMen:170, enemyFood:620, enemyMen:120,
@@ -284,7 +294,7 @@ var NODES_CH3_LIST = [
     winText:"8ターン終了時に里の中心と母娘が無事／敵全滅",
     loseText:"母娘壊滅／家3軒破壊／味方の物資切れ",
     guide:"敵は家と母娘を狙う。西の水門レバーで南の田畑を沈めると南の増援は止まるが、正統性が下がる。範囲攻撃で田畑を焼いても下がる。" },
-  { id:10, name:"里の出口", icon:"road", iconIdx:2, x:195, y:46, mx:91, my:31, labelSide:"below", chapter:3,
+  { id:10, name:"里の出口", icon:"road", iconIdx:2, x:331, y:78, mx:84.9, my:12.2, labelSide:"below", labelDx:18, chapter:3,
     tier:3, deployMax:6, winType:"bridgeDrop", enemyCount:5, final:true,
     rewardFood:60, rewardMen:30, incomeFood:0, incomeMen:0, par:9,
     capFood:360, capMen:170, enemyFood:620, enemyMen:120,
@@ -394,6 +404,13 @@ function startChapter3(opts) {
     openTalk(CH3_TALK.opening, "assets/field-castle.webp",
       "第三章「追跡隊の帰還」　担架の順番");
   }
+}
+/* 寄り道の出現: キー戦場クリアでノード・道・ラベルが現れる。
+   ③④は②、⑥⑦は⑤がキー。制圧済み（デバッグ含む）は常時表示 */
+function ch3DetourVisible(node) {
+  if (!node || node.chapter !== 3 || !node.detour) return true;
+  if (campaign.owned[node.id]) return true;
+  return node.id <= 4 ? !!campaign.owned[2] : !!campaign.owned[5];
 }
 /* 寄り道は最大3か所。本筋を進めたら前の寄り道へは戻れない */
 function ch3CanAttack(node) {
@@ -849,6 +866,8 @@ function ch3BattleReward(node, win, reason) {
     var a = changeLegitimacy(d, "列の護送");
     notes.push("LEGITIMACY " + (a > 0 ? "+" : "") + a);
   }
+  if (node.id === 2)
+    notes.push("寄り道への道が開いた（焼け跡の穀倉／橋下の避難民）");
   if (node.id === 4) {
     campaign.men = Math.min(420, campaign.men + 50);
     notes.push("志願兵が加わり予備+50");
@@ -870,6 +889,7 @@ function ch3BattleReward(node, win, reason) {
         campaign.deployed.push(i);
     });
     notes.push("追跡隊が合流。出撃6隊、セオの範囲攻撃解禁");
+    notes.push("寄り道への道が開いた（敗残兵の砦／水守りの祠）");
   }
   if (node.id === 6) {
     if (gim.negotiateHow === "capture") {

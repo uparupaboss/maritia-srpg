@@ -107,6 +107,8 @@ var formationHpAnimToken = 0;
 function dispatchScout(nodeId) {
   var node = NODES[nodeId];
   if (!node || campaign.over || campaign.owned[node.id] || intelKnown(node)) return false;
+  if (typeof stratNodeVisible === "function" && !stratNodeVisible(node))
+    return false;
   if (campaign.scouts[node.id] != null) return false;
   if (campaign.food < SCOUT_COST) {
     formationMsg = "物資が足りません（斥候には物資" + SCOUT_COST + "が必要）。";

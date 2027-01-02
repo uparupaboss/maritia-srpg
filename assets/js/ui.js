@@ -684,7 +684,9 @@ function helpCats() {
      "<ul>" +
      "<li><b>戦略マップ：</b>夕暮れのマリティアを、王城前から東へ逃げ、水守りの里を経てエストリア街道へ。" +
      "縦画面は拡大表示で、ドラッグで地図を横移動できる（横画面は全体表示）。" +
-     "戦略ターン9以内、最短6戦、寄り道は最大3か所。赤い「追撃」表示が近づくほど" +
+     "戦略ターン9以内、最短6戦、寄り道は最大3か所。寄り道への道は、" +
+     "キー戦場（②下町の避難路／⑤霧の渡し）をクリアすると地図に現れる。" +
+     "赤い「追撃」表示が近づくほど" +
      "後半の増援が早い。休養でも追撃は近づく。</li>" +
      "<li><b>出撃：</b>5隊。⑤霧の渡しでセオたち追跡隊と合流した後は6隊。" +
      "第二章終了時の正統性60以上ならクラヴィス将軍が参戦する。</li>" +
@@ -1955,6 +1957,9 @@ function renderScoutList() {
   var sh = "";
   NODES.forEach(function (node) {
     if (!node.template || campaign.owned[node.id]) return;
+    /* 出現前の寄り道（第三章）は斥候一覧にも出さない */
+    if (typeof stratNodeVisible === "function" && !stratNodeVisible(node))
+      return;
     var known = intelKnown(node), left = campaign.scouts[node.id];
     var detail, btn;
     if (known) {
@@ -3069,6 +3074,8 @@ function stratSelectAt(cvEl, ev) {
   var thresh = Math.max(42 * U, 44 / (r.width / SW));
   var best = null, bd = 1e9;
   NODES.forEach(function (n) {
+    if (typeof stratNodeVisible === "function" && !stratNodeVisible(n))
+      return;
     var np = nodeXY(n);
     var d = Math.hypot(np.x - px, np.y - py);
     if (d < thresh && d < bd) { bd = d; best = n; }
