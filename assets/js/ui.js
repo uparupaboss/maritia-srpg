@@ -558,7 +558,10 @@ function helpCats() {
   return [
     ["basic", "基本操作", "基本操作",
      "<ul>" +
-     "<li><b>目的：</b>" + (c && c.chapter === 2 ?
+     "<li><b>目的：</b>" + (c && c.chapter === 3 ?
+       "戦略ターン9以内に里の出口からエストリア街道へ抜ける。最短6戦、寄り道は最大3か所。" +
+       "列を守り、敵を足止めして勝つほど正統性が上がる。" :
+      c && c.chapter === 2 ?
        "戦略ターン8以内に王城前へ到達する。最短5戦、寄り道は全部回れない。" +
        "敵を全滅させるより足止め・突破で勝つほど正統性が上がる。" :
        "戦略ターン" + (c ? c.limit : 12) +
@@ -646,6 +649,25 @@ function helpCats() {
        "石橋の上は安全。</li>" +
      "<li><b>到達勝利：</b>王都の大橋と王城前は、目標へ1隊を届ければ勝ち。全滅は不要で、" +
        "正統性も大きく上がる。</li></ul>"],
+    ["chapter3", "第三章", "第三章「追跡隊の帰還」の仕掛け",
+     "<ul>" +
+     "<li><b>戦略マップ：</b>王城前から南へ逃げ、水守りの里を経てエストリア街道へ。" +
+     "戦略ターン9以内、最短6戦、寄り道は最大3か所。赤い「追撃」表示が近づくほど" +
+     "後半の増援が早い。休養でも追撃は近づく。</li>" +
+     "<li><b>出撃：</b>5隊。⑤霧の渡しでセオたち追跡隊と合流した後は6隊。" +
+     "第二章終了時の正統性60以上ならクラヴィス将軍が参戦する。</li>" +
+     "<li><b>避難列・担架隊：</b>緑リングの列は自軍フェイズ終了後に目標へ進む。" +
+     "敵は列を狙う。担架隊が壊滅すると敗北する戦場がある。</li>" +
+     "<li><b>範囲攻撃：</b>セオ合流後に解禁（クラス能力枠）。地点を指定して詠唱し、" +
+     "赤い予告円へ次の自軍フェイズ開始時に着弾。円の大きさは詠唱開始時の兵数で固定。" +
+     "中心28・縁14、味方も半減で当たる。詠唱中は移動・通常攻撃不可、封鎖が消え、" +
+     "防御が下がる。敵由来で兵数の30%以上を失うと中断。クールダウン3ターン。" +
+     "敵の魔道士エリートも同じ規則で、予告円は必ず表示される。</li>" +
+     "<li><b>飛翔船砲撃：</b>予告円が出て、次の敵フェイズ開始時に着弾。中断できない。</li>" +
+     "<li><b>交渉：</b>敗残兵は中立（黄色の意図表示）。攻撃するか門の北へ入ると敵対する。" +
+     "交渉地点でアレン／クラヴィスが「交渉する」と選択肢が出る。</li>" +
+     "<li><b>飛び石：</b>⑤の飛び石は小さい部隊（半径24以下）だけが渡れる。" +
+     "兵数スライダーで小さくして渡るか、広い渡しを封鎖するか選べる。</li></ul>"],
     ["match", "相性・兵種", "相性と兵種一覧",
      "<p>部隊を選ぶと敵に<b>▲有利</b>（攻撃+30%）／<b>▼不利</b>（相手の攻撃+30%）／＝互角が出る。" +
      "歩兵は全て互角。魔導は防御を半分無視する。</p>" +
@@ -802,6 +824,14 @@ function ch2OpeningHtml() {
       storyHTML(l.name + "「" + l.text + "」");
   }).join("");
 }
+/* 第三章章頭全文（台詞は chapter3-talk.js の CH3_TALK.opening が正） */
+function ch3OpeningHtml() {
+  if (typeof CH3_TALK === "undefined") return "";
+  return CH3_TALK.opening.map(function (l) {
+    return l.narr != null ? "<p class='storyNarr'>" + l.narr + "</p>" :
+      storyHTML(l.name + "「" + l.text + "」");
+  }).join("");
+}
 function helpStoryHtml() {
   return "<section class='helpSec helpStory'><h2>第一章「裏切りの同盟」プロローグ</h2>" +
     "<button class='sub helpWideBtn' id='ch2JumpBtn'>" +
@@ -828,6 +858,13 @@ function helpStoryHtml() {
     "<h3>部隊分割</h3><p>本隊は王都へ、セオを隊長とする追跡隊（セオ＋2人）は" +
     "エストリア国王のもとへ。追跡隊は第二章で出撃できないが、" +
     "本隊の半分の経験値が入る。アレン・リーナ・バルドは本隊に残る。</p>" +
+    "<h2 id='helpCh3Head'>第三章「追跡隊の帰還」</h2>" +
+    "<p>王城前でクラヴィスと対峙した夜、白獅子の飛翔船団が王都を焼いた。" +
+    "アレンは王命を待たず王都を捨て、負傷したレオンハルト王と避難列を連れて南へ。" +
+    "第二章終了時の正統性60以上ならクラヴィス将軍が参戦する。" +
+    "⑤霧の渡しでセオたち追跡隊と合流し、範囲攻撃が解禁される。" +
+    "水守りの里でセレーネとティアミラを見つけ、橋を落としてエストリア街道へ抜けるまでが第三章。</p>" +
+    ch3OpeningHtml() +
     "</section>";
 }
 /* ---------- あらすじ再生: 第一章エンディング→第二章オープニング→部隊分割 ----------
@@ -1420,7 +1457,7 @@ function projectedLegit() {
   if (over.win) {
     apply(3);
     if ((over.reason === "capture" ||
-         (battleNode.chapter === 2 && over.reason !== "annihilate")) &&
+         (battleNode.chapter >= 2 && over.reason !== "annihilate")) &&
         battleNode.par) {
       if (turn <= battleNode.par) apply(4);
       else if (turn <= battleNode.par + 2) apply(2);
@@ -1431,6 +1468,9 @@ function projectedLegit() {
     if (battleNode.chapter === 2 &&
         (over.reason === "evacuate" || over.reason === "reach")) apply(5);
     if (battleNode.id === 4 && battleNode.chapter === 2) apply(4);
+    if (battleNode.chapter === 3 &&
+        typeof ch3ProjectedLegit === "function")
+      apply(ch3ProjectedLegit(battleNode));
   } else {
     apply(-3);
   }
@@ -1929,7 +1969,9 @@ function renderFormation() {
   }
   flags += "<span class='flagCount'><b>" + dep.length + "</b>/" + deployCap() +
     "隊　全" + available.length + "隊" +
-    (campaign.chapter === 2 ? "（追跡隊3人は出撃不可）" : "") + "</span>";
+    (campaign.chapter === 2 ||
+      (campaign.chapter === 3 && !(campaign.ch3 && campaign.ch3.theoJoined)) ?
+      "（追跡隊3人は出撃不可）" : "") + "</span>";
   document.getElementById("deployFlags").innerHTML = flags;
   showFormationToast();
 
@@ -2453,7 +2495,11 @@ function closeStand() {
 }
 function canAttack(node) {
   if (!node || !node.template || campaign.owned[node.id] || campaign.over) return false;
-  return nodeAdj(node.id).some(function (id) { return campaign.owned[id]; });
+  if (!nodeAdj(node.id).some(function (id) { return campaign.owned[id]; }))
+    return false;
+  if (node.chapter === 3 && typeof ch3CanAttack === "function")
+    return ch3CanAttack(node);
+  return true;
 }
 function restIncome() {
   var f = 0, m = 0;
@@ -2486,7 +2532,9 @@ function advanceCampaignTurn() {
   if (!campaign.over && campaign.turn > campaign.limit) {
     campaign.over = { win:false,
       text:"戦略ターン" + campaign.limit + "を過ぎ、" +
-        (campaign.chapter === 2 ?
+        (campaign.chapter === 3 ?
+          "追撃隊に追いつかれ、列は散り散りになりました。" :
+         campaign.chapter === 2 ?
           "討伐軍に王都を落とされ、マリティア軍は撤退しました。" :
           "エストリア軍の反攻でマリティア軍は撤退しました。裏切りの真意は分からないままだった。") };
   }
@@ -2932,8 +2980,13 @@ document.getElementById("campaignReplayCloseBtn").addEventListener("click", func
 document.getElementById("campaignRetryBtn").addEventListener("click", function () {
   se("confirm");
   if (storyReplay) { advanceStoryReplay(); return; }
-  if (campaign.over && campaign.over.win && campaign.chapter !== 2) {
+  if (campaign.over && campaign.over.win && campaign.chapter === 1) {
     startChapter2();   /* 第一章クリア後は第二章へ */
+    return;
+  }
+  if (campaign.over && campaign.over.win && campaign.chapter === 2 &&
+      typeof startChapter3 === "function") {
+    startChapter3();   /* 第二章クリア後は第三章へ */
     return;
   }
   resetCampaign();
@@ -3043,6 +3096,7 @@ cv.addEventListener("pointerdown", function (ev) {
   if (busy || over) return;
   ev.preventDefault();
   var p = pointerPos(ev);
+  if (typeof ch3TargetTap === "function" && ch3TargetTap(p)) return;
   var u = unitAt(p);
   /* 攻撃タップを最優先: 選択中の部隊がいて、敵の円の中をタップしたら
      移動前でも攻撃する。接敵時は味方の円と重なり、中心が近い味方の

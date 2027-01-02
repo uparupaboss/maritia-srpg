@@ -128,7 +128,8 @@ function updateStrategyUI() {
   document.getElementById("campBases").textContent =
     "拠点 " + Object.keys(campaign.owned).length + "/" + NODES.length;
   document.getElementById("campGoal").textContent = "目標：" +
-    (campaign.chapter === 2 ? "王城前" : "エストリア城");
+    (campaign.chapter === 3 ? "里の出口（エストリア街道）" :
+     campaign.chapter === 2 ? "王城前" : "エストリア城");
   document.getElementById("campDetail").classList.toggle("open", campDetailOn);
   var cdb = document.getElementById("campDetailBtn");
   cdb.classList.toggle("on", campDetailOn);
@@ -227,18 +228,22 @@ function updateStrategyUI() {
       end.classList.remove("retreat");
       document.getElementById("campaignKicker").textContent =
         campaign.over.win ? "CHAPTER CLEAR" : "DEFEAT";
-      var chapLabel = campaign.chapter === 2 ? "第二章" : "第一章";
+      var chapLabel = campaign.chapter === 3 ? "第三章" :
+        campaign.chapter === 2 ? "第二章" : "第一章";
       document.getElementById("campaignEndTitle").textContent =
         campaign.over.win ?
           chapLabel + " 勝利" +
-            (campaign.chapter === 2 ? "" : " — " + ending.title) :
+            (campaign.chapter >= 2 ? "" : " — " + ending.title) :
           chapLabel + " 敗北";
       document.getElementById("campaignEndText").textContent =
         campaign.over.text + (campaign.over.win ?
-          " " + (campaign.chapter === 2 ? ch2EndingText() : ending.text) :
+          " " + (campaign.chapter === 3 ?
+            "母娘と里の民、担架は街道へ抜けた。エストリアの選択が、第四章へ。" :
+            campaign.chapter === 2 ? ch2EndingText() : ending.text) :
           "");
       document.getElementById("campaignRetryBtn").textContent =
-        campaign.over.win && campaign.chapter !== 2 ? "第二章へ" : "最初から";
+        campaign.over.win && campaign.chapter === 1 ? "第二章へ" :
+        campaign.over.win && campaign.chapter === 2 ? "第三章へ" : "最初から";
       document.getElementById("campaignChips").innerHTML = resultChipsHTML([
         { label: "戦略 TURNS", nums: [campaign.turn] },
         { label: "制圧拠点", nums: [Object.keys(campaign.owned).length, NODES.length],
@@ -255,7 +260,7 @@ function updateStrategyUI() {
         "徴発：" + st.levyMen + "兵（-" + st.levyPenalty + "）<br>" +
         "敵全滅：" + st.annihilations + "回／敗北・撤退：" + st.defeats + "回<br>" +
         "上昇合計 +" + st.gained + "／下降合計 -" + st.lost +
-        (campaign.over.win && campaign.chapter !== 2 &&
+        (campaign.over.win && campaign.chapter === 1 &&
          ending.kind !== "high" ?
           "<br>補給と全滅を避け、最短で開放すれば解放者エンドに届きます。" :
          campaign.over.win && campaign.chapter === 2 ?
@@ -1059,7 +1064,8 @@ function renderBG() {
   }
   var COL = { water:"#3f7f9e", bridge:"#b08a5a", ford:"#c9b083", forest:"#466f43",
               rock:"#7b786e", road:"#cbb27f", town:"#e0d3ae", castle:"#d8c9a3",
-              wheat:"#deb85c", tower:"#9a7a52", dry:"#cbb489", fire:"#5a2c1c" };
+              wheat:"#deb85c", tower:"#9a7a52", dry:"#cbb489", fire:"#5a2c1c",
+              field:"#a8bf6a", house:"#c9a87a", stones:"#9db8b0" };
   TERRAIN.forEach(function (pair, idx) {
     var name = pair[0], p = pair[1];
     b.save();
@@ -1188,6 +1194,35 @@ function renderBG() {
         b.beginPath(); b.moveTo(fx - 7, fy);
         b.quadraticCurveTo(fx, fy - fh, fx + 7, fy);
         b.closePath(); b.fill();
+      }
+    } else if (name === "house") {
+      b.fillStyle = "#8a5a3a";
+      var hw = Math.min(64, (maxX - minX) * 0.72), hh = Math.min(44, (maxY - minY) * 0.55);
+      var hcx = (minX + maxX) / 2, hcy = (minY + maxY) / 2;
+      b.fillRect(hcx - hw / 2, hcy - hh / 4, hw, hh);
+      b.fillStyle = "#6e452a";
+      b.beginPath(); b.moveTo(hcx - hw / 2 - 8, hcy - hh / 4);
+      b.lineTo(hcx, hcy - hh / 4 - hh * 0.62);
+      b.lineTo(hcx + hw / 2 + 8, hcy - hh / 4); b.closePath(); b.fill();
+      b.fillStyle = "#f3e2ae";
+      b.fillRect(hcx - 7, hcy + 2, 14, hh * 0.62);
+    } else if (name === "field") {
+      b.strokeStyle = "rgba(90,120,50,0.55)"; b.lineWidth = 2.4;
+      for (var fy2 = minY + 10; fy2 < maxY; fy2 += 15) {
+        b.beginPath(); b.moveTo(minX + 4, fy2); b.lineTo(maxX - 4, fy2); b.stroke();
+      }
+      b.strokeStyle = "rgba(70,110,120,0.5)";
+      for (var fx2 = minX + 14; fx2 < maxX; fx2 += 28) {
+        b.beginPath(); b.moveTo(fx2, minY + 4); b.lineTo(fx2, maxY - 4); b.stroke();
+      }
+    } else if (name === "stones") {
+      b.fillStyle = "rgba(240,248,244,0.75)";
+      for (var sn = 0; sn < 16; sn++) {
+        b.beginPath();
+        b.ellipse(minX + 8 + r2() * Math.max(8, maxX - minX - 16),
+                  minY + 8 + r2() * Math.max(8, maxY - minY - 16),
+                  7 + r2() * 7, 4 + r2() * 4, r2() * 3, 0, 7);
+        b.fill();
       }
     } else if (name === "town" || name === "castle") {
       b.fillStyle = "rgba(150,125,80,0.35)";
@@ -1815,7 +1850,7 @@ function drawGimMarkers(now) {
     }
     g.restore();
   }
-  gim.wheat.forEach(function (w) {
+  (gim.wheat || []).forEach(function (w) {
     if (w.state === "pending")
       gimRectDraw(w.rect, "rgba(255,150,40,0.22)",
         "rgba(255,160,50,0.95)", "着火（次のターン）");
@@ -1835,6 +1870,7 @@ function drawGimMarkers(now) {
     g.fillStyle = "#eaf6ff"; g.fillText(label, W / 2, 19);
     g.restore();
   }
+  if (gim.ch3 && typeof ch3DrawMarkers === "function") ch3DrawMarkers(now);
 }
 var fogCanvas = document.createElement("canvas");
 function drawFogOverlay() {

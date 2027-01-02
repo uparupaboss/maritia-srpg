@@ -367,9 +367,13 @@ function closeTalk(silent) {
 }
 /* 出撃前会話：同じ戦場への再挑戦では繰り返さない */
 function openSortieTalk(node) {
-  if (window.__FAST || !node.story || talkSeen[node.id]) return;
-  talkSeen[node.id] = true;
-  openTalk(node.story.split("<br>"), node.fieldBg, node.name + "　出撃前");
+  var key = (node.chapter || 1) + "-" + node.id;
+  if (window.__FAST || !node.story || talkSeen[key]) return;
+  talkSeen[key] = true;
+  /* 第三章は分岐込みの戦前会話を組み立てる */
+  var lines = node.chapter === 3 && typeof ch3PreTalk === "function" ?
+    ch3PreTalk(node) : node.story.split("<br>");
+  openTalk(lines, node.fieldBg, node.name + "　出撃前");
 }
 /* プロローグ（STORY_PAGES）も会話シーン仕様で再生する。台詞・順序は
    STORY_PAGES のまま（会話行の外側の「」だけ名前プレート表示に合わせて

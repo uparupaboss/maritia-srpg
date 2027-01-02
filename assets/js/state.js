@@ -31,6 +31,7 @@ var S = 5;                     // 経路探索グリッド（px）
 var GW = Math.ceil(W / S), GH = Math.ceil(H / S);
 var TAP_R = 40;                // タップ判定半径
 function zocR(u) {
+  if (u && u.chanting) return 0;   /* 範囲攻撃の詠唱中は封鎖（ZOC）が消える */
   /* ZOC半径＝ユニット半径+22。円を小さくした分（旧+18）だけ封鎖範囲を
      補い、狭路90pxは1隊・広路190pxは2隊の封鎖を維持する。
      橋・狭路の地の利は橋の上で封鎖をさらに広げる */
@@ -342,10 +343,19 @@ var EDGES = [[0,1],[1,2],[2,3],[3,4],[3,5],[3,6],[4,7],[5,7],[4,6]];
    setChapter で NODES / EDGES を差し替える（idは章内番号） */
 var NODES_CH1 = NODES, EDGES_CH1 = EDGES;
 var NODES_CH2 = null, EDGES_CH2 = null;
-function chapterOf() { return campaign && campaign.chapter === 2 ? 2 : 1; }
-function enemyNation() { return chapterOf() === 2 ? "フェルラーン" : "エストリア"; }
+var NODES_CH3 = null, EDGES_CH3 = null;
+function chapterOf() {
+  return campaign && (campaign.chapter === 2 || campaign.chapter === 3) ?
+    campaign.chapter : 1;
+}
+function enemyNation() {
+  if (chapterOf() === 3)
+    return campaign.ch3 && campaign.ch3.theoJoined ? "帝国" : "アルシオン";
+  return chapterOf() === 2 ? "フェルラーン" : "エストリア";
+}
 function setChapter(ch) {
-  if (ch === 2 && NODES_CH2) { NODES = NODES_CH2; EDGES = EDGES_CH2; }
+  if (ch === 3 && NODES_CH3) { NODES = NODES_CH3; EDGES = EDGES_CH3; }
+  else if (ch === 2 && NODES_CH2) { NODES = NODES_CH2; EDGES = EDGES_CH2; }
   else { NODES = NODES_CH1; EDGES = EDGES_CH1; }
 }
 function finalNode() {
@@ -382,11 +392,12 @@ function nodeAdj(id) {
 NODES.forEach(function (n) { if (n.fieldBg) fieldBgImg(n.fieldBg); });
 
 var TERRAIN_DEF = { plain:0, road:0, bridge:0, ford:0, forest:10, town:5, castle:15, water:0, rock:0,
-                    wheat:0, tower:10, dry:0, fire:0 };
+                    wheat:0, tower:10, dry:0, fire:0, field:0, house:0, stones:0 };
 var TERRAIN_NAME = { plain:"平地", road:"街道", bridge:"橋", ford:"浅瀬", forest:"森",
                      town:"街", castle:"城", water:"川", rock:"山地",
-                     wheat:"麦畑", tower:"弓櫓", dry:"干潟・水路跡", fire:"炎上" };
-var TERRAIN_COST = { forest:1.8, ford:1.7, road:0.72 };
+                     wheat:"麦畑", tower:"弓櫓", dry:"干潟・水路跡", fire:"炎上",
+                     field:"田畑", house:"家", stones:"飛び石" };
+var TERRAIN_COST = { forest:1.8, ford:1.7, road:0.72, field:1.5 };
 
 function inPoly(x, y, p) {
   var r = false;
@@ -423,7 +434,7 @@ function buildGrid() {
     var j = Math.max(0, Math.min(GH - 1, Math.floor(y / S)));
     return grid[j * GW + i];
   }
-  function solid(t) { return t === "water" || t === "rock" || t === "fire"; }
+  function solid(t) { return t === "water" || t === "rock" || t === "fire" || t === "house"; }
   for (var k = 0; k < GW * GH; k++) {
     var x = (k % GW) * S + S / 2, y = Math.floor(k / GW) * S + S / 2, r = 20;
     var ok = x >= 24 && x <= W - 24 && y >= 24 && y <= H - 24 && !solid(grid[k]);
@@ -554,6 +565,8 @@ function field(starts, maxCost, unit, useZoc) {
       var nk = y * GW + x;
       if (!clear[nk]) continue;
       if (unit && !startSet[nk] && clearRad[nk] < radNeed) continue;
+      /* 飛び石（第三章⑤）は半径24以下の小隊だけが渡れる */
+      if (unit && !startSet[nk] && grid[nk] === "stones" && unit.r > 24) continue;
       if (useZoc && !startSet[nk] && blockGrid[nk]) continue;
       if (allyBlock && !startSet[nk] && allyBlock[nk]) continue;
       var nv = v + S * Math.hypot(DIRS[n][0], DIRS[n][1]) * terrainCostFor(unit, grid[nk]);
@@ -921,6 +934,14 @@ SKILLS.push({
   desc: "指揮効果：半径110以内の同軍の他部隊は攻撃+3・防御+2（本人には効かない）",
   classId: "shogun", fx: { commandAura: 1 }
 });
+/* 範囲攻撃（第三章でセオが解禁するクラス能力枠。SP消費なし・別枠。
+   敵の帝国魔道士エリートも同じ規則で使う。効果の実体は chapter3.js） */
+SKILLS.push({
+  id: "cc_area", icon: "範", img: "assets/class-icons/sage-grand-magic.webp",
+  name: "範囲攻撃", short: "範囲", cat: "クラス能力", max: 1, costs: [0],
+  desc: "地点を指定して詠唱し、次の自軍フェイズ開始時に予告円へ着弾（半径60〜70・中心28／縁14・味方半減）。詠唱中は移動・通常攻撃不可、ZOC消滅、防御低下。クールダウン3ターン",
+  classId: "area", fx: {}
+});
 var SKILL_BY_ID = {};
 SKILLS.forEach(function (sk) { SKILL_BY_ID[sk.id] = sk; });
 /* 共通スキルの習得に必要なSP（2〜5）。段階は1段階のみ習得できる現行仕様。
@@ -948,8 +969,14 @@ function classAbilityIds(classId) {
 }
 /* 基本クラス自体が持つクラス能力（将の「軍律」のみ。
    クラスチェンジ前から別枠・常時発動） */
-function baseClassAbilityIds(kind) {
-  return kind === "将" ? ["cc_shogun"] : [];
+function baseClassAbilityIds(kind, name) {
+  var out = kind === "将" ? ["cc_shogun"] : [];
+  /* 範囲攻撃: セオは第三章⑤合流後に解禁。帝国／アルシオン魔道士は常時 */
+  if (name === "帝国魔道士" || name === "アルシオン魔道士") out.push("cc_area");
+  else if (name === "セオ" && typeof campaign !== "undefined" && campaign &&
+           campaign.chapter === 3 && campaign.ch3 && campaign.ch3.theoJoined)
+    out.push("cc_area");
+  return out;
 }
 /* 絶対死守（重装のクラス能力・別枠常時発動）: この部隊のZOC/封鎖は
    スキル「突破陣形」でも通り抜けられない */
@@ -1016,7 +1043,8 @@ function equippedSkills(i) {
    戦闘ユニット・表示ステータスはこちらを通す */
 function activeSkills(i) {
   var out = equippedSkills(i);
-  baseClassAbilityIds(ALLY_ROSTER[i] ? ALLY_ROSTER[i].kind : null)
+  baseClassAbilityIds(ALLY_ROSTER[i] ? ALLY_ROSTER[i].kind : null,
+    ALLY_ROSTER[i] ? ALLY_ROSTER[i].name : null)
     .forEach(function (id) { out[id] = 1; });
   classAbilityIds(campaign && campaign.rosterClass ?
     campaign.rosterClass[i] : null).forEach(function (id) { out[id] = 1; });
@@ -1074,7 +1102,7 @@ function updateLegitUI() {
   var lab = document.getElementById("legitLabel");
   if (lab && lab.firstChild)
     lab.firstChild.textContent =
-      (chapterOf() === 2 ? "第二章" : "第一章") + " LEGIT・正統性 ";
+      ["", "第一章", "第二章", "第三章"][chapterOf()] + " LEGIT・正統性 ";
   var v = document.getElementById("legitVal");
   var f = document.getElementById("legitFill");
   if (v) v.textContent = campaign.legitimacy;
@@ -1204,7 +1232,7 @@ function mkUnit(team, kind, name, x, y, opts) {
     if (r > 0) skills[sk.id] = r;
   });
   /* 将のクラス能力「軍律」は自動獲得（別枠・常時発動） */
-  baseClassAbilityIds(kind).forEach(function (id) { skills[id] = 1; });
+  baseClassAbilityIds(kind, name).forEach(function (id) { skills[id] = 1; });
   var st = computeUnitStats(kind, lv, skills, o.classId, o);
   var max = st.maxHp;
   var hp = Math.max(1, max + (o.hpStart || 0));
@@ -1383,7 +1411,10 @@ var ALLY_ROSTER = [
   { kind:"歩", name:"ガスト",   atk:2, def:2, recruit:"gusto" },
   /* 第二章・港町ルミナで加入する傭兵（仮名）。能力目安165/50/20/84/78、
      重装・巨人特攻（matchOf）。絵は巨人族デザイン（灰色の肌・赤長髪） */
-  { kind:"歩", name:"ガレス",   hp:-5, atk:2, def:-3, mv:-8, recruit:"gares" }
+  { kind:"歩", name:"ガレス",   hp:-5, atk:2, def:-3, mv:-8, recruit:"gares" },
+  /* 第三章・第二章終了時LEGITIMACY60以上で参戦する将軍。クラス「将」、
+     クラス能力「軍律」。クラスチェンジ先は未定 */
+  { kind:"将", name:"クラヴィス", recruit:"clavis" }
 ];
 var RECRUIT_ID = "gusto";
 function recruitIndex(id) {
@@ -1399,9 +1430,12 @@ function isRecruited(id) {
 }
 /* 第二章の追跡隊（セオ隊長＋2人）は出撃できない */
 function inPursuit(i) {
-  return !!(campaign && campaign.chapter === 2 && campaign.ch2 &&
-            campaign.ch2.pursuit &&
-            campaign.ch2.pursuit.indexOf(i) >= 0);
+  if (!campaign || !campaign.ch2 || !campaign.ch2.pursuit) return false;
+  if (campaign.chapter === 2) return campaign.ch2.pursuit.indexOf(i) >= 0;
+  /* 第三章⑤で合流するまでは追跡隊（セオ＋2人）は出撃できない */
+  if (campaign.chapter === 3 && !(campaign.ch3 && campaign.ch3.theoJoined))
+    return campaign.ch2.pursuit.indexOf(i) >= 0;
+  return false;
 }
 /* 加入前キャラはロスターに存在しても使えない（編成・出撃・集計の対象外） */
 function rosterAvailable(i) {
@@ -1434,14 +1468,26 @@ var FACE_BY_NAME = {
   "クラヴィス":"clavis", "クラヴィス将軍":"clavis",
   "巨人":"estria-giant", "防衛隊":"mob-soldier", "防衛隊長":"mob-soldier",
   "避難民":"mob-soldier", "船乗り":"mob-soldier", "水守り":"mob-soldier",
-  "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier"
+  "伝令兵":"mob-soldier", "捕虜の伝令":"mob-soldier",
+  /* 第三章の新規人物は立ち絵・バスト未用意のため、既存の顔グラフィック
+     カードで代用する（画像不足は報告に明記。専用絵が用意できたら差し替え） */
+  "エリアス":"mob-mage", "セレーネ":"mob-soldier", "ティアミラ":"mob-soldier",
+  "レオンハルト":"mob-soldier", "里長":"mob-soldier", "里の女":"mob-soldier",
+  "里の若者":"mob-soldier", "里の世話役":"mob-soldier", "住民":"mob-soldier",
+  "住民代表":"mob-soldier", "若い猟師":"mob-archer", "渡し守の娘":"mob-soldier",
+  "敗残兵隊長":"mob-soldier", "近衛兵":"mob-soldier",
+  "フェルラーン兵":"mob-soldier", "負傷したフェルラーン兵":"mob-soldier",
+  "帝国先遣隊兵":"mob-soldier", "敵兵":"mob-soldier",
+  "エストリア伝令":"mob-soldier",
+  "アルシオン魔道士":"mob-mage", "帝国魔道士":"mob-mage"
 };
 var FACE_ENEMY_KIND = { "歩":"mob-soldier", "弓":"mob-archer", "重":"mob-armor",
   "術":"mob-mage", "槍":"mob-spear", "騎":"mob-cavalry", "巨":"estria-giant",
   "将":"clavis" };
 /* ブリーフィング会話の話者の陣営（顔リング・名前色用）。載っていない話者は自軍 */
 var ENEMY_SPEAKERS = { "ヴォルネイ":true, "ジャルク":true,
-  "クラヴィス":true, "クラヴィス将軍":true, "巨人":true };
+  "クラヴィス":true, "クラヴィス将軍":true, "巨人":true, "アルシオン魔道士":true, "帝国魔道士":true,
+  "帝国先遣隊兵":true, "敵兵":true, "敗残兵隊長":true };
 var faceImgs = {};
 function faceImg(key) {
   if (!key) return null;
@@ -1731,7 +1777,12 @@ function updateCoin(u, now) {
    出撃隊数（startBattleで切り詰め）まで一貫して効く。 */
 var DEPLOY_MAX = 7, ALLOC_STEP = 10;
 /* 出撃上限は章で変わる（第一章7隊／第二章は部隊分割で5隊） */
-function deployCap() { return chapterOf() === 2 ? 5 : DEPLOY_MAX; }
+function deployCap() {
+  if (chapterOf() === 2) return 5;
+  if (chapterOf() === 3)
+    return campaign.ch3 && campaign.ch3.theoJoined ? 6 : 5;
+  return DEPLOY_MAX;
+}
 function deployMaxFor(node) {
   if (!node || !node.template) return deployCap();
   var n = Math.floor(node.deployMax || deployCap());

@@ -1,7 +1,7 @@
 /* ============================================================
    main.js — 起動: 検証用フック（window.GAME）＋初期化
    読み込み順は index.html の <script> 順（audio → state →
-   render → logic → ui → debug → main）。全ファイルで
+   render → logic → ui → debug → talk → chapter2 → chapter3 → main）。全ファイルで
    グローバルを共有する classic script。
    ============================================================ */
 "use strict";
@@ -120,7 +120,13 @@ window.GAME = {
   normalizeCampaign: normalizeCampaign, migrateOldRoster: migrateOldRoster,
   get DEPLOY_MAX() { return DEPLOY_MAX; },
   deployMaxFor: deployMaxFor, separateInitialUnits: separateInitialUnits,
-  startChapter2: startChapter2, setChapter: setChapter,
+  startChapter2: startChapter2, startChapter3: startChapter3,
+  setChapter: setChapter,
+  ch3CheckEnd: ch3CheckEnd, ch3MoveNpcs: ch3MoveNpcs,
+  ch3StartChant: ch3StartChant, ch3InterruptChant: ch3InterruptChant,
+  ch3AreaRadius: ch3AreaRadius, ch3CanAttack: ch3CanAttack,
+  ch3PreTalk: ch3PreTalk, ch3PostTalk: ch3PostTalk,
+  get CH3_TALK() { return CH3_TALK; },
   get gim() { return gim; }, gimActionFor: gimActionFor,
   gimDoAction: gimDoAction, gimVisible: gimVisible,
   inPursuit: inPursuit, deployCap: deployCap,

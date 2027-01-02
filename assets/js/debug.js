@@ -139,6 +139,31 @@ function debugRefresh(full) {
         "<button data-dbg='ch2-own' data-id='" + n.id + "'>" +
         (owned ? "解除" : "制圧する") + "</button></div>";
     }).join("");
+  /* 第三章の全戦場へ直接ジャンプ（他章からでも可） */
+  var ch3El = document.getElementById("debugCh3Nodes");
+  if (ch3El) {
+    ch3El.innerHTML =
+      (typeof NODES_CH3 !== "undefined" && NODES_CH3 ? NODES_CH3 : [])
+      .filter(function (n) { return n.template; })
+      .map(function (n) {
+        var owned = campaign.chapter === 3 && !!campaign.owned[n.id];
+        return "<div class='dbgNode'><span class='nm'>" + n.id + " " + n.name +
+          "<span class='st" + (owned ? " owned" : "") + "'>" +
+          (campaign.chapter === 3 ? (owned ? "突破済み" : "未突破") :
+            "第三章へ跳んで戦闘") + "</span></span>" +
+          "<button data-dbg='ch3-battle' data-id='" + n.id + "'>戦闘へ</button>" +
+          "<button data-dbg='ch3-own' data-id='" + n.id + "'>" +
+          (owned ? "解除" : "突破する") + "</button></div>";
+      }).join("");
+    var st3 = campaign.ch3;
+    document.getElementById("debugCh3Status").textContent =
+      campaign.chapter === 3 && st3 ?
+        "クラヴィス：" + (st3.clavis ? "参戦" : "不在") +
+        "／セオ合流：" + (st3.theoJoined ? "済（出撃6・範囲攻撃解禁）" : "未（出撃5）") +
+        "／寄り道：" + st3.detours.length + "か所" +
+        "／LEGITIMACY " + campaign.legitimacy :
+        "第三章外（ジャンプで第三章へ。クラヴィスはLEGITIMACY60以上で参戦）";
+  }
 }
 function toggleDebugPanel(force) {
   if (!DEBUG_ALLOWED) return;
@@ -418,6 +443,105 @@ function debugAction(act, btn) {
     }
     campaign.selected = id;
     debugSyncAll(); return;
+  }
+  if (act === "chapter3") {
+    debugTouch();
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    startChapter3({ debug:true });
+    debugMsg = "第三章へ跳んだ（クラヴィスはLEGITIMACY60以上で参戦）。";
+    debugSyncAll(); return;
+  }
+  if (act === "ch3-battle" || act === "ch3-own") {
+    if (busy) { debugMsg = "敵ターン中は移動できません。終わるまで待ってください。"; debugRefresh(false); return; }
+    debugTouch();
+    if (campaign.chapter !== 3) {
+      debugHideOverlays();
+      startChapter3({ debug:true });
+    }
+    if (act === "ch3-battle") {
+      /* 前提ノードを突破済みにし、⑥以降はセオ合流済みにする */
+      var pre = { 1:[0], 2:[0,1], 3:[0,1,2], 4:[0,1,2], 5:[0,1,2],
+                  6:[0,1,2,5], 7:[0,1,2,5], 8:[0,1,2,5],
+                  9:[0,1,2,5,8], 10:[0,1,2,5,8,9] }[id] || [0];
+      pre.forEach(function (pid) { campaign.owned[pid] = true; });
+      campaign.current = pre[pre.length - 1];
+      if (id >= 6 && !campaign.ch3.theoJoined) {
+        campaign.ch3.theoJoined = true;
+        campaign.ch3.areaUnlocked = true;
+      }
+      if (id <= 5) {
+        campaign.ch3.theoJoined = false;
+        campaign.ch3.areaUnlocked = false;
+      }
+      campaign.deployed = deployedIndices();
+      debugStartBattle(id);
+      return;
+    }
+    if (campaign.owned[id]) {
+      delete campaign.owned[id];
+      if (campaign.current === id) {
+        var rest3 = NODES.filter(function (n) { return campaign.owned[n.id]; });
+        campaign.current = rest3.length ? rest3[rest3.length - 1].id : 0;
+      }
+      if (NODES[id].final) campaign.over = null;
+      debugMsg = NODES[id].name + "を未突破に戻した。";
+    } else {
+      campaign.owned[id] = true;
+      campaign.current = id;
+      debugMsg = NODES[id].name + "を突破済みにした。";
+    }
+    campaign.selected = id;
+    debugSyncAll(); return;
+  }
+  if (act === "ch3-clavis" || act === "ch3-theo" ||
+      act === "ch3-legit" || act === "ch3-story-reset") {
+    debugTouch();
+    if (campaign.chapter !== 3) {
+      debugHideOverlays();
+      startChapter3({ debug:true });
+    }
+    if (act === "ch3-clavis") {
+      campaign.ch3.clavis = !campaign.ch3.clavis;
+      ch3ApplyClavis();
+      debugMsg = "クラヴィスを" +
+        (campaign.ch3.clavis ? "参戦" : "不在") + "にした。";
+    } else if (act === "ch3-theo") {
+      campaign.ch3.theoJoined = !campaign.ch3.theoJoined;
+      campaign.ch3.areaUnlocked = campaign.ch3.theoJoined;
+      campaign.deployed = deployedIndices();
+      debugMsg = "セオ合流を" +
+        (campaign.ch3.theoJoined ? "済（出撃6・範囲攻撃解禁）" : "未（出撃5）") +
+        "にした。";
+    } else if (act === "ch3-legit") {
+      var v3 = clampNum(parseInt(btn.getAttribute("data-val"), 10) || 0, 0, 100);
+      var before3 = campaign.legitimacy;
+      campaign.legitimacy = v3;
+      pulseLegitimacy(v3 - before3);
+      campaign.ch3.clavis = v3 >= 60;
+      ch3ApplyClavis();
+      debugMsg = "LEGITIMACYを" + v3 + "にし、クラヴィスを" +
+        (v3 >= 60 ? "参戦" : "不在") + "にした。";
+    } else {
+      campaign.ch3.storySeen = {};
+      campaign.ch3.choices = {};
+      debugMsg = "第三章の戦後会話・選択の既読をリセットした。";
+    }
+    debugSyncAll(); return;
+  }
+  if (act === "fx-ch3-opening" || act === "fx-ch3-ending") {
+    toggleDebugPanel(false);
+    debugHideOverlays();
+    if (act === "fx-ch3-opening") {
+      openTalk(CH3_TALK.opening, "assets/field-castle.webp",
+        "第三章「追跡隊の帰還」　担架の順番");
+    } else {
+      openTalk(CH3_TALK.ending.concat(
+        campaign.ch3 && campaign.ch3.clavis ?
+          CH3_TALK.ending_clavis : CH3_TALK.ending_noClavis),
+        null, "第三章　章末");
+    }
+    return;
   }
   if (act === "ch2-pursuit") {
     if (campaign.chapter !== 2) {

@@ -650,6 +650,10 @@ document.getElementById("pursuitConfirmBtn").addEventListener("click", function 
 var gim = null;
 function gimInit(node) {
   gim = null;
+  if (node && node.chapter === 3 && typeof ch3GimInit === "function") {
+    ch3GimInit(node);
+    return;
+  }
   if (!node || node.chapter !== 2) return;
   var g = node.gim || {};
   gim = {
@@ -676,6 +680,10 @@ function gimGoalContains(u) {
   return gim && gim.goalRect && gimRectContains(gim.goalRect, u.x, u.y);
 }
 function gimSpawnNpcs(node) {
+  if (node && node.chapter === 3 && typeof ch3SpawnNpcs === "function") {
+    ch3SpawnNpcs(node);
+    return;
+  }
   (node.npcs || []).forEach(function (n) {
     var u = mkUnit(0, "歩", n.name, n.x, n.y * YS,
       { lv:5, hpStart:0 });
@@ -763,6 +771,7 @@ function gimIgnite(idx, byEnemy) {
    大橋の増援もここ。 */
 function gimEnemyPhaseStart() {
   if (!gim || over) return;
+  if (gim.ch3) { ch3EnemyPhaseStart(); return; }
   if (gim.enemyFireTarget >= 0) {
     var t = gim.enemyFireTarget;
     gim.enemyFireTarget = -1;
@@ -810,6 +819,7 @@ function gimEnemyPhaseStart() {
 /* 自軍ターン開始時（ターンが進んだ直後）: 火計・水門・潮の確定 */
 function gimPlayerTurnStart() {
   if (!gim || over) return;
+  if (gim.ch3) { ch3PlayerTurnStart(); return; }
   gim.pendingFire.slice().forEach(function (idx) { gimIgnite(idx, false); });
   gim.pendingFire = [];
   if (checkEnd()) return;
@@ -866,6 +876,7 @@ function gimPlayerTurnStart() {
    到達地点の空き判定も、同じく逃げる友軍同士は半径の和まで空けなくて
    よい（完全な重なりだけ避ける）。味方・敵との間隔は従来どおり。 */
 function gimMoveNpcs() {
+  if (gim && gim.ch3) return ch3MoveNpcs();
   if (!gim || !gim.evacNeed) return Promise.resolve();
   var list = units.filter(function (u) { return u.npc; });
   var byX = list.slice().sort(function (a, b) { return a.x - b.x; });
@@ -927,6 +938,7 @@ function gimMoveNpcs() {
 /* 選択中部隊で使えるギミックボタン */
 function gimActionFor(u) {
   if (!gim || !u || u.team || u.npc || u.done || busy || over) return null;
+  if (gim.ch3) return ch3ActionFor(u);
   if (gim.ferry && gim.ferryUsedTurn !== turn) {
     if (gimRectContains(gim.ferry.south, u.x, u.y))
       return { id:"ferry", label:"舟で渡る" };
@@ -956,6 +968,7 @@ function gimActionFor(u) {
 }
 function gimDoAction(u, act) {
   if (!act) return false;
+  if (gim && gim.ch3) return ch3DoAction(u, act);
   if (act.id === "ferry" || act.id === "ferryBack") {
     var to = act.id === "ferry" ? gim.ferry.northTo : gim.ferry.southTo;
     var rect = act.id === "ferry" ? gim.ferry.north : gim.ferry.south;
@@ -1035,6 +1048,7 @@ function gimDoAction(u, act) {
 /* 移動確定後の判定（篝火・到達） */
 function gimAfterMove(u) {
   if (!gim) return;
+  if (gim.ch3) { ch3AfterMove(u); return; }
   if (gim.bonfire && !gim.bonfireLit &&
       dist(u, { x:gim.bonfire[0], y:gim.bonfire[1] * YS }) <= 52) {
     gim.bonfireLit = true;

@@ -9,7 +9,7 @@
 function resetCampaign(noPrologue) {
   setChapter(1);
   campaign = {
-    chapter: 1, ch2: null,
+    chapter: 1, ch2: null, ch3: null,
     turn: 1, limit: 12, food: 420, men: 170,
     owned: { 0:true }, current: 0, selected: 1,
     unlocked: { intent:false, reinforce:false },
@@ -23,7 +23,7 @@ function resetCampaign(noPrologue) {
     rosterClass: ALLY_ROSTER.map(function () { return null; }),
     rosterClassCount: ALLY_ROSTER.map(function () { return 0; }),
     over: null, battles: 0, wins: 0,
-    recruited: { gusto:false, gares:false }, recruitPending: false,
+    recruited: { gusto:false, gares:false, clavis:false }, recruitPending: false,
     legitimacy: LEGIT_INIT, legitStats: {}, levyAccum: 0,
     spBonus: ALLY_ROSTER.map(function () { return 0; })
   };
@@ -256,9 +256,9 @@ function normalizeCampaign(c, saveVersion) {
   c = c || {};
   if (saveVersion == null || saveVersion < 2) migrateOldRoster(c);
   /* 章（旧セーブは第一章）。第二章セーブはノード表を差し替えてから検証 */
-  c.chapter = c.chapter === 2 ? 2 : 1;
+  c.chapter = (c.chapter === 2 || c.chapter === 3) ? c.chapter : 1;
   setChapter(c.chapter);
-  if (c.chapter === 2) {
+  if (c.chapter === 2 || c.chapter === 3) {
     c.ch2 = (c.ch2 && typeof c.ch2 === "object") ? c.ch2 : {};
     c.ch2.storySeen = c.ch2.storySeen || {};
     /* 旧名ディートリヒ時代の初対面既読キーをクラヴィスへ引き継ぐ */
@@ -271,9 +271,19 @@ function normalizeCampaign(c, saveVersion) {
       function (i) { return ALLY_ROSTER[i] && i !== 0; }) : [];
     if (pur.indexOf(theoIndex()) < 0) pur.unshift(theoIndex());
     c.ch2.pursuit = pur.slice(0, 3);
-    c.limit = c.limit || 8;
+    c.limit = c.limit || (c.chapter === 3 ? 9 : 8);
   } else {
     c.ch2 = null;
+  }
+  if (c.chapter === 3) {
+    c.ch3 = (c.ch3 && typeof c.ch3 === "object") ? c.ch3 : {};
+    c.ch3.storySeen = c.ch3.storySeen || {};
+    c.ch3.detours = Array.isArray(c.ch3.detours) ? c.ch3.detours : [];
+    c.ch3.choices = c.ch3.choices || {};
+    ["clavis","theoJoined","areaUnlocked","sluiceUsed","shrinePassed"]
+      .forEach(function (k) { c.ch3[k] = !!c.ch3[k]; });
+  } else {
+    c.ch3 = null;
   }
   c.turn = Math.max(1, c.turn || 1);
   c.limit = c.limit || 12;
@@ -605,6 +615,9 @@ function startBattle(nodeId, force) {
       if (o.fireArcher) e.fireArcher = true;
       if (o.clavis) e.clavis = true;
       if (o.giant) e.giant = true;
+      if (o.mage) e.areaMage = true;
+      if (o.neutral) e.neutral = true;
+      if (o.hp) e.hp = Math.max(1, Math.min(e.max, o.hp));
       units.push(e);
     });
     gimSpawnNpcs(node);
@@ -676,7 +689,8 @@ function startBattle(nodeId, force) {
   enemyTurnActive = false;
   bgmClearResultHold();
   bgmSetScene(node.boss ? "boss" : "field");
-  say(node.chapter === 2 ?
+  say(node.chapter === 3 ? node.name + "：" + (node.objectiveShort || "列を守れ。") :
+    node.chapter === 2 ?
     node.name + "：" + (node.winType === "evacuate" ? "友軍を逃がせ。" :
       node.winType === "reach" ? BASES[enemyHomeId].name + "へ1隊を届けよ。" :
       "北の" + BASES[enemyHomeId].name + "を制圧せよ。") :
@@ -696,8 +710,9 @@ function fillBriefing() {
   var battleHpMax = battleDeployed.reduce(function (a, i) {
     return a + rosterMax(i); }, 0);
   document.getElementById("briefingContent").innerHTML =
-    "<h1>" + (node.chapter === 2 ? "第二章　" : "第一章　") +
-    node.name + (node.chapter === 2 ? "" : "攻略戦") + "</h1>" +
+    "<h1>" + (node.chapter === 3 ? "第三章　" :
+      node.chapter === 2 ? "第二章　" : "第一章　") +
+    node.name + (node.chapter >= 2 ? "" : "攻略戦") + "</h1>" +
     "<p class='briefTerrain'>" + node.trait + "</p>" +
     "<div class='briefCond win'><h2>勝利条件</h2>" +
     "<p>" + (node.winText ||
@@ -722,7 +737,10 @@ function fillBriefing() {
     (tl === Infinity ? "（減りません）" : "（約" + tl + "ターン分）") +
     "。拠点制圧で収入が増えます</li>" +
     "<li><b>LEGITIMACY</b> " + campaign.legitimacy + "/100。" +
-    (node.chapter === 2 ?
+    (node.chapter === 3 ?
+      "列を守るほど上がる（" + (node.par || "-") +
+      "ターン以内の勝利でさらに+4）／全滅勝利・列の壊滅で下がる" :
+     node.chapter === 2 ?
       "突破・退避勝利で+5上乗せ（" + (node.par || "-") +
       "ターン以内の勝利でさらに+4）／全滅勝利は大きく下がる" :
       "制圧勝利+3（" + (node.par || "-") + "ターン以内の制圧でさらに+4）／全滅勝利-3") +
@@ -780,7 +798,7 @@ function concludeBattle() {
     var a1 = changeLegitimacy(3, "拠点開放");
     if (a1) legitNotes.push(legitNote(a1, node.name + "の開放"));
     if ((over.reason === "capture" ||
-         (node.chapter === 2 && over.reason !== "annihilate")) && node.par) {
+         (node.chapter >= 2 && over.reason !== "annihilate")) && node.par) {
       if (turn <= node.par) {
         legitStats().fastClears++;
         var a2 = changeLegitimacy(4, "最短制圧");
@@ -810,7 +828,9 @@ function concludeBattle() {
     (legitNotes.length ? "（" + legitNotes.join("、") + "）" : "") + "。";
   var recruitedNow = false;
   var ch2Notes = node.chapter === 2 ?
-    ch2BattleReward(node, win, over.reason) : [];
+    ch2BattleReward(node, win, over.reason) :
+    node.chapter === 3 && typeof ch3BattleReward === "function" ?
+    ch3BattleReward(node, win, over.reason) : [];
   /* 出発地（現在地）は勝利で上書きされる前に控える。沼地のように
      隣接する制圧済み拠点が複数ある場合も、実際に来た道で戻る／進む */
   var departureId = campaign.current;
@@ -825,7 +845,7 @@ function concludeBattle() {
     campaign.food += node.rewardFood || 0;
     campaign.men = Math.min(420, campaign.men + (node.rewardMen || 0));
     healRoster(0.40, battleDeployed);
-    campaignMsg = node.name + (node.chapter === 2 ? "を突破！" : "を制圧！") +
+    campaignMsg = node.name + (node.chapter >= 2 ? "を突破！" : "を制圧！") +
       " 報酬 物資+" + (node.rewardFood || 0) +
       "・予備兵+" + (node.rewardMen || 0) + "、出撃部隊の兵力40%回復。" +
       (ch2Notes.length ? ch2Notes.join("。") + "。" : "") +
@@ -835,9 +855,14 @@ function concludeBattle() {
       (totalSpRemaining() > 0 ? "SP残り合計 " + totalSpRemaining() +
         "は「編成」のスキルで使えます。" : "") +
       legitSummary + "次に進める拠点が開いた。";
-    if (node.final && node.chapter !== 2) {
+    if (node.final && node.chapter === 1) {
       campaign.over = { win:true,
         text:"エストリア城を制圧しました。しかし裏切りの真意はまだ分かりません。第一章完了です。（戦略ターン" +
+          campaign.turn + "／戦闘" + campaign.battles + "回・勝利" + campaign.wins + "回）" };
+    }
+    if (node.final && node.chapter === 3) {
+      campaign.over = { win:true,
+        text:"橋を落とし、列はエストリア街道へ抜けた。証明を示す術はまだない。第三章完了です。（戦略ターン" +
           campaign.turn + "／戦闘" + campaign.battles + "回・勝利" + campaign.wins + "回）" };
     }
     if (node.final && node.chapter === 2) {
@@ -883,6 +908,15 @@ function concludeBattle() {
   battleNode = null; battleDeployed = [];
   showStrategy();
   var afterMarch = function () {
+    /* 第三章の戦後会話・寸劇・章末（選択肢を含む） */
+    if (wonNode && wonNode.chapter === 3 && !window.__FAST &&
+        typeof ch3StoryFor === "function") {
+      var story3 = ch3StoryFor(wonNode);
+      if (story3) {
+        ch3PlayStory(story3, afterMarchRest);
+        return;
+      }
+    }
     /* 第二章の戦後物語（必ず通る物語・伏線・便り・結末） */
     if (wonNode && wonNode.chapter === 2 && !window.__FAST) {
       var story = null;
@@ -908,7 +942,7 @@ function concludeBattle() {
         "重要拠点を制圧すると道を選べるときがあります。\n" +
         "ターンに余裕があるのならば、寄り道することにより、兵や物資の補充、民衆の支持などを得やすくなります。\n" +
         "時には思わぬ出会いがあるかも？");
-    if (wonNode && wonNode.final && wonNode.chapter !== 2)
+    if (wonNode && wonNode.final && wonNode.chapter === 1)
       showGuide("clear", "第一章完了",
         "エストリア城を制圧しました！裏切りの真意はまだ謎のままです。\n" +
         "各ガイドは「ヘルプ」からいつでも見返せます。");
@@ -925,8 +959,8 @@ function concludeBattle() {
   return {
     recruitedNow: recruitedNow,
     guidePending: !!(wonNode &&
-      ((wonNode.id === 3 && wonNode.chapter !== 2 && !seenGuides.route) ||
-       (wonNode.final && wonNode.chapter !== 2 && !seenGuides.clear))),
+      ((wonNode.id === 3 && wonNode.chapter === 1 && !seenGuides.route) ||
+       (wonNode.final && wonNode.chapter === 1 && !seenGuides.clear))),
     campaignOver: !!campaign.over
   };
 }
@@ -992,7 +1026,7 @@ function damageOf(a, b) {
     atk *= 1.3 + 0.15 * unitSkill(a, "match") + (afx.match || 0); // 相性有利＋強化
   /* 4) 防御側（地形防御・対兵種防御込み）／魔導半減 */
   var def = b.def + (commandAura(b) ? COMMAND_DEF : 0) +
-    terrainDefFor(b, terrainAt(b.x, b.y));
+    terrainDefFor(b, terrainAt(b.x, b.y)) - (b.chanting ? 4 : 0);
   if (bfx.vsDef && bfx.vsDef[a.kind]) def += bfx.vsDef[a.kind];
   if (a.kind === "術") def *= 0.5;                    // 魔導は防御を半分無視
   /* 5) 増援補正＋最低保証 */
@@ -1259,6 +1293,9 @@ function applyHit(a, b, scale) {
   var counter = !!(scale && scale < 1);
   var delay = counter ? 260 : 0;
   b.hp -= dmg; b.flash = fxNow() + delay;
+  if (b.neutral && gim && gim.ch3) gim.provoked = true;
+  if (b.chanting && a.team !== b.team &&
+      typeof ch3ChantDamage === "function") ch3ChantDamage(b, dmg);
   var ls = unitFx(a).lifesteal;
   if (ls && a.hp > 0 && units.indexOf(a) >= 0) {
     var healed = Math.min(a.max - a.hp, Math.ceil(dmg * ls));
@@ -1477,6 +1514,19 @@ function moveReinforcements(team) {
 /* ---------- 勝敗判定 ---------- */
 function checkEnd() {
   if (over) return over;
+  if (battleNode && battleNode.chapter === 3 &&
+      typeof ch3CheckEnd === "function") {
+    over = ch3CheckEnd();
+    if (over) {
+      enemyTurnActive = false;
+      bgmStartResult(over.win, !!(over.win && battleNode.final));
+      sel = null; reach = null; intentEnemy = null;
+      say((over.win ? "勝利！" : "敗北…") + over.text, true);
+      showBattleResult();
+      syncUI(); draw();
+    }
+    return over;
+  }
   var allies = units.filter(function (u) {
     return !u.team && !u.reinf && !u.npc;
   });
@@ -1833,6 +1883,10 @@ function enemyPhase() {
   foes.forEach(function (e) {
     chain = chain.then(function () {
       if (over || units.indexOf(e) < 0) return;
+      if (typeof ch3EnemyAct === "function" && ch3EnemyAct(e)) {
+        draw();
+        return wait(380);
+      }
       var plan = aiPlan(e);
       e.actedTurn = turn;
       if (plan.defending) e.defendTurn = turn;   /* 迎撃担当は最大2隊まで */
@@ -1849,9 +1903,11 @@ function enemyPhase() {
         if (plan.target && units.indexOf(plan.target) >= 0 &&
             inAttackRange(e, plan.target)) {
           doAttack(e, plan.target);
+          if (typeof ch3AfterEnemyAct === "function") ch3AfterEnemyAct(e);
           draw();
           return wait(380);
         }
+        if (typeof ch3AfterEnemyAct === "function") ch3AfterEnemyAct(e);
         draw();
       });
     });
@@ -1891,6 +1947,9 @@ function endPlayerPhase() {
   busy = true; syncUI(); draw();
   moveReinforcements(0).then(function () {
     return gimMoveNpcs();   /* 友軍NPCが退避してから敵フェイズ */
+  }).then(function () {
+    return typeof ch3EventGate === "function" ?
+      ch3EventGate() : Promise.resolve();
   }).then(function () {
     busy = false;
     if (!checkEnd()) enemyPhase();

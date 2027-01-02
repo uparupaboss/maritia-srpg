@@ -4572,3 +4572,14 @@ header {
   body.ch2-map #stratCmd { padding-top:4px; padding-bottom:4px; }
   body.ch2-map #stratCmd .cmdbtn { min-height:40px; }
 }
+
+/* 第三章の選択肢（穀倉の分け方・敗残兵との交渉） */
+#ch3ChoiceOverlay { z-index: 90; }
+.ch3ChoiceCard { max-width: 420px; width: calc(100% - 32px); }
+.ch3ChoiceCard h2 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  margin: 0 0 14px; font-size: 20px; }
+#ch3ChoiceBtns { display: flex; flex-direction: column; gap: 10px; }
+.ch3ChoiceBtn { display: flex; flex-direction: column; align-items: flex-start;
+  gap: 3px; padding: 13px 16px; text-align: left; min-height: 56px; }
+.ch3ChoiceBtn b { font-size: 16px; }
+.ch3ChoiceBtn span { font-size: 13px; opacity: 0.82; }

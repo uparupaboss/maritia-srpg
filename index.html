@@ -547,8 +547,36 @@
     </div>
     <p class="dbgNote">デバッグ中（変更後も含む）は通常セーブへ書きません。ロード・最初から・再読み込みで通常セーブに戻れます。</p>
   </details>
+  <details open>
+    <summary>第三章（戦場・クラヴィス・セオ合流）</summary>
+    <div class="dbgVals" id="debugCh3Status"></div>
+    <div id="debugCh3Nodes"></div>
+    <div class="dbgRow">
+      <button data-dbg="chapter3">第三章へ</button>
+      <button data-dbg="ch3-clavis" id="debugCh3ClavisBtn">クラヴィス参戦切替</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ch3-legit" data-val="59">LEGITを59に（不在）</button>
+      <button data-dbg="ch3-legit" data-val="60">LEGITを60に（参戦）</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="ch3-theo" id="debugCh3TheoBtn">セオ合流切替</button>
+      <button data-dbg="ch3-story-reset">戦後会話の既読リセット</button>
+    </div>
+    <div class="dbgRow">
+      <button data-dbg="fx-ch3-opening">第三章章頭再生</button>
+      <button data-dbg="fx-ch3-ending">第三章章末再生</button>
+    </div>
+    <p class="dbgNote">戦場ジャンプは他章からでも使えます（第三章へ跳んでから戦闘開始。追跡隊は既定のセオ・ボルグ・ノア）。⑥以降へ跳ぶとセオ合流済みになります。デバッグ中は通常セーブへ書きません。</p>
+  </details>
 </aside>
-<!-- 読み込み順: 音声 → 状態 → 描画 → ロジック → UI → デバッグ → 会話 → 第二章 → 起動 -->
+<div class="overlay" id="ch3ChoiceOverlay" hidden>
+  <div class="card ch3ChoiceCard">
+    <h2 id="ch3ChoiceTitle">選択</h2>
+    <div id="ch3ChoiceBtns"></div>
+  </div>
+</div>
+<!-- 読み込み順: 音声 → 状態 → 描画 → ロジック → UI → デバッグ → 会話 → 第二章 → 第三章 → 起動 -->
 <script src="assets/js/audio.js"></script>
 <script src="assets/js/state.js"></script>
 <script src="assets/js/render.js"></script>
@@ -558,6 +586,8 @@
 <script src="assets/js/talk.js"></script>
 <script src="assets/js/chapter2.js"></script>
 <script src="assets/js/chapter2-skits.js"></script>
+<script src="assets/js/chapter3-talk.js"></script>
+<script src="assets/js/chapter3.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
 </html>
